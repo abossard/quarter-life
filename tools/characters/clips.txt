@@ -1,0 +1,73 @@
+# Clips taken from Rocketbox, for men and women alike. name  source  root
+#   root: keep  = sways about its place
+#         walk  = steady forward motion taken out, its speed is stored as metadata "speed"
+#         move  = horizontal motion and heading taken out and stored as metadata "root", 30 samples a second
+# A source that one of them lacks is replaced as written after a |. mirror: swaps left and right.
+
+# standing
+idle_a              idle_neutral_01             keep
+idle_b              idle_neutral_02             keep
+idle_c              idle_neutral_03             keep
+look_a              idle_look_around_01         keep
+look_b              idle_look_around_02         keep
+wait_a              idle_waiting_01             keep
+wait_b              idle_waiting_02             keep
+nervous             idle_nervous_01             keep
+angry               idle_angry_01               keep
+shake_arms          idle_shake_arms_01          keep
+stretch             idle_stretch_arms_01        keep
+yawn                idle_yawn_01                keep
+scratch_head        idle_scratch_head_01        keep
+touch_face          idle_touch_face_01          keep
+drink               drink_drinking              keep
+hold_cup            drink_idle                  keep
+read                documents_check             keep
+
+# gestures
+wave_a              wave_01                     keep
+wave_b              wave_02                     keep
+cheer_b             cheer_03                    keep
+clap                claphands_01                keep
+dance               dancing_cool                keep
+laugh               gestic_laugh_low            keep
+shrug               gestic_shrug_01             keep
+think               gestic_thoughtful_01        keep
+present             gestic_presentation_left_01 keep
+
+# talk
+talk_a              gestic_talk_neutral_01      keep
+talk_b              gestic_talk_neutral_02      keep
+talk_c              gestic_talk_neutral_03      keep
+talk_relaxed        gestic_talk_relaxed_01      keep
+talk_excited        gestic_talk_excited_01      keep
+talk_nervous        gestic_talk_nervous_01      keep
+talk_angry          gestic_talk_angry_01        keep
+listen_a            gestic_listen_neutral_01    keep
+listen_b            gestic_listen_neutral_02    keep
+listen_relaxed      gestic_listen_relaxed_01    keep
+listen_yes_a        gestic_listen_accept_01     keep
+listen_yes_b        gestic_listen_accept_03     keep
+listen_no           gestic_listen_deny_01       keep
+phone_talk_a        cell_phone_talk_01          keep
+phone_listen        cell_phone_listen_01|cell_phone_talk_01  keep
+
+# seated
+sit_a               sit_table_idle_neutral_01   keep
+sit_b               sit_table_idle_neutral_02   keep
+sit_breathe         sit_table_breathe_01        keep
+sit_look            sit_table_idle_look_around  keep
+sit_scratch         sit_table_idle_scratch_head keep
+sit_touch_face      sit_table_idle_touch_face   keep
+sit_yawn            sit_table_idle_yawn         keep
+sit_think           sit_table_gestic_thoughtful keep
+chair_a             sit_chair_idle_neutral_01   keep
+chair_relaxed       sit_chair_idle_relaxed_01   keep
+
+# moving
+walk                walk_neutral                walk
+sit_down_left       sit_down_table_left         move
+stand_up_left       sit_stand_up_table_left     move
+sit_down_right      mirror:sit_down_table_left  move
+stand_up_right      mirror:sit_stand_up_table_left  move
+turn_left           turn_left_90                move
+turn_right          turn_right_90               move

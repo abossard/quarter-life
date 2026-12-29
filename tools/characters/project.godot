@@ -1,0 +1,7 @@
+; A tiny project so that Godot can run build.gd without loading the game.
+config_version=5
+
+[application]
+
+config/name="Quarter-Life character tools"
+config/features=PackedStringArray("4.8")
