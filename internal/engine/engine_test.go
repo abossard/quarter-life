@@ -1,0 +1,227 @@
+package engine
+
+import (
+	"archive/zip"
+	"bytes"
+	"context"
+	"crypto/sha512"
+	"encoding/hex"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+)
+
+func write(t *testing.T, path, text string, mode os.FileMode) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(text), mode); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// script writes a program that stands in for Godot.
+func script(t *testing.T, body string) string {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("needs a shell")
+	}
+	path := filepath.Join(t.TempDir(), "godot")
+	write(t, path, "#!/bin/sh\n"+body, 0o755)
+	return path
+}
+
+func TestBuilds(t *testing.T) {
+	seen := map[string]bool{}
+	for on, b := range builds {
+		if raw, err := hex.DecodeString(b.sha512); err != nil || len(raw) != sha512.Size || seen[b.sha512] {
+			t.Errorf("%s has no sum of its own", on)
+		}
+		seen[b.sha512] = true
+		if !strings.Contains(b.file, GodotVersion) || !strings.HasSuffix(b.file, ".zip") {
+			t.Errorf("%s is %s", on, b.file)
+		}
+	}
+}
+
+func TestDownload(t *testing.T) {
+	body := bytes.Repeat([]byte("godot"), 1000)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/ok" {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+		_, _ = w.Write(body)
+	}))
+	defer srv.Close()
+	sum := sha512.Sum512(body)
+	to := filepath.Join(t.TempDir(), "file")
+	var last float64
+	if err := download(context.Background(), srv.URL+"/ok", to, hex.EncodeToString(sum[:]), func(f float64) { last = f }); err != nil || last != 1 {
+		t.Errorf("%v, progress %v", err, last)
+	}
+	if got, _ := os.ReadFile(to); !bytes.Equal(got, body) {
+		t.Error("the file differs")
+	}
+	if err := download(context.Background(), srv.URL+"/ok", to, strings.Repeat("0", 128), func(float64) {}); !errors.Is(err, errWrongSum) {
+		t.Errorf("a wrong sum: %v", err)
+	}
+	if err := download(context.Background(), srv.URL+"/no", to, "", func(float64) {}); err == nil {
+		t.Error("a missing file is an error")
+	}
+}
+
+func TestUnzip(t *testing.T) {
+	pack := func(name string, mode os.FileMode) string {
+		var b bytes.Buffer
+		z := zip.NewWriter(&b)
+		head := &zip.FileHeader{Name: name}
+		head.SetMode(mode)
+		w, err := z.CreateHeader(head)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = w.Write([]byte("hi"))
+		_ = z.Close()
+		path := filepath.Join(t.TempDir(), "a.zip")
+		write(t, path, b.String(), 0o600)
+		return path
+	}
+	dir := filepath.Join(t.TempDir(), "out")
+	if err := unzip(pack("App/run", 0o755), dir); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := os.Stat(filepath.Join(dir, "App", "run")); err != nil || runtime.GOOS != "windows" && st.Mode().Perm()&0o100 == 0 {
+		t.Errorf("the program cannot be started: %v", err)
+	}
+	for name, mode := range map[string]os.FileMode{"../evil": 0o644, "/evil": 0o644, "link": os.ModeSymlink | 0o777} {
+		if err := unzip(pack(name, mode), filepath.Join(t.TempDir(), "out")); err == nil {
+			t.Errorf("%s with mode %s is unpacked", name, mode)
+		}
+	}
+}
+
+func TestFindGodot(t *testing.T) {
+	ctx := context.Background()
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv("GODOT", "")
+	right, old := script(t, "echo 4.8.stable.official.1234\n"), script(t, "echo 4.2.stable\n")
+	t.Setenv("PATH", t.TempDir()+string(os.PathListSeparator)+"/bin")
+	if _, err := FindGodot(ctx, ""); !errors.Is(err, ErrNoGodot) {
+		t.Errorf("without one: %v", err)
+	}
+	if got, err := FindGodot(ctx, right); err != nil || got != right {
+		t.Errorf("--godot: %q, %v", got, err)
+	}
+	if _, err := FindGodot(ctx, old); err == nil || !strings.Contains(err.Error(), "4.2") {
+		t.Errorf("an old one: %v", err)
+	}
+	t.Setenv("GODOT", right)
+	if got, err := FindGodot(ctx, ""); err != nil || got != right {
+		t.Errorf("$GODOT: %q, %v", got, err)
+	}
+	t.Setenv("GODOT", "")
+	t.Setenv("PATH", filepath.Dir(right)+":/bin")
+	if got, err := FindGodot(ctx, ""); err != nil || got != right {
+		t.Errorf("on PATH: %q, %v", got, err)
+	}
+}
+
+func TestImport(t *testing.T) {
+	game := t.TempDir()
+	write(t, filepath.Join(game, projectFile), "x", 0o644)
+	needs := func(want bool, when string) {
+		t.Helper()
+		if got, err := NeedsImport(game); err != nil || got != want {
+			t.Errorf("%s: %t, %v", when, got, err)
+		}
+	}
+	needs(true, "at first")
+
+	var log bytes.Buffer
+	var steps []float64
+	report := func(_ string, f float64) { steps = append(steps, f) }
+	godot := script(t, `printf '[ 50%% ] \033[90mreimport\033[39m | a.png\n[ DONE ] reimport\n[ 100%% ] reimport\n'; test -z "$TUIOS_PANE_ID" || exit 3`)
+	t.Setenv("TUIOS_PANE_ID", "secret")
+	if err := Import(context.Background(), godot, game, &log, report); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(steps, []float64{0.5, 1}) || !strings.Contains(log.String(), "a.png") {
+		t.Errorf("steps %v, log %q", steps, log.String())
+	}
+	needs(false, "after the import")
+	write(t, filepath.Join(game, "new.gd"), "extends Node", 0o644)
+	needs(true, "after a file changed")
+
+	if err := Import(context.Background(), script(t, "exit 1"), game, io.Discard, report); err == nil {
+		t.Error("a failed import is an error")
+	}
+	needs(true, "after a failed import")
+
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	if err := Import(ctx, script(t, "exec sleep 30"), game, io.Discard, report); !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("a stopped import: %v", err)
+	}
+}
+
+func TestFindGame(t *testing.T) {
+	root := t.TempDir()
+	game := filepath.Join(root, "game")
+	t.Setenv("QUARTERLIFE_GAME", "")
+	if _, err := FindGame(root); err == nil {
+		t.Error("a folder without a project is refused")
+	}
+	write(t, filepath.Join(game, projectFile), "", 0o644)
+	below := filepath.Join(root, "a", "b")
+	if err := os.MkdirAll(below, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(below)
+	got, err := FindGame("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, _ := os.Stat(got)
+	if b, _ := os.Stat(game); !os.SameFile(a, b) {
+		t.Errorf("found %s", got)
+	}
+}
+
+func TestLaunchHidesTheToken(t *testing.T) {
+	t.Setenv("QUARTERLIFE_TOKEN", "old")
+	t.Setenv("TUIOS_SOCKET", "/pane")
+	cmd := Launch{Godot: "godot", Game: "/g", URL: "ws://x", Token: "s3cret", Windowed: true, Quality: "low"}.Command(context.Background())
+	if want := []string{"godot", "--path", "/g", "--windowed", "--", "--quality=low"}; !slices.Equal(cmd.Args, want) {
+		t.Errorf("args %q", cmd.Args)
+	}
+	has := func(kv string) bool { return slices.Contains(cmd.Env, kv) }
+	if !has("QUARTERLIFE_TOKEN=s3cret") || !has("QUARTERLIFE_URL=ws://x") || has("QUARTERLIFE_TOKEN=old") || has("TUIOS_SOCKET=/pane") {
+		t.Error("the environment is wrong")
+	}
+}
+
+func TestTail(t *testing.T) {
+	var tail Tail
+	for range 3000 {
+		_, _ = io.WriteString(&tail, "all is well\n")
+	}
+	_, _ = io.WriteString(&tail, "\x1b[31mSCRIPT ERROR: one\x1b[0m\nfine\nERROR: two\n")
+	if got := tail.Errors(1); !slices.Equal(got, []string{"ERROR: two"}) {
+		t.Errorf("%q", got)
+	}
+	if got := tail.Errors(5); len(got) != 2 || len(tail.keep) > tailSize {
+		t.Errorf("%q", got)
+	}
+}
