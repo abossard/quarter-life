@@ -35,7 +35,10 @@ cold blue dark, dust in the beams, machines humming, someone's radio on two room
 | hold on a pane (`take-hold`) | a rope and a "hands off" sign at the desk |
 | worktree and branch | the brass plate under the pane's name |
 | command finished | a desk bell: one ring for success, a dull thud for a failure |
-| recording of a pane | a tape machine that turns |
+| recording of a pane | a tape machine that turns, with a red lamp |
+| listening port | a brass speaking tube at the desk with the number on its lid, open and lit while the port is |
+| checkpoints | a rack of floppy disks on the desk, one for each |
+| attempts of one fan (`group`) | the same guild banner over their doors, and a tally board of who is ahead |
 | idle for a while | asleep at the desk ([MANAGER.md](MANAGER.md)) |
 | length of the agent's session | the person's age ([MANAGER.md](MANAGER.md)) |
 | the keep itself | the manager, an agent who names people, changes rooms and talks to you ([MANAGER.md](MANAGER.md)) |

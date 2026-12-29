@@ -43,6 +43,7 @@ func receive(msg: Dictionary) -> void:
 			if msg.get("open", true): Store.prompts[msg["window"]] = msg
 			else: Store.prompts.erase(msg["window"])
 			Bus.prompt_changed.emit(msg["window"], msg)
+		"command": Bus.command_finished.emit(msg.get("window", ""), int(msg.get("exit", 0)), msg.get("line", ""))
 		"manager":
 			Store.manager = msg
 			Bus.manager_changed.emit(msg)

@@ -52,6 +52,23 @@ One agent changed. `{type, window, session, agent}` with the whole agent object,
 `state` is one of `working needs_input idle done errored limit_reached unknown`. `context_percent` is -1 when unknown.
 `avatar` is an id in `game/characters/roster.json` and `voice` a speaker of the voice engine that fits it. Both are stable for a window.
 
+A session may also carry what TUIOS knows about the work in it. Every key is left out when there is nothing:
+
+```json
+{"branch":"feat/retry","base":"main","group":"add-retry","dirty":true,"worktree":true,
+ "tasks":[{"id":"t3","title":"Retry on 502","state":"doing","window":"b06e9efe-…","by":"planner"}],
+ "ports":[{"port":3000,"window":"b06e9efe-…","program":"vite"}]}
+```
+
+`group` is the fan that the session is one attempt of: rooms of one group carry the same banner. A task's `state` is `todo`, `doing`, `review`, `done` or `dropped`.
+`window` and `by` may be empty. At most 24 tasks and 12 ports.
+
+A window may also carry `branch` (when it differs from the session's), `checkpoints` (how many there are), `recording:true`,
+`hold:{by, reason, since}` (somebody asked the others to keep their hands off this pane), and `command:{line, exit, ended}` (the last one that finished in a shell).
+
+### `command`
+A command finished in a pane. `{type, window, line, exit, ms, at}`. The desk bell rings, or thuds when `exit` is not 0.
+
 ### `manager`
 The manager, sent after `hello` and on every change. `{type, mode:"ask"|"agent"|"builtin"|"off", window, name, pronouns, avatar, voice, harness, state, choices:[{id,label,installed,signed_in}]}`.
 `window` is `manager` in every request about them, whatever pane they are in. `choices` is there while `mode` is `ask`.
@@ -60,7 +77,7 @@ The manager, sent after `hello` and on every change. `{type, mode:"ask"|"agent"|
 `{type, id, text, spoken, reply_to, urgency:"low"|"normal"|"high", at}`. A line for the person. Fetch the voice with `tts` (`window:"manager"`). `reply_to` is the `req_id` of a `say`.
 
 ### `look`
-`{type, session, look, by:"person"|"manager"|"default", rev}` with the whole saved look of a room ([MANAGER.md](MANAGER.md)). Also in `world` as `look` of a session.
+`{type, session, look, by:"person"|"manager"|"default", rev}` with the whole saved look of a room. What the person ordered by voice also comes as `by:"manager"`, because the manager did it ([MANAGER.md](MANAGER.md)). Also in `world` as `look` of a session.
 
 ### `guide_to`
 `{type, session, window}`: the manager shows the way there.
@@ -78,7 +95,7 @@ An agent, the person or tuios left a message.
 
 ### `prompt`
 What a blocked agent is waiting on; sent when it blocks, when it changes and on `peek`.
-`{type, window, open, kind:"approval"|"question"|"plan"|"auth", summary, lines:[…], options:[{n,label}], actions:["approve","deny","choose","text"], prompt_id, request_id, risk:[{rule,why}], can_answer, why_not}`.
+`{type, window, open, kind:"approval"|"question"|"plan"|"auth", summary, lines:[…], options:[{n,label}], actions:["approve","approve_always","deny","choose","text"], prompt_id, request_id, risk:[{rule,why}], can_answer, why_not}`.
 `open:false` means that it is gone.
 
 ### `prompt_status`
@@ -95,6 +112,7 @@ Speech to text of what you said. `{type, req_id, text, error}`
 
 ### `notice`
 `{type, level:"info"|"warn"|"error", text}`: bridge status for the HUD (daemon lost, voice model downloading with `progress` 0-1).
+It may also carry `tuios {connected, version, human}` and `voice {tts, stt, engine}`, which replace the values of `hello`.
 
 ### Speech (binary frame)
 `QLA1` (4 bytes), little-endian uint32 `n`, `n` bytes of JSON, then 16-bit little-endian mono PCM.
@@ -119,8 +137,8 @@ When speech is off the bridge answers `result` with `ok:false`, code `no_voice`.
 | `interrupt` | `req_id, window` | presses Escape in the pane |
 | `look_set` | `req_id, session, look, preview` | merges a partial look. `null` as a value takes a key back to the theme's own. `preview:true` is not saved and not sent back |
 | `look_undo` | `req_id, session` | takes back the last change |
-| `name_set` | `req_id, window, display_name, title, pronouns, locked` | the person's own choice; `locked` keeps the manager from changing it |
-| `manager_set` | `req_id, manager` | a partial `manager` config, also the answer to `mode:"ask"` |
+| `name_set` | `req_id, window, display_name, title, pronouns, locked` | the person's own choice; only the keys that change. `locked` (true or false) keeps the manager from changing it |
+| `manager_set` | `req_id, manager` | a partial `manager` config, also the answer to `mode:"ask"`: then `mode` and `harness` together |
 
 `say`, `voice_begin` and `tts` take `window:"manager"`. The person's place goes along as `here:{session, window}` so that "this room" and "her" mean something.
 

@@ -17,6 +17,8 @@ signal agent_changed(window_id: String, agent: Dictionary, previous_state: Strin
 
 signal screen_updated(window_id: String, screen: Dictionary)
 signal mail_received(mail: Dictionary)
+## A command finished in a pane. exit is 0 when it went well.
+signal command_finished(window_id: String, exit: int, line: String)
 signal prompt_changed(window_id: String, prompt: Dictionary)
 signal prompt_status(req_id: String, window_id: String, status: String, detail: String)
 signal answer_ready(window_id: String, answer: Dictionary)
