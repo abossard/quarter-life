@@ -23,8 +23,11 @@ func _ready() -> void:
 func ready_for_shot() -> bool:
 	return main.playing
 
-## --shots=tour|rooms|desks: the pictures of boot/main.gd, which start sooner here.
+## --shots=tour|rooms|desks: the pictures of boot/main.gd, which start sooner here. --shots=film: what the tour sees,
+## every four seconds.
 func shots() -> Array[Dictionary]:
+	if Net.user_arg("shots") == "film":
+		return _film()
 	if Net.user_arg("shots") != "":
 		_watching = true
 		return main.shots()
@@ -50,6 +53,23 @@ func _play(act: Callable, shot: Dictionary) -> void:
 	main.player.place(Transform3D(Basis.IDENTITY, (shot["from"] as Vector3) - Vector3(0, 1.66, 0)))
 	get_viewport().disable_3d = false
 	_watching = true
+
+func _film() -> Array[Dictionary]:
+	main._start_tour()
+	var out: Array[Dictionary] = []
+	for i in 56:
+		var shot := {"name": "film_%03d" % (i * 4), "wait": 3}
+		shot["do"] = func() -> void:
+			_watching = false
+			get_viewport().disable_3d = true
+			main.tour._cam.make_current()
+			await _d.pause(4.0)
+			var cam: Camera3D = main.tour._cam
+			shot.merge({"from": cam.global_position, "look": cam.global_position - cam.global_basis.z, "fov": cam.fov}, true)
+			get_viewport().disable_3d = false
+			_watching = true
+		out.append(shot)
+	return out
 
 func _calm() -> void:
 	for c: Dictionary in [{"window": CALLER}, {"window": CALLED}]:

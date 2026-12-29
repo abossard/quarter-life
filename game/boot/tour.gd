@@ -105,7 +105,7 @@ func _visit(id: String) -> void:
 		var to: Vector3 = ws.visitor.global_position if ws else c.global_position + c.global_basis.x * 1.6
 		await _go(_way(_at, to), WALK, c)
 		await _stay(3.0)
-		if _may_talk() and not _has_talked and is_instance_valid(c) and c.state in ["idle", "done", "working"]:
+		if _may_talk() and not _has_talked and is_instance_valid(c) and not director.is_taken(c.window_id) and c.state in ["idle", "done", "working"]:
 			_has_talked = true
 			await _chat(c)
 	_look = room.global_transform * Vector3(0, 2.6, -18)
