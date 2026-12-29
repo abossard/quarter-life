@@ -10,6 +10,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"quarterlife/internal/manager"
 	"quarterlife/internal/voice"
 	"quarterlife/internal/world"
 )
@@ -39,7 +40,10 @@ const (
 // spokenLimit is the longest text that is read out, in characters, by purpose.
 var spokenLimit = map[string]int{"mail": 260, "reply": 420, "status": 120, "announce": 180}
 
-const defaultSpoken = 260
+const (
+	defaultSpoken = 260
+	managerSpoken = 320 // The manager keeps it short on their own, so nothing of it is cut.
+)
 
 // loose is a string that the game may also send as a number. Godot turns every number of a JSON text into a float.
 type loose string
@@ -74,6 +78,10 @@ type request struct {
 	Purpose   string   `json:"purpose"`
 	Rate      float64  `json:"rate"`
 	Data      string   `json:"data"`
+	// Here is where the person is and at whom they look. Only the manager wants to know.
+	Here json.RawMessage `json:"here"`
+
+	frame json.RawMessage // all of it, for the manager
 }
 
 type hello struct {
@@ -83,6 +91,7 @@ type hello struct {
 	Tuios  world.Tuios `json:"tuios"`
 	Voice  world.Voice `json:"voice"`
 	Demo   bool        `json:"demo"`
+	Now    int64       `json:"now"`
 }
 
 func (hello) MessageType() string { return "hello" }
@@ -98,7 +107,7 @@ func (transcript) MessageType() string { return "transcript" }
 
 // recording is what the person says while they hold the talk key.
 type recording struct {
-	id   string
+	request
 	rate int
 	pcm  []int16
 }
@@ -124,7 +133,7 @@ func (g *game) run(ctx context.Context) {
 	ctx, cancel := context.WithCancel(ctx)
 	spoken := g.hub.speaker.Status()
 	g.hub.backend.Join(func(t world.Tuios, first []world.Message) {
-		g.queue.put(hello{Type: "hello", V: Protocol, Bridge: Version, Tuios: t, Voice: voiceOf(spoken), Demo: g.hub.Demo})
+		g.queue.put(hello{Type: "hello", V: Protocol, Bridge: Version, Tuios: t, Voice: voiceOf(spoken), Demo: g.hub.Demo, Now: time.Now().UnixMilli()})
 		for _, m := range first {
 			g.queue.put(m)
 		}
@@ -142,6 +151,9 @@ func (g *game) run(ctx context.Context) {
 	g.hub.backend.Leave()
 	g.wg.Wait()
 }
+
+// goodbye is how long the end of the bridge waits for the game to say it too.
+const goodbye = time.Second
 
 // write sends the queue. It has no deadline: a game that builds its level does not read for a while.
 func (g *game) write(ctx context.Context) {
@@ -200,9 +212,13 @@ func (g *game) send(ctx context.Context, f frame) error {
 }
 
 func (g *game) read(ctx context.Context) {
+	// A read that is cancelled closes the connection, and the game would not get the reason from write. So the reader
+	// stays a moment longer, but not for a game that hangs: what closes after this must not wait for it.
+	reading, leave := context.WithCancel(context.WithoutCancel(ctx))
+	defer leave()
+	defer context.AfterFunc(ctx, func() { time.AfterFunc(goodbye, leave) })()
 	for {
-		// A read that is cancelled closes the connection, and the game would not get the reason from write.
-		kind, b, err := g.conn.Read(context.WithoutCancel(ctx))
+		kind, b, err := g.conn.Read(reading)
 		if err != nil {
 			return
 		}
@@ -215,6 +231,7 @@ func (g *game) read(ctx context.Context) {
 			_ = g.conn.Close(websocket.StatusInvalidFramePayloadData, "not a frame of this protocol")
 			return
 		}
+		r.frame = b
 		g.handle(ctx, r)
 	}
 }
@@ -231,21 +248,20 @@ func (g *game) handle(ctx context.Context, r request) {
 			g.queue.put(world.NewNotice("warn", world.AsFault(err).Message))
 		}
 	case "say":
-		// What was said is followed for longer than the call, so it gets the context of the connection.
-		g.call(ctx, r, func(ctx context.Context) (map[string]any, error) {
-			return b.Say(ctx, string(r.ReqID), r.Window, r.Text)
-		})
+		g.call(ctx, r, g.said(r))
+	case "look_set", "look_undo", "name_set", "manager_set":
+		g.call(ctx, r, func(ctx context.Context) (any, error) { return b.Order(ctx, r.Type, r.frame) })
 	case "respond":
-		g.call(ctx, r, func(ctx context.Context) (map[string]any, error) {
+		g.call(ctx, r, func(ctx context.Context) (any, error) {
 			return b.Respond(ctx, world.Response{Window: r.Window, Action: r.Action, Value: string(r.Value),
 				PromptID: r.PromptID, RequestID: r.RequestID, RiskAck: r.RiskAck})
 		})
 	case "read_answer":
-		g.call(ctx, r, func(ctx context.Context) (map[string]any, error) {
+		g.call(ctx, r, func(ctx context.Context) (any, error) {
 			return nil, b.ReadAnswer(ctx, string(r.ReqID), r.Window)
 		})
 	case "interrupt":
-		g.call(ctx, r, func(ctx context.Context) (map[string]any, error) { return nil, b.Interrupt(ctx, r.Window) })
+		g.call(ctx, r, func(ctx context.Context) (any, error) { return nil, b.Interrupt(ctx, r.Window) })
 	case "tts":
 		g.queueSpeech(r)
 	case "voice_begin":
@@ -255,7 +271,18 @@ func (g *game) handle(ctx context.Context, r request) {
 	}
 }
 
-func (g *game) call(ctx context.Context, r request, f func(context.Context) (map[string]any, error)) {
+// said gives what the person said to whom it was for.
+func (g *game) said(r request) func(context.Context) (any, error) {
+	return func(ctx context.Context) (any, error) {
+		if r.Window == manager.Window {
+			return g.hub.backend.Order(ctx, "say", r.frame)
+		}
+		// What was said is followed for longer than the call, so it gets the context of the connection.
+		return g.hub.backend.Say(ctx, string(r.ReqID), r.Window, r.Text)
+	}
+}
+
+func (g *game) call(ctx context.Context, r request, f func(context.Context) (any, error)) {
 	select {
 	case g.calls <- struct{}{}:
 	default:
@@ -274,11 +301,11 @@ func (g *game) call(ctx context.Context, r request, f func(context.Context) (map
 	})
 }
 
-func (g *game) succeed(r request, data map[string]any) {
+func (g *game) succeed(r request, data any) {
 	if r.ReqID == "" {
 		return
 	}
-	if data == nil {
+	if m, ok := data.(map[string]any); data == nil || ok && m == nil {
 		data = map[string]any{}
 	}
 	g.queue.put(world.Result{Type: "result", ReqID: string(r.ReqID), OK: true, Data: data})
@@ -322,6 +349,9 @@ func (g *game) speakOne(ctx context.Context, r request) {
 	if !ok {
 		limit = defaultSpoken
 	}
+	if r.Window == manager.Window {
+		limit = managerSpoken
+	}
 	text := voice.Speakable(r.Text, limit)
 	if text == "" {
 		g.fail(r, "empty", "There is nothing in it to read out.")
@@ -329,7 +359,8 @@ func (g *game) speakOne(ctx context.Context, r request) {
 	}
 	ctx, cancel := context.WithTimeout(ctx, speaking)
 	defer cancel()
-	sp, err := g.hub.speaker.Say(ctx, text, g.voiceFor(r))
+	// The names in it are spelled as they sound, but what the game shows is spelled as people write it.
+	sp, err := g.hub.speaker.Say(ctx, manager.Voiced(text), g.voiceFor(r))
 	switch {
 	case err == nil:
 	case ctx.Err() != nil:
@@ -342,13 +373,13 @@ func (g *game) speakOne(ctx context.Context, r request) {
 		g.fail(r, "no_voice", noVoice)
 		return
 	}
-	b, err := encodeSpeech(r, sp)
+	b, err := encodeSpeech(r, text, sp)
 	if err != nil {
 		g.fail(r, "internal", err.Error())
 		return
 	}
 	g.queue.putAudio(b)
-	g.succeed(r, map[string]any{"spoken": sp.Spoken})
+	g.succeed(r, map[string]any{"spoken": text})
 }
 
 func (g *game) voiceFor(r request) int {
@@ -371,7 +402,7 @@ func (g *game) beginVoice(r request) {
 		g.fail(r, "invalid_rate", "The microphone's rate has to be from 8000 to 48000.")
 		return
 	}
-	g.mic = &recording{id: string(r.ReqID), rate: rate}
+	g.mic = &recording{request: r, rate: rate}
 }
 
 func (g *game) hear(b []byte) {
@@ -387,7 +418,7 @@ func (g *game) hear(b []byte) {
 
 func (g *game) endVoice(ctx context.Context, r request) {
 	mic := g.mic
-	if mic == nil || mic.id != string(r.ReqID) {
+	if mic == nil || mic.ReqID != r.ReqID {
 		g.fail(r, "not_recording", "There is no such recording.")
 		return
 	}
@@ -397,27 +428,47 @@ func (g *game) endVoice(ctx context.Context, r request) {
 		return
 	}
 	g.wg.Go(func() {
-		ctx, cancel := context.WithTimeout(ctx, hearing)
-		defer cancel()
-		out := transcript{Type: "transcript", ReqID: mic.id}
-		text, err := g.hub.speaker.Hear(ctx, mic.pcm, mic.rate)
+		text, why := g.transcribe(ctx, mic)
+		g.queue.put(transcript{Type: "transcript", ReqID: string(r.ReqID), Text: text, Error: why})
 		switch {
-		case err != nil && ctx.Err() != nil:
-			out.Error = "It took too long to understand you."
-		case err != nil && !g.hub.speaker.Status().STT:
-			out.Error = "Speech recognition is off. Type instead."
-		case err != nil || text == "":
-			out.Error = "I did not catch that."
+		case why != "":
+			g.fail(r, "no_transcript", why)
+		case r.Action == "say":
+			g.call(ctx, r, g.said(mic.saying(r, text)))
 		default:
-			out.Text = text
+			g.succeed(r, nil)
 		}
-		g.queue.put(out)
-		if out.Error != "" {
-			g.fail(r, "no_transcript", out.Error)
-			return
-		}
-		g.succeed(r, nil)
 	})
+}
+
+// transcribe writes down what was said, or says why not.
+func (g *game) transcribe(ctx context.Context, mic *recording) (text, why string) {
+	ctx, cancel := context.WithTimeout(ctx, hearing)
+	defer cancel()
+	text, err := g.hub.speaker.Hear(ctx, mic.pcm, mic.rate)
+	switch {
+	case err != nil && ctx.Err() != nil:
+		return "", "It took too long to understand you."
+	case err != nil && !g.hub.speaker.Status().STT:
+		return "", "Speech recognition is off. Type instead."
+	case err != nil || text == "":
+		return "", "I did not catch that."
+	}
+	return text, ""
+}
+
+// saying makes the say request that the game would have sent with the words of the recording.
+func (rec *recording) saying(end request, text string) request {
+	r := request{Type: "say", ReqID: end.ReqID, Window: rec.Window, Text: text, Here: rec.Here}
+	if len(end.Here) > 0 {
+		r.Here = end.Here // Where they are by now.
+	}
+	frame := map[string]any{"type": r.Type, "req_id": string(r.ReqID), "window": r.Window, "text": text}
+	if len(r.Here) > 0 {
+		frame["here"] = r.Here
+	}
+	r.frame, _ = json.Marshal(frame) // It holds only strings and what was JSON before.
+	return r
 }
 
 // followVoice tells the game when the voices are ready. They load, and may download, after the game started.

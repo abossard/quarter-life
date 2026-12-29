@@ -24,9 +24,9 @@ type speechHead struct {
 	Visemes    [][3]any `json:"visemes"`
 }
 
-// encodeSpeech makes a QLA1 frame.
-func encodeSpeech(r request, sp *voice.Speech) ([]byte, error) {
-	head := speechHead{ReqID: string(r.ReqID), Window: r.Window, Purpose: r.Purpose, Text: r.Text, Spoken: sp.Spoken,
+// encodeSpeech makes a QLA1 frame. spoken is what is said, as people write it.
+func encodeSpeech(r request, spoken string, sp *voice.Speech) ([]byte, error) {
+	head := speechHead{ReqID: string(r.ReqID), Window: r.Window, Purpose: r.Purpose, Text: r.Text, Spoken: spoken,
 		Rate: sp.Rate, Visemes: make([][3]any, 0, len(sp.Visemes))}
 	if sp.Rate > 0 {
 		head.DurationMS = len(sp.PCM) * 1000 / sp.Rate

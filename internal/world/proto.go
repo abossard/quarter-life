@@ -2,7 +2,11 @@
 // requests of the game into calls to the daemon.
 package world
 
-import "quarterlife/internal/voice"
+import (
+	"encoding/json"
+
+	"quarterlife/internal/voice"
+)
 
 // Message is one text frame for the game.
 type Message interface{ MessageType() string }
@@ -42,6 +46,36 @@ type Session struct {
 	Attached   bool        `json:"attached"`
 	Workspaces []Workspace `json:"workspaces"`
 	Windows    []Window    `json:"windows"`
+	// What follows is left out when there is nothing to say.
+	Branch   string `json:"branch,omitempty"`
+	Base     string `json:"base,omitempty"`
+	Group    string `json:"group,omitempty"` // the fan that this session is one attempt of
+	Dirty    bool   `json:"dirty,omitempty"`
+	Worktree bool   `json:"worktree,omitempty"` // a checkout of its own, not the main one of the repository
+	Tasks    []Task `json:"tasks,omitempty"`
+	Ports    []Port `json:"ports,omitempty"`
+	// Look is what the person or the manager changed about the room.
+	Look json.RawMessage `json:"look,omitempty"`
+}
+
+// Task is a card on the task board of a room.
+type Task struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	// State is the lane: todo, doing, review or done. Stage is the word of tuios, which has more of them.
+	State   string `json:"state"`
+	Stage   string `json:"stage"`
+	Since   int64  `json:"since"`
+	Window  string `json:"window"` // who works on it
+	By      string `json:"by"`     // who wrote it
+	Blocked string `json:"blocked,omitempty"`
+}
+
+// Port is a TCP port that a program in a window listens on.
+type Port struct {
+	Port    int    `json:"port"`
+	Window  string `json:"window"`
+	Program string `json:"program"`
 }
 
 // Workspace is a bay in a room.
@@ -71,6 +105,28 @@ type Window struct {
 	Exited    bool     `json:"exited"`
 	Process   *Process `json:"process"`
 	Agent     *Agent   `json:"agent"`
+	// What follows is left out when there is nothing to say.
+	Branch      string   `json:"branch,omitempty"` // when it is not that of the session
+	Checkpoints int      `json:"checkpoints,omitempty"`
+	Recording   bool     `json:"recording,omitempty"`
+	Hold        *Hold    `json:"hold,omitempty"`
+	Command     *Command `json:"command,omitempty"`
+}
+
+// Hold is a lock that somebody in a window keeps, such as a quiet hour for measurements.
+type Hold struct {
+	Name   string `json:"name"`
+	By     string `json:"by"`
+	Reason string `json:"reason"`
+	Since  int64  `json:"since"`
+	Until  int64  `json:"until,omitempty"`
+}
+
+// Command is the last one that finished in a shell. Exit is nil, and left out, when the shell did not say how.
+type Command struct {
+	Line  string `json:"line"`
+	Exit  *int   `json:"exit,omitempty"`
+	Ended int64  `json:"ended"`
 }
 
 // Process is the program that holds a terminal.
@@ -99,6 +155,13 @@ type Agent struct {
 	Now            string     `json:"now"`
 	Avatar         string     `json:"avatar"`
 	Voice          int        `json:"voice"`
+	// The name, title and pronouns are the keep's own. TUIOS knows the agent only by Name.
+	DisplayName string `json:"display_name"`
+	Title       string `json:"title"`
+	Pronouns    string `json:"pronouns"`
+	Since       int64  `json:"since"`   // when the agent's own session began
+	Parent      string `json:"parent"`  // the window of the agent that started this one
+	HeldBy      string `json:"held_by"` // who keeps the hold of this window
 }
 
 // Subagent is a drone.
@@ -120,6 +183,16 @@ type AgentChange struct {
 type WindowChange struct {
 	Type   string `json:"type"`
 	Window Window `json:"window"`
+}
+
+// CommandDone rings the bell of a desk.
+type CommandDone struct {
+	Type   string `json:"type"`
+	Window string `json:"window"`
+	Line   string `json:"line"`
+	Exit   *int   `json:"exit,omitempty"`
+	MS     int64  `json:"ms"`
+	At     int64  `json:"at"`
 }
 
 // Screen is what a watched pane shows.
@@ -224,11 +297,11 @@ func (f *Fault) Error() string { return f.Message }
 
 // Result answers a request that carried a req_id.
 type Result struct {
-	Type  string         `json:"type"`
-	ReqID string         `json:"req_id"`
-	OK    bool           `json:"ok"`
-	Error *Fault         `json:"error"`
-	Data  map[string]any `json:"data"`
+	Type  string `json:"type"`
+	ReqID string `json:"req_id"`
+	OK    bool   `json:"ok"`
+	Error *Fault `json:"error"`
+	Data  any    `json:"data"`
 }
 
 // Notice is the state of the bridge, for the HUD.
@@ -246,6 +319,7 @@ type Notice struct {
 func (World) MessageType() string        { return "world" }
 func (AgentChange) MessageType() string  { return "agent" }
 func (WindowChange) MessageType() string { return "window" }
+func (CommandDone) MessageType() string  { return "command" }
 func (Screen) MessageType() string       { return "screen" }
 func (Mail) MessageType() string         { return "mail" }
 func (Prompt) MessageType() string       { return "prompt" }

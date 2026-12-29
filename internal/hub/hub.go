@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/json"
 	"errors"
 	"net"
 	"net/http"
@@ -38,8 +39,10 @@ type Backend interface {
 	ReadAnswer(ctx context.Context, reqID, window string) error
 	Term(window, data string) error
 	Interrupt(ctx context.Context, window string) error
-	// Voice returns the voice of the agent in a window.
+	// Voice returns the voice of the manager, or of the agent in a window.
 	Voice(window string) (int, bool)
+	// Order passes a request to the manager as the game sent it.
+	Order(ctx context.Context, kind string, message json.RawMessage) (any, error)
 }
 
 // Speaker is the voice engine.
@@ -51,7 +54,7 @@ type Speaker interface {
 
 // Hub serves one game at a time.
 type Hub struct {
-	// Demo is told to the game.
+	// Demo is told to the game. Some times of a demo lie further back than the demo runs.
 	Demo bool
 
 	backend Backend

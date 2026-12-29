@@ -27,7 +27,6 @@ func (w phrase) upTo(i int) phrase { return phrase{w.low[:i], w.as[:i]} }
 func (w phrase) String() string    { return strings.Join(w.low, " ") }
 func (w phrase) written() string   { return strings.Join(w.as, " ") }
 func (w phrase) at(i int) string   { return pickAt(w.low, i) }
-func (w phrase) end() string       { return pickAt(w.low, len(w.low)-1) }
 
 // drop gives the words without those from i to j.
 func (w phrase) drop(i, j int) phrase {

@@ -8,6 +8,8 @@ import (
 	"math/rand/v2"
 	"os"
 	"os/signal"
+	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -31,6 +33,7 @@ var (
 	errStopped = errors.New("interrupted")
 	errOver    = errors.New("the turn is over")
 	errClosed  = errors.New("the terminal is gone")
+	errGone    = errors.New("they went home")
 )
 
 // actor plays one agent in one pane.
@@ -61,17 +64,37 @@ type actor struct {
 	dialog  *dialog
 	picked  int
 	lastJob string
+	stuck   bool     // the last turn went wrong
+	why     string   // and this is why
+	cards   []string // the ids of their cards on the task board, one for each task
 }
 
 // Environment of an actor.
 const (
-	envActor = "QUARTERLIFE_ACTOR"
-	envSeed  = "QUARTERLIFE_SEED"
-	envPace  = "QUARTERLIFE_PACE"
+	envSeed = "QUARTERLIFE_SEED"
+	envPace = "QUARTERLIFE_PACE"
 )
 
-// ActorName returns who this process plays, or "" when it is the real quarterlife.
-func ActorName() string { return os.Getenv(envActor) }
+// playFlag comes before the name of whom a program of the crew plays.
+const playFlag = "--play"
+
+// ActorName returns who this process plays, or "" when it is the real quarterlife. The crew runs this program under other names.
+func ActorName() string {
+	self := filepath.Base(os.Args[0])
+	if _, ok := machines[self]; ok {
+		return self
+	}
+	for _, name := range programs {
+		if name != self {
+			continue
+		}
+		if i := slices.Index(os.Args, playFlag); i > 0 && i+1 < len(os.Args) { // TUIOS adds flags of its own.
+			return os.Args[i+1]
+		}
+		return self // Somebody typed it in a shell of the demo.
+	}
+	return ""
+}
 
 // RunActor plays a member of the crew or one of its machines until the pane closes.
 func RunActor(name string) error {
@@ -85,6 +108,12 @@ func RunActor(name string) error {
 		return runMachine(ctx, m, rng)
 	}
 	who := memberNamed(name)
+	for _, program := range programs {
+		if name == program {
+			fmt.Printf("This is the stand-in of the demo for %s. No real agent runs here.\n", name)
+			return nil
+		}
+	}
 	if who == nil {
 		return fmt.Errorf("the demo has nobody called %q", name)
 	}
@@ -107,7 +136,7 @@ func RunActor(name string) error {
 	go readKeys(a.keys)
 	go a.listen(ctx, socket)
 	a.start()
-	if err := a.live(ctx); ctx.Err() == nil && !errors.Is(err, errClosed) {
+	if err := a.live(ctx); ctx.Err() == nil && !errors.Is(err, errClosed) && !errors.Is(err, errGone) {
 		return err
 	}
 	return nil
@@ -161,21 +190,35 @@ func (a *actor) live(ctx context.Context) error {
 	for i := range order {
 		order[i] = i
 	}
+	a.fillBoard()
 	if err := a.rest(ctx, a.pace(a.who.first)); err != nil {
 		return err
+	}
+	for len(order) == 0 { // They have nothing to do until somebody talks to them.
+		if err := a.rest(ctx, time.Hour); err != nil {
+			return err
+		}
 	}
 	for {
 		for _, i := range order {
 			t := a.who.tasks[i]
 			a.print("", paint(said+white, clip(a.skin.prompt+" "+t.prompt+" ", a.width())))
 			a.lastJob = t.prompt
-			if err := a.turn(t.prompt, t.steps, t.answer); err != nil {
+			a.takeCard(i)
+			err := a.turn(t.prompt, t.steps, t.answer)
+			if err != nil {
 				return err
+			}
+			a.handInCard(i)
+			if a.who.hired {
+				return a.goHome(ctx)
 			}
 			if err := a.rest(ctx, a.pace(a.between())); err != nil {
 				return err
 			}
+			a.move(i, "done")
 		}
+		a.clearBoard()
 		a.rng.Shuffle(len(order), func(i, j int) { order[i], order[j] = order[j], order[i] })
 	}
 }
@@ -262,7 +305,7 @@ func (a *actor) turn(prompt string, steps []step, answer string) error {
 		a.history = append(a.history[:0], a.history[over:]...)
 	}
 	a.record.ask(prompt)
-	a.working, a.since, a.tokens = true, time.Now(), 0
+	a.working, a.since, a.tokens, a.stuck = true, time.Now(), 0, false
 	a.verb = a.skin.verbs[a.rng.IntN(len(a.skin.verbs))]
 	a.report("working", prompt, "", tuios.Params{"event": "prompt", "text": prompt})
 	err := a.do(steps)
@@ -279,6 +322,7 @@ func (a *actor) turn(prompt string, steps []step, answer string) error {
 		a.report("idle", "", "", tuios.Params{"event": "turn_end"})
 	case errors.Is(err, errOver):
 		a.record.stop()
+		a.stuck = true
 	default:
 		return err
 	}
@@ -443,6 +487,7 @@ func tint(l string, ok bool) string {
 }
 
 func (a *actor) showEdit(path string, diff []string) error {
+	writeDown(path, diff)
 	a.report("working", "Edit "+path, "", tuios.Params{"event": "tool", "tool": "Edit", "target": path, "files": []string{path}})
 	a.print("", a.toolLine("Update", path, green))
 	n := 20 + a.rng.IntN(180)
@@ -500,6 +545,7 @@ func (a *actor) sendHelpers(helpers []helper) error {
 }
 
 func (a *actor) fail(state, message string) error {
+	a.why = message
 	a.print("", paint(red, "  ⎿ "+message))
 	a.working = false
 	a.report(state, message, "", tuios.Params{"event": "turn_end"})

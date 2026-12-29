@@ -16,7 +16,8 @@ var keptEvents = []string{
 	"window-created", "window-closed", "window-exit", "window-retitled", "window-focused", "window-moved",
 	"window-foreground", "window-cwd", "workspace-renamed", "session-created", "session-closed", "session-labelled",
 	"client-session-changed", "agent-state", "agent-seen", "agent-meta", "agent-message", "attention",
-	"command-started", "command-finished", "prompt",
+	"command-started", "command-finished", "prompt", "task-claimed", "task-finished", "task-changed", "hold-changed",
+	"worktree-removed",
 }
 
 // passingEvents are not kept by the daemon. They run on a stream of their own, because a resume that
@@ -184,6 +185,22 @@ func Attach(ctx context.Context, conn *Conn) (string, error) {
 		return "", nil
 	}
 	return out.Nonce, err
+}
+
+// Human says whether the daemon at path takes this process for the person. It does not take a program in one of its panes.
+func Human(ctx context.Context, path string) bool {
+	ctx, cancel := context.WithTimeout(ctx, setupTimeout)
+	defer cancel()
+	conn, err := Dial(ctx, path)
+	if err != nil {
+		return false
+	}
+	defer conn.Close()
+	if _, err := Greet(ctx, conn); err != nil {
+		return false
+	}
+	nonce, err := Attach(ctx, conn)
+	return err == nil && nonce != ""
 }
 
 func (l *Link) subscribeKept(ctx context.Context) (conn *Conn, fresh bool, err error) {

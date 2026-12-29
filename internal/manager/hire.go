@@ -114,7 +114,7 @@ func (m *Manager) attend(ctx context.Context) {
 		}
 		return
 	}
-	if m.guest {
+	if m.visitor {
 		m.do(func() { m.staff.phase, m.staff.detail = phaseFailed, s.noDoor })
 		return
 	}
@@ -490,9 +490,9 @@ func (m *Manager) trouble(line, detail string) {
 // dismiss closes the agent's window, and the session when it was made for them and nothing else is in it.
 func (m *Manager) dismiss(ctx context.Context) {
 	m.mu.Lock()
-	p, guest := m.st.Post, m.guest
+	p, visitor := m.st.Post, m.visitor
 	m.mu.Unlock()
-	if guest || m.o.Daemon == nil {
+	if visitor || m.o.Daemon == nil {
 		return
 	}
 	if p == nil {

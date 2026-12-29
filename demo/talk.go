@@ -116,6 +116,13 @@ func (a *actor) answerPerson(text string) error {
 		}
 		a.print(paint(said+white, lead+l+" "))
 	}
+	for i, t := range a.who.tasks {
+		if t.prompt == strings.Join(strings.Fields(text), " ") { // What a race starts with.
+			a.takeCard(i)
+			defer a.handInCard(i)
+			return a.turn(text, t.steps, t.answer)
+		}
+	}
 	if m := passOn.FindStringSubmatch(text); m != nil {
 		if to := memberNamed(strings.ToLower(m[1])); to != nil && to != a.who {
 			words := strings.TrimSpace(m[2])

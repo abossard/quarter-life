@@ -22,11 +22,11 @@ const (
 // Say queues text as a prompt from the person, and then follows it until ctx ends: the game hears how it
 // gets on, and the answer.
 func (l *Live) Say(ctx context.Context, reqID, window, text string) (map[string]any, error) {
-	session, w, err := l.place(window)
+	at, err := l.place(window)
 	if err != nil {
 		return nil, err
 	}
-	if w.Agent == nil {
+	if at.Agent == nil {
 		return nil, &Fault{Code: "no_agent", Message: "Nobody works at that station."}
 	}
 	if text = block(text, maxPrompt); text == "" {
@@ -35,24 +35,11 @@ func (l *Live) Say(ctx context.Context, reqID, window, text string) (map[string]
 	if len(text) > maxPrompt {
 		return nil, &Fault{Code: "too_long", Message: "That is too long for one message."}
 	}
-	params := tuios.Params{"session": session, "window": window, "text": text, "client_id": "quarterlife-" + rand.Text()}
-	if nonce := l.link.Nonce(); nonce != "" {
-		params["human_nonce"] = nonce
-	}
-	var out struct {
-		ID         string `json:"id"`
-		Position   int    `json:"position"`
-		Delivering bool   `json:"delivering"`
-	}
-	err = l.call(ctx, "queue-prompt", params, &out)
-	if err != nil && tuios.Code(err) == "" && ctx.Err() == nil {
-		// The id keeps a second try from being typed twice.
-		err = l.call(ctx, "queue-prompt", params, &out)
-	}
+	out, err := l.queuePrompt(ctx, at.session, at.pane, text)
 	if err != nil {
 		return nil, err
 	}
-	f := &follow{l: l, reqID: reqID, session: session, window: window, id: out.ID, text: text}
+	f := &follow{l: l, reqID: reqID, at: at, id: out.ID, text: text}
 	detail := waitsForRest
 	if out.Delivering {
 		detail = ""
@@ -62,14 +49,34 @@ func (l *Live) Say(ctx context.Context, reqID, window, text string) (map[string]
 	return map[string]any{"id": out.ID, "position": out.Position}, nil
 }
 
+type queued struct {
+	ID         string `json:"id"`
+	Position   int    `json:"position"`
+	Delivering bool   `json:"delivering"`
+}
+
+// queuePrompt gives text to an agent as a prompt from the person.
+func (l *Live) queuePrompt(ctx context.Context, session, pane, text string) (out queued, err error) {
+	params := tuios.Params{"session": session, "window": pane, "text": text, "client_id": "quarterlife-" + rand.Text()}
+	if nonce := l.link.Nonce(); nonce != "" {
+		params["human_nonce"] = nonce
+	}
+	err = l.call(ctx, "queue-prompt", params, &out)
+	if err != nil && tuios.Code(err) == "" && ctx.Err() == nil {
+		// The id keeps a second try from being typed twice.
+		err = l.call(ctx, "queue-prompt", params, &out)
+	}
+	return out, err
+}
+
 // follow watches one prompt.
 type follow struct {
-	l               *Live
-	reqID           string
-	session, window string
-	id, text        string
-	status, detail  string
-	next            time.Duration // when to look again without a sign of progress
+	l              *Live
+	reqID          string
+	at             desk
+	id, text       string
+	status, detail string
+	next           time.Duration // when to look again without a sign of progress
 }
 
 var statusOrder = map[string]int{StatusQueued: 1, StatusTaken: 2, StatusWorking: 3, StatusAnswered: 4, StatusStalled: 4, StatusFailed: 4}
@@ -83,7 +90,7 @@ func (f *follow) tell(status, detail string) {
 		f.tell(StatusTaken, "")
 	}
 	f.status, f.detail = status, detail
-	f.l.emit(PromptStatus{Type: "prompt_status", ReqID: f.reqID, Window: f.window, Status: status, Detail: detail})
+	f.l.emit(PromptStatus{Type: "prompt_status", ReqID: f.reqID, Window: f.at.ID, Status: status, Detail: detail})
 }
 
 func (f *follow) run(ctx context.Context) {
@@ -111,7 +118,7 @@ func (f *follow) run(ctx context.Context) {
 // step looks once, and reports whether the prompt is over.
 func (f *follow) step(ctx context.Context) (over bool) {
 	var out tuios.ReadAgent
-	err := f.l.call(ctx, "read-agent", tuios.Params{"session": f.session, "window": f.window, "answer_to": f.id}, &out)
+	err := f.l.call(ctx, "read-agent", tuios.Params{"session": f.at.session, "window": f.at.pane, "answer_to": f.id}, &out)
 	switch tuios.Code(err) {
 	case "":
 	case "window_not_found", "session_not_found":
@@ -162,18 +169,18 @@ func (f *follow) step(ctx context.Context) (over bool) {
 
 // stepScreen is for an agent whose conversation tuios cannot read: once it rests, its screen has the answer.
 func (f *follow) stepScreen(ctx context.Context) (over bool) {
-	_, w, err := f.l.place(f.window)
-	if err != nil || w.Agent == nil {
+	at, err := f.l.place(f.at.ID)
+	if err != nil || at.Agent == nil {
 		f.tell(StatusFailed, "The agent is gone.")
 		return true
 	}
-	switch w.Agent.State {
+	switch at.Agent.State {
 	case "needs_input":
 		f.tell(StatusWorking, "The agent asks you something first.")
 		return false
 	case "idle", "done":
 		// It may start on something else soon, so look as soon as it has rested.
-		if left := restFor - time.Since(time.UnixMilli(w.Agent.StateSince)); left > 0 {
+		if left := restFor - time.Since(time.UnixMilli(at.Agent.StateSince)); left > 0 {
 			f.next = left
 			return false
 		}
@@ -184,7 +191,7 @@ func (f *follow) stepScreen(ctx context.Context) (over bool) {
 		f.tell(StatusWorking, "")
 		return false
 	}
-	text, err := f.l.screenAnswer(ctx, f.session, f.window, f.text)
+	text, err := f.l.screenAnswer(ctx, f.at, f.text)
 	if err != nil {
 		return false
 	}
@@ -198,20 +205,20 @@ func (f *follow) stepScreen(ctx context.Context) (over bool) {
 
 func (f *follow) answer(text string) {
 	f.tell(StatusAnswered, "")
-	f.l.emit(newAnswer(f.reqID, f.window, f.text, block(text, maxMail), time.Now().UnixMilli()))
+	f.l.emit(newAnswer(f.reqID, f.at.ID, f.text, block(text, maxMail), time.Now().UnixMilli()))
 }
 
 // ReadAnswer sends the last finished answer of an agent.
 func (l *Live) ReadAnswer(ctx context.Context, reqID, window string) error {
-	session, w, err := l.place(window)
+	at, err := l.place(window)
 	if err != nil {
 		return err
 	}
-	if w.Agent == nil {
+	if at.Agent == nil {
 		return &Fault{Code: "no_agent", Message: "Nobody works at that station."}
 	}
 	var out tuios.ReadAgent
-	err = l.call(ctx, "read-agent", tuios.Params{"session": session, "window": window}, &out)
+	err = l.call(ctx, "read-agent", tuios.Params{"session": at.session, "window": at.pane}, &out)
 	if err != nil && tuios.Code(err) == "" {
 		return err
 	}
@@ -219,21 +226,21 @@ func (l *Live) ReadAnswer(ctx context.Context, reqID, window string) error {
 	if n := len(out.Turns); err == nil && n > 0 {
 		question, text = block(out.Turns[n-1].Question, maxMail), block(out.Turns[n-1].Answer, maxMail)
 	}
-	if text == "" && w.Agent.State != "working" {
-		if text, err = l.screenAnswer(ctx, session, window, ""); err != nil {
+	if text == "" && at.Agent.State != "working" {
+		if text, err = l.screenAnswer(ctx, at, ""); err != nil {
 			return err
 		}
 	}
 	if text == "" {
-		return &Fault{Code: "no_answer", Message: w.Agent.Name + " has not finished an answer yet."}
+		return &Fault{Code: "no_answer", Message: at.Agent.Name + " has not finished an answer yet."}
 	}
 	l.emit(newAnswer(reqID, window, question, text, time.Now().UnixMilli()))
 	return nil
 }
 
-func (l *Live) screenAnswer(ctx context.Context, session, window, question string) (string, error) {
+func (l *Live) screenAnswer(ctx context.Context, at desk, question string) (string, error) {
 	var out tuios.Content
-	if err := l.call(ctx, "capture-pane", tuios.Params{"session": session, "window": window}, &out); err != nil {
+	if err := l.call(ctx, "capture-pane", tuios.Params{"session": at.session, "window": at.pane}, &out); err != nil {
 		return "", err
 	}
 	return block(answerOnScreen(out.Content, question), maxMail), nil
@@ -342,11 +349,11 @@ func isInput(l string) bool {
 
 // Interrupt presses Escape in a window.
 func (l *Live) Interrupt(ctx context.Context, window string) error {
-	session, _, err := l.place(window)
+	at, err := l.place(window)
 	if err != nil {
 		return err
 	}
-	return l.call(ctx, "send-keys", tuios.Params{"session": session, "window": window, "keys": "Escape"}, nil)
+	return l.call(ctx, "send-keys", tuios.Params{"session": at.session, "window": at.pane, "keys": "Escape"}, nil)
 }
 
 type keystrokes struct{ window, data string }
@@ -355,7 +362,7 @@ const maxKeystrokes = 4 << 10
 
 // Term types raw text into a window. Keys arrive in the order in which they were sent.
 func (l *Live) Term(window, data string) error {
-	if _, _, err := l.place(window); err != nil {
+	if _, err := l.place(window); err != nil {
 		return err
 	}
 	if data == "" || len(data) > maxKeystrokes {
@@ -377,11 +384,11 @@ func (l *Live) typeKeys(ctx context.Context) {
 			return
 		case k = <-l.typing:
 		}
-		session, _, err := l.place(k.window)
+		at, err := l.place(k.window)
 		if err != nil {
 			continue
 		}
-		if err := l.call(ctx, "send-text", tuios.Params{"session": session, "window": k.window, "text": k.data}, nil); err != nil && ctx.Err() == nil {
+		if err := l.call(ctx, "send-text", tuios.Params{"session": at.session, "window": at.pane, "text": k.data}, nil); err != nil && ctx.Err() == nil {
 			l.emit(NewNotice("warn", "The keys did not reach the terminal. "+AsFault(err).Message))
 		}
 	}

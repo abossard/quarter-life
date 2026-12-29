@@ -56,6 +56,8 @@ type Options struct {
 	Renamed func(windows []string)
 	// Executable is the quarterlife program, for `ctl` and `mcp`.
 	Executable string
+	// NoHire says why this bridge must not hire an agent, whatever the config says, such as because it runs in a pane itself.
+	NoHire string
 }
 
 // Name is what a person is called in the keep.
@@ -101,9 +103,11 @@ type Manager struct {
 	choices  []Choice
 	saveErr  string
 	// guest says that another bridge looks after this daemon. The saved state and the hired agent are theirs.
-	guest  bool
-	unlock func()
-	saving sync.Mutex
+	guest bool
+	// visitor says that no agent is hired or sent home here: a guest is one, and so is a bridge that must not hire.
+	visitor bool
+	unlock  func()
+	saving  sync.Mutex
 
 	talk  talk
 	staff staff
@@ -152,7 +156,7 @@ func open(ctx context.Context, o Options, p pace, doors bool) (*Manager, error) 
 	if err == nil {
 		m.unlock = unlock
 	}
-	m.guest = busy
+	m.guest, m.visitor = busy, busy || o.NoHire != ""
 	st, note, err := m.state.load()
 	if err != nil {
 		stop()
@@ -179,6 +183,8 @@ func open(ctx context.Context, o Options, p pace, doors bool) (*Manager, error) 
 	if m.guest {
 		m.staff.noDoor = errTaken.Error()
 		m.notice("warn", "Another Quarter-Life looks after this TUIOS already. Names and rooms that change here are not saved.")
+	} else if m.visitor {
+		m.staff.noDoor = o.NoHire
 	} else if doors {
 		if m.door, err = openDoor(m, o.RuntimeDir, o.DaemonKey); err != nil {
 			// Everything but the hired agent works without it.
@@ -540,6 +546,25 @@ func (m *Manager) companyOf(p Person) *company {
 	c.reserve(Name{Display: m.ownName()})
 	m.roomOf[p.Window] = p.Session
 	return c
+}
+
+// FaceOf gives the saved face of somebody who has a name.
+func (m *Manager) FaceOf(window string) (f Face, ok bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if p := m.st.People[window]; p != nil && p.Face != nil {
+		return *p.Face, true
+	}
+	return Face{}, false
+}
+
+// KeepFace saves the face of somebody next to their name.
+func (m *Manager) KeepFace(window string, f Face) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if p := m.st.People[window]; p != nil {
+		p.Face, m.dirty = &f, true
+	}
 }
 
 // LookOf gives the saved look of a session, or nil.

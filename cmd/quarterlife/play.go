@@ -19,6 +19,7 @@ import (
 	"quarterlife/demo"
 	"quarterlife/internal/engine"
 	"quarterlife/internal/hub"
+	"quarterlife/internal/manager"
 	"quarterlife/internal/tuios"
 	"quarterlife/internal/voice"
 	"quarterlife/internal/world"
@@ -37,7 +38,7 @@ func play(ctx context.Context, o options, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return playWith(ctx, o, out, g, socket, false)
+	return playWith(ctx, o, out, g, socket, nil)
 }
 
 func playDemo(ctx context.Context, o options, out io.Writer) error {
@@ -58,9 +59,9 @@ func playDemo(ctx context.Context, o options, out io.Writer) error {
 		return err
 	}
 	if o.noGame {
-		err = serveOnly(ctx, o, out, d.Socket, true)
+		err = serveOnly(ctx, o, out, d.Socket, d)
 	} else {
-		err = playWith(ctx, o, out, g, d.Socket, true)
+		err = playWith(ctx, o, out, g, d.Socket, d)
 	}
 	return errors.Join(err, d.Stop())
 }
@@ -70,7 +71,7 @@ func bridgeOnly(ctx context.Context, o options, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return serveOnly(ctx, o, out, socket, false)
+	return serveOnly(ctx, o, out, socket, nil)
 }
 
 func findSocket(o options) (string, error) {
@@ -96,9 +97,35 @@ type bridge struct {
 	wait func()
 }
 
-// startBridge connects to the daemon and listens for a game. It runs until ctx ends; wait waits for that.
-func startBridge(ctx context.Context, o options, out io.Writer, socket string, isDemo bool) (*bridge, error) {
-	live := world.New(socket, loadRoster(o, out))
+// startBridge connects to the daemon and listens for a game. It runs until ctx ends; wait waits for that. show is nil
+// for the person's own TUIOS.
+func startBridge(ctx context.Context, o options, out io.Writer, socket string, show *demo.Demo) (*bridge, error) {
+	hire := manager.Options{DaemonKey: socket}
+	var past world.Past
+	if show != nil {
+		past = show.Past
+		hire.ConfigDir, hire.StateDir, hire.RuntimeDir = show.Folders()
+		hire.NoHire = "This is the demo, where no real agent works. The built-in manager looks after it."
+	}
+	live := world.New(socket, loadRoster(o, out), past)
+	m := openManager(ctx, out, live, hire)
+	// The bridge ends from the outside in: the game leaves, the manager goes home through the daemon, and then the line is cut.
+	life, end := context.WithCancel(context.WithoutCancel(ctx))
+	var lines, games sync.WaitGroup
+	lines.Go(func() { live.Run(life) })
+	closeAll := func(v *voice.Engine) {
+		games.Wait()
+		if m != nil {
+			if err := m.Close(); err != nil {
+				fmt.Fprintln(out, "Names and rooms could not be saved:", err)
+			}
+		}
+		end()
+		lines.Wait()
+		if v != nil {
+			_ = v.Close()
+		}
+	}
 	var there atomic.Pointer[hub.Hub]
 	v, err := voice.Open(ctx, voice.Options{NoTTS: o.noVoice, NoSTT: o.noVoice, Download: true, Progress: func(what string, f float64) {
 		if h := there.Load(); h != nil {
@@ -108,27 +135,38 @@ func startBridge(ctx context.Context, o options, out io.Writer, socket string, i
 		}
 	}})
 	if err != nil {
+		closeAll(nil)
 		return nil, fmt.Errorf("the voice engine: %w", err)
 	}
 	h := hub.New(live, v)
-	h.Demo = isDemo
+	h.Demo = show != nil
 	there.Store(h)
 	l, err := hub.Listen(o.port)
 	if err != nil {
-		_ = v.Close()
+		closeAll(v)
 		return nil, fmt.Errorf("the bridge cannot listen: %w", err)
 	}
-	var wg sync.WaitGroup
-	wg.Go(func() { live.Run(ctx) })
-	wg.Go(func() {
+	games.Go(func() {
 		if err := h.Serve(ctx, l); err != nil {
 			fmt.Fprintln(out, "The bridge stopped:", err)
 		}
 	})
-	return &bridge{hub: h, url: hub.URL(l), wait: func() {
-		wg.Wait()
-		_ = v.Close()
-	}}, nil
+	return &bridge{hub: h, url: hub.URL(l), wait: func() { closeAll(v) }}, nil
+}
+
+// openManager puts the manager in their office. Without one, everybody goes by the name that TUIOS has.
+func openManager(ctx context.Context, out io.Writer, live *world.Live, o manager.Options) *manager.Manager {
+	o.Daemon, o.Emit, o.Renamed = live, live.Tell, live.Renamed
+	if o.NoHire == "" && !tuios.Human(ctx, o.DaemonKey) {
+		o.NoHire = "Quarter-Life runs inside a TUIOS pane, and from there it hires nobody. Start it from a terminal of its own."
+	}
+	m, err := manager.Open(ctx, o)
+	if err != nil {
+		fmt.Fprintf(out, "There is no manager: %v\n", err)
+		return nil
+	}
+	live.Employ(m)
+	return m
 }
 
 // loadRoster reads which characters the game has.
@@ -148,10 +186,10 @@ func loadRoster(o options, out io.Writer) world.Roster {
 	return r
 }
 
-func serveOnly(ctx context.Context, o options, out io.Writer, socket string, isDemo bool) error {
+func serveOnly(ctx context.Context, o options, out io.Writer, socket string, show *demo.Demo) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	b, err := startBridge(ctx, o, out, socket, isDemo)
+	b, err := startBridge(ctx, o, out, socket, show)
 	if err != nil {
 		return err
 	}
@@ -177,10 +215,10 @@ func writeToken(token string) (string, error) {
 	return f.Name(), errors.Join(err, f.Close())
 }
 
-func playWith(ctx context.Context, o options, out io.Writer, g game, socket string, isDemo bool) error {
+func playWith(ctx context.Context, o options, out io.Writer, g game, socket string, show *demo.Demo) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	b, err := startBridge(ctx, o, out, socket, isDemo)
+	b, err := startBridge(ctx, o, out, socket, show)
 	if err != nil {
 		return err
 	}

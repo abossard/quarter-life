@@ -26,8 +26,8 @@ const (
 
 // openPrompt is what an agent waits on, with what an answer to it needs.
 type openPrompt struct {
-	msg     Prompt
-	session string
+	msg Prompt
+	at  desk
 	// At most one of the two is set. Without either, the prompt is on the screen of the pane.
 	held *tuios.Approval
 	ask  *tuios.Attention
@@ -77,8 +77,8 @@ func (l *Live) refreshPrompts(ctx context.Context, d dirty) error {
 		}
 		items := map[string][]tuios.Attention{}
 		for _, it := range out.Items {
-			if it.Host == "" && it.Window != "" {
-				items[it.Window] = append(items[it.Window], it)
+			if id := l.gameID(it.Window); it.Host == "" && id != "" && !l.keeper.OwnWindow(id) {
+				items[id] = append(items[id], it)
 			}
 		}
 		for id, now := range items {
@@ -94,18 +94,22 @@ func (l *Live) refreshPrompts(ctx context.Context, d dirty) error {
 		l.items = items
 	}
 	if d.everything {
-		for id, a := range l.facts.agents {
+		for pane, a := range l.facts.agents {
+			id := l.gameID(pane)
 			if a.State == "needs_input" || l.asking(id) {
 				due[id] = due[id]
 			}
 		}
 	}
 	for _, id := range l.openPrompts() {
-		if l.facts.sessionOf(id) == "" {
+		if l.facts.sessionOf(l.paneID(id)) == "" {
 			due[id] = true
 		}
 	}
 	for id, force := range due {
+		if l.keeper.OwnWindow(id) {
+			continue // A desk that the manager left.
+		}
 		// A pane that draws all the time must not be read all the time.
 		if wait := promptRepeek - time.Since(l.peeked[id]); wait > 0 && !force {
 			time.AfterFunc(wait, func() { l.mark(func(d *dirty) { d.prompts[id] = d.prompts[id] }) })
@@ -124,7 +128,7 @@ func (l *Live) refreshPrompt(ctx context.Context, window string, force bool) err
 		return err
 	}
 	if p != nil {
-		p.msg.Summary = shortPath(p.msg.Summary, l.facts.cwdOf(window))
+		p.msg.Summary = shortPath(p.msg.Summary, l.facts.cwdOf(l.paneID(window)))
 	}
 	l.out.Lock()
 	defer l.out.Unlock()
@@ -132,7 +136,7 @@ func (l *Live) refreshPrompt(ctx context.Context, window string, force bool) err
 	old := l.prompts[window]
 	if p == nil {
 		delete(l.prompts, window)
-		if l.facts.sessionOf(window) == "" {
+		if l.facts.sessionOf(l.paneID(window)) == "" {
 			delete(l.peeked, window)
 		}
 		if old != nil || force {
@@ -162,13 +166,13 @@ func closedPrompt(window string) Prompt {
 // readPrompt returns what the agent in a window waits on, or nil. What a hook holds or an agent asked
 // through tuios comes before what the screen shows, because that is where the answer has to go.
 func (l *Live) readPrompt(ctx context.Context, window string) (*openPrompt, error) {
-	session := l.facts.sessionOf(window)
-	if session == "" {
+	at := desk{Window: Window{ID: window}, pane: l.paneID(window)}
+	if at.session = l.facts.sessionOf(at.pane); at.session == "" {
 		return nil, nil
 	}
 	human := l.human()
 	// The Inbox and the agent say what it is about. The screen often says only "Do you want to proceed?".
-	agent := l.facts.agents[window]
+	agent := l.facts.agents[at.pane]
 	summary := agent.Message
 	var risk []Risk
 	for _, it := range l.items[window] {
@@ -180,12 +184,12 @@ func (l *Live) readPrompt(ctx context.Context, window string) (*openPrompt, erro
 			continue
 		}
 		if it.Kind == "ask" {
-			return askPrompt(session, it, human), nil
+			return askPrompt(at, it, human), nil
 		}
 		var held tuios.Approval
 		err := l.call(ctx, "get-approval", tuios.Params{"request_id": it.RequestID}, &held)
 		if err == nil {
-			return heldPrompt(session, window, held, human), nil
+			return heldPrompt(at, held, human), nil
 		}
 		if tuios.Code(err) == "" {
 			return nil, err
@@ -193,14 +197,14 @@ func (l *Live) readPrompt(ctx context.Context, window string) (*openPrompt, erro
 		// It was answered in between.
 	}
 	var peek tuios.Peek
-	err := l.call(ctx, "peek-prompt", tuios.Params{"session": session, "window": window}, &peek)
+	err := l.call(ctx, "peek-prompt", tuios.Params{"session": at.session, "window": at.pane}, &peek)
 	if tuios.Code(err) != "" {
 		return nil, nil
 	}
 	if err != nil || !peek.Blocked {
 		return nil, err
 	}
-	p := screenPrompt(session, window, peek, risk, human)
+	p := screenPrompt(at, peek, risk, human)
 	p.msg.Summary = cmp.Or(line(summary, maxMessage), p.msg.Summary)
 	if slices.Contains(promptKinds, agent.BlockedBy) {
 		p.msg.Kind = agent.BlockedBy
@@ -214,8 +218,8 @@ func (l *Live) human() bool {
 	return l.status.Human
 }
 
-func newPrompt(session, window, kind, summary string, human bool) *openPrompt {
-	p := &openPrompt{session: session, msg: closedPrompt(window)}
+func newPrompt(at desk, kind, summary string, human bool) *openPrompt {
+	p := &openPrompt{at: at, msg: closedPrompt(at.ID)}
 	p.msg.Open, p.msg.Kind, p.msg.Summary = true, kind, line(summary, maxMessage)
 	p.msg.CanAnswer = human
 	if !human {
@@ -224,15 +228,17 @@ func newPrompt(session, window, kind, summary string, human bool) *openPrompt {
 	return p
 }
 
-func screenPrompt(session, window string, peek tuios.Peek, risk []Risk, human bool) *openPrompt {
+func screenPrompt(at desk, peek tuios.Peek, risk []Risk, human bool) *openPrompt {
 	kind := peek.Kind
 	if !slices.Contains(promptKinds, kind) {
 		kind = "question"
 	}
-	p := newPrompt(session, window, kind, peek.Message, human)
+	p := newPrompt(at, kind, peek.Message, human)
 	p.msg.PromptID = peek.PromptID
 	lines, whole := wrapReview(strings.Join(peek.Lines, "\n"), 2*reviewWidth)
-	p.msg.Lines = append(p.msg.Lines, lines...)
+	if len(peek.Lines) > 0 {
+		p.msg.Lines = append(p.msg.Lines, lines...)
+	}
 	for _, o := range peek.Options {
 		p.msg.Options = append(p.msg.Options, Option{N: o.N, Label: line(o.Label, maxMessage)})
 	}
@@ -254,8 +260,8 @@ func screenPrompt(session, window string, peek tuios.Peek, risk []Risk, human bo
 	return p
 }
 
-func askPrompt(session string, it tuios.Attention, human bool) *openPrompt {
-	p := newPrompt(session, it.Window, "question", it.Summary, human)
+func askPrompt(at desk, it tuios.Attention, human bool) *openPrompt {
+	p := newPrompt(at, "question", it.Summary, human)
 	p.ask = &it
 	p.msg.RequestID = it.RequestID
 	p.msg.Lines = append(p.msg.Lines, p.msg.Summary)
@@ -266,12 +272,12 @@ func askPrompt(session string, it tuios.Attention, human bool) *openPrompt {
 	return p
 }
 
-func heldPrompt(session, window string, held tuios.Approval, human bool) *openPrompt {
+func heldPrompt(at desk, held tuios.Approval, human bool) *openPrompt {
 	kind := "approval"
 	if held.Kind == "plan" {
 		kind = "plan"
 	}
-	p := newPrompt(session, window, kind, held.Summary, human)
+	p := newPrompt(at, kind, held.Summary, human)
 	p.held = &held
 	p.msg.RequestID = held.RequestID
 	for _, r := range held.Risk {
@@ -411,7 +417,7 @@ func unseen(risk []Risk, ack []string) []string {
 }
 
 func (l *Live) answerScreen(ctx context.Context, p *openPrompt, r Response) (map[string]any, error) {
-	params := tuios.Params{"session": p.session, "window": r.Window, "action": r.Action, "prompt_id": r.PromptID,
+	params := tuios.Params{"session": p.at.session, "window": p.at.pane, "action": r.Action, "prompt_id": r.PromptID,
 		"human_nonce": l.link.Nonce(), "timeout": 4000}
 	if r.Value != "" {
 		params["value"] = r.Value

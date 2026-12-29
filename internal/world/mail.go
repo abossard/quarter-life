@@ -5,6 +5,7 @@ import (
 	"context"
 	"time"
 
+	"quarterlife/internal/manager"
 	"quarterlife/internal/tuios"
 )
 
@@ -22,6 +23,10 @@ func (l *Live) refreshMail(ctx context.Context, d dirty) error {
 	for _, s := range l.facts.sessions {
 		if !d.everything && !d.mail[s.Name] {
 			continue
+		}
+		room := s.ID
+		if l.keeper.OwnSession(s.Name, l.facts.windowsOf(s.Name)) {
+			room = "" // The game knows no such session.
 		}
 		var out struct {
 			Messages []tuios.Message `json:"messages"`
@@ -43,7 +48,7 @@ func (l *Live) refreshMail(ctx context.Context, d dirty) error {
 		}
 		for _, m := range out.Messages {
 			if m.ID > after && !d.baseline {
-				l.emit(l.nameParties(newMail(s.ID, m)))
+				l.emit(l.nameParties(newMail(room, m)))
 			}
 			after = max(after, m.ID)
 		}
@@ -62,10 +67,14 @@ func (l *Live) nameParties(m Mail) Mail {
 		if p == nil || p.Window == "" {
 			continue
 		}
-		if _, w, err := l.place(p.Window); err == nil {
-			p.Name = w.Title
-			if w.Agent != nil {
-				p.Name = w.Agent.Name
+		if p.Window = l.gameID(p.Window); p.Window == manager.Window {
+			p.Name = l.keeper.Status().Name
+			continue
+		}
+		if at, err := l.place(p.Window); err == nil {
+			p.Name = at.Title
+			if at.Agent != nil {
+				p.Name = at.Agent.Name
 			}
 		}
 	}

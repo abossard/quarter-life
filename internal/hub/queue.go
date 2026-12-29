@@ -3,6 +3,7 @@ package hub
 import (
 	"sync"
 
+	"quarterlife/internal/manager"
 	"quarterlife/internal/world"
 )
 
@@ -49,6 +50,10 @@ func keyOf(m world.Message) string {
 		return "screen " + m.Window
 	case world.Prompt:
 		return "prompt " + m.Window
+	case manager.Status:
+		return "manager"
+	case manager.LookChange:
+		return "look " + m.Session
 	case world.Notice:
 		if m.Progress != nil {
 			return "progress"

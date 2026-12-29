@@ -109,12 +109,31 @@ type message struct {
 	From     struct{ Window string }
 	Tuios    struct{ Connected, Human bool }
 	Demo     bool
-	Sessions []struct {
-		Name, Space string
-		Windows     []struct {
-			ID, Title, Kind string
-			Agent           *struct{ Harness, Avatar string }
-		}
+	Now      int64
+	Mode     string
+	Exit     *int
+	Sessions []session
+}
+
+type session struct {
+	Name, Space, Branch, Base, Group string
+	Dirty, Worktree                  bool
+	Tasks                            []struct{ State, Window, By string }
+	Ports                            []struct{ Port int }
+	Windows                          []window
+}
+
+type window struct {
+	ID, Title, Kind string
+	Checkpoints     int
+	Recording       bool
+	Hold            *struct{ By, Reason string }
+	Command         *struct{ Line string }
+	Agent           *struct {
+		Harness, Avatar, Parent string
+		DisplayName             string `json:"display_name"`
+		Since                   int64
+		StateSince              int64 `json:"state_since"`
 	}
 }
 
@@ -126,8 +145,37 @@ type visitor struct {
 	c    *websocket.Conn
 	ids  map[string]string // window ids by title
 	open map[string]message
+	seen map[string]bool // what went on in the keep so far
 	mail int
 	last []string // for when nothing comes
+}
+
+// look notes everything about the work that a message shows.
+func (v *visitor) look(m message) {
+	see := func(what string, is bool) { v.seen[what] = v.seen[what] || is }
+	see("a command that finished badly", m.Type == "command" && m.Exit != nil && *m.Exit != 0)
+	windows := []window{}
+	var w window
+	if m.Type == "window" && json.Unmarshal(m.Window, &w) == nil {
+		windows = append(windows, w)
+	}
+	for _, s := range m.Sessions {
+		see("a branch", s.Worktree && s.Branch == "feat/night-bell" && s.Base == "main")
+		see("a race", s.Group == "faster-queue")
+		see("work that is not committed", s.Dirty)
+		see("a port", len(s.Ports) == 1 && s.Ports[0].Port > 0)
+		for _, t := range s.Tasks {
+			see("a card that is "+t.State, t.By != "")
+		}
+		windows = append(windows, s.Windows...)
+	}
+	for _, w := range windows {
+		see("a checkpoint", w.Checkpoints > 0)
+		see("a recording", w.Recording)
+		see("a hold", w.Hold != nil && w.Hold.By == w.Title && w.Hold.Reason != "")
+		see("a command", w.Command != nil && w.Command.Line != "")
+		see("a child", w.Agent != nil && w.Agent.Parent != "" && w.Agent.Parent == v.ids["drawbridge/builder"])
+	}
 }
 
 func (v *visitor) send(f map[string]any) {
@@ -159,7 +207,12 @@ func (v *visitor) until(what string, fits func(message) bool) message {
 			v.last = append(v.last[max(len(v.last)-30, 0):], string(b))
 		}
 		switch m.Type {
+		case "window":
+			v.look(m)
+		case "command":
+			v.look(m)
 		case "world":
+			v.look(m)
 			for _, s := range m.Sessions {
 				for _, w := range s.Windows {
 					v.ids[s.Name+"/"+w.Title] = w.ID
@@ -235,28 +288,38 @@ func TestDemo(t *testing.T) {
 	}
 	defer c.CloseNow()
 	c.SetReadLimit(1 << 24)
-	v := &visitor{t: t, c: c, ids: map[string]string{}, open: map[string]message{}}
+	v := &visitor{t: t, c: c, ids: map[string]string{}, open: map[string]message{}, seen: map[string]bool{}}
 
-	if h := v.until("hello", func(m message) bool { return m.Type == "hello" }); !h.Tuios.Connected || !h.Tuios.Human || !h.Demo {
+	if h := v.until("hello", func(m message) bool { return m.Type == "hello" }); !h.Tuios.Connected || !h.Tuios.Human || !h.Demo || time.Since(time.UnixMilli(h.Now)).Abs() > time.Minute {
 		t.Fatalf("hello %+v", h)
 	}
 	w := v.until("the whole crew", func(m message) bool {
 		agents := 0
 		for _, s := range m.Sessions {
 			for _, w := range s.Windows {
-				if w.Agent != nil && w.Agent.Avatar != "" {
+				if w.Agent != nil && w.Agent.Avatar != "" && w.Agent.DisplayName != "" {
 					agents++
 				}
 			}
 		}
-		return agents == 10
+		return agents == 15
 	})
 	spaces := map[string]bool{}
 	for _, s := range w.Sessions {
 		spaces[s.Space] = true
 	}
-	if len(w.Sessions) != 5 || len(spaces) != 2 {
+	if len(w.Sessions) != 8 || len(spaces) != 2 {
 		t.Errorf("%d sessions in %d spaces", len(w.Sessions), len(spaces))
+	}
+	for _, s := range w.Sessions {
+		for _, w := range s.Windows {
+			if w.Title != "archivist" {
+				continue
+			}
+			if worked, rested := time.Since(time.UnixMilli(w.Agent.Since)), time.Since(time.UnixMilli(w.Agent.StateSince)); worked < 15*24*time.Hour || rested < 4*time.Hour {
+				t.Errorf("the archivist came %s ago and has rested for %s", worked, rested)
+			}
+		}
 	}
 	id := func(name string) string {
 		t.Helper()
@@ -265,6 +328,14 @@ func TestDemo(t *testing.T) {
 		}
 		return v.ids[name]
 	}
+
+	v.send(map[string]any{"type": "manager_set", "req_id": "m1", "manager": map[string]any{"mode": "agent", "harness": "claude-code"}})
+	v.result("m1")
+	v.until("a manager who is not hired in a demo", func(m message) bool {
+		return m.Type == "manager" && m.Mode == "agent" && strings.Contains(v.last[len(v.last)-1], "This is the demo")
+	})
+	v.send(map[string]any{"type": "say", "req_id": "m2", "window": "manager", "text": "who needs me?"})
+	v.until("the manager's answer", func(m message) bool { return m.Type == "manager_says" && m.Text != "" })
 
 	shell := id("drawbridge/shell")
 	v.send(map[string]any{"type": "watch", "windows": []string{shell}})
@@ -311,6 +382,12 @@ func TestDemo(t *testing.T) {
 	}
 	if v.mail == 0 {
 		t.Error("nobody wrote to anybody")
+	}
+	for _, what := range []string{"a branch", "a race", "work that is not committed", "a port", "a checkpoint", "a recording", "a hold", "a command", "a command that finished badly",
+		"a child", "a card that is todo", "a card that is doing", "a card that is review", "a card that is done"} {
+		if !v.seen[what] {
+			v.until(what, func(message) bool { return v.seen[what] })
+		}
 	}
 
 	cancel()

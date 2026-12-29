@@ -20,6 +20,24 @@ type Session struct {
 	Created     int64  `json:"created"`
 	Rank        int    `json:"rank"`
 	Attached    bool   `json:"attached"`
+	Branch      string `json:"branch"`
+	// Worktree is there when the session works in a git checkout.
+	Worktree *Worktree `json:"worktree"`
+	// Windows is a summary. Only the branch in it is not in list-windows.
+	Windows []struct {
+		ID     string `json:"id"`
+		Branch string `json:"branch"`
+	} `json:"windows"`
+}
+
+// Worktree is the checkout of a session. list-worktrees adds how many files are changed in it.
+type Worktree struct {
+	Session string `json:"session"`
+	Branch  string `json:"branch"`
+	Base    string `json:"base"`
+	Group   string `json:"group"`
+	Main    bool   `json:"main"` // the main checkout of the repository
+	Changes int    `json:"changes"`
 }
 
 // SessionInfo is the part of session-info that list-sessions leaves out.
@@ -46,10 +64,20 @@ type Window struct {
 	Height          int       `json:"height"`
 	Focused         bool      `json:"focused"`
 	Exited          bool      `json:"exited"`
+	Recording       bool      `json:"recording"`
 	ForegroundState string    `json:"foreground_state"`
 	Processes       []Process `json:"foreground_processes"`
 	RunningCmdline  string    `json:"running_cmdline"`
 	PID             int       `json:"pid"`
+}
+
+// Command is one row of command-history. Exit is nil when the shell did not say how it ended.
+type Command struct {
+	Window     string `json:"window"`
+	Cmdline    string `json:"cmdline"`
+	Exit       *int   `json:"exit"`
+	At         int64  `json:"at"` // when it started, in milliseconds
+	DurationMS int64  `json:"duration_ms"`
 }
 
 // Subagent is a helper that an agent started.
@@ -84,6 +112,49 @@ type Agent struct {
 	Meta           map[string]string `json:"meta"`
 	Context        *Context          `json:"context"`
 	Exited         bool              `json:"exited"`
+	// Conversation is the harness's own id for its session.
+	Conversation string  `json:"agent_session_id"`
+	Parent       *Parent `json:"parent"`
+}
+
+// Parent is the agent that started another one.
+type Parent struct {
+	Window string `json:"window"`
+	Gone   bool   `json:"gone"`
+}
+
+// Hold is a lock with a name that every pane can see. Holder is the pane that took it, or empty.
+type Hold struct {
+	Name      string `json:"name"`
+	Reason    string `json:"reason"`
+	Holder    string `json:"holder"`
+	Label     string `json:"label"`
+	TakenAt   int64  `json:"taken_at"`
+	ExpiresAt int64  `json:"expires_at"`
+}
+
+// Task is a card of a session's task board.
+type Task struct {
+	ID      string `json:"id"`
+	Session string `json:"session"`
+	Title   string `json:"title"`
+	Stage   string `json:"stage"`
+	StageAt int64  `json:"stage_at"`
+	By      string `json:"by"` // human, shell, or the id of a window
+	Holder  *struct {
+		Window string `json:"window"`
+	} `json:"holder"`
+	Blocked *struct {
+		Reason string `json:"reason"`
+	} `json:"blocked"`
+}
+
+// Port is a TCP port that a program in a pane listens on.
+type Port struct {
+	Session string `json:"session"`
+	Window  string `json:"window"`
+	Port    int    `json:"port"`
+	Comm    string `json:"comm"`
 }
 
 // Message is one entry of read-agent-messages.
@@ -227,4 +298,8 @@ type Event struct {
 	Body      string     `json:"body"`
 	Dropped   uint64     `json:"dropped"`
 	Attention *Attention `json:"attention"`
+	// Of command-finished.
+	Cmdline    string `json:"cmdline"`
+	ExitCode   *int   `json:"exit_code"`
+	DurationMS int64  `json:"duration_ms"`
 }

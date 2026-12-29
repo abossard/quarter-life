@@ -163,12 +163,12 @@ func (s *screens) run(ctx context.Context) {
 }
 
 func (s *screens) read(ctx context.Context, id string, place int, p pane) {
-	session, _, err := s.l.place(id)
+	at, err := s.l.place(id)
 	if err != nil {
 		return // The next world message tells the game.
 	}
 	var got tuios.Content
-	err = s.l.call(ctx, "capture-pane", tuios.Params{"session": session, "window": id, "styled": true}, &got)
+	err = s.l.call(ctx, "capture-pane", tuios.Params{"session": at.session, "window": at.pane, "styled": true}, &got)
 	if err != nil {
 		s.retry(id, p.measure)
 		return
@@ -178,13 +178,13 @@ func (s *screens) read(ctx context.Context, id string, place int, p pane) {
 	}
 	now := Screen{Type: "screen", Window: id, Rev: p.last.Rev, Cols: p.last.Cols, Rows: p.last.Rows, Content: reduce(got.Content)}
 	if p.measure || p.last.Cols == 0 || place < cursorPanes {
-		size, err := s.sizeOf(ctx, session, id)
+		size, err := s.sizeOf(ctx, at)
 		if err != nil {
 			s.retry(id, true)
 			return
 		}
 		if size.Cols != p.last.Cols || size.Rows != p.last.Rows {
-			s.l.mark(func(d *dirty) { d.sizes[id] = [2]int{size.Cols, size.Rows} })
+			s.l.mark(func(d *dirty) { d.sizes[at.pane] = [2]int{size.Cols, size.Rows} })
 		}
 		now.Cols, now.Rows = size.Cols, size.Rows
 		if size.CursorShown && place < cursorPanes {
@@ -208,10 +208,10 @@ func (s *screens) read(ctx context.Context, id string, place int, p pane) {
 	s.l.emit(now)
 }
 
-func (s *screens) sizeOf(ctx context.Context, session, id string) (tuios.Pane, error) {
+func (s *screens) sizeOf(ctx context.Context, at desk) (tuios.Pane, error) {
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
-	return s.l.client.Pane(ctx, session, id)
+	return s.l.client.Pane(ctx, at.session, at.pane)
 }
 
 // retry reads a pane again a little later.

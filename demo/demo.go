@@ -44,6 +44,7 @@ type Demo struct {
 	Socket string
 
 	dir    string
+	git    bool // Without git nobody has a branch, and the rooms of the branches are not there.
 	daemon *exec.Cmd
 	done   chan struct{}
 }
@@ -54,7 +55,9 @@ type room struct {
 	bays                       []string
 	machines                   []corner // by their name in machines
 	shell                      int      // the workspace of a plain shell, or 0
+	workshop                   int      // the workspace of the shell in which the crew runs things, or 0
 	files                      map[string]string
+	todo                       string // a card that nobody takes
 }
 
 type corner struct {
@@ -63,15 +66,15 @@ type corner struct {
 }
 
 var rooms = []room{
-	{name: "drawbridge", label: "Drawbridge API", space: "gatehouse", accent: "#4fc3f7", bays: []string{"build", "ops"}, machines: []corner{{"gatewatch", 2}}, shell: 2,
+	{name: "drawbridge", label: "Drawbridge API", space: "gatehouse", accent: "#4fc3f7", bays: []string{"build", "ops"}, machines: []corner{{"gatewatch", 2}}, shell: 2, workshop: 2, todo: "Oil the hinges before the first frost",
 		files: map[string]string{"README.md": "# Drawbridge\n\nOpens the gate when the right person knocks.\n", "hoist/retry.go": "package hoist\n"}},
-	{name: "portcullis", label: "Portcullis UI", space: "gatehouse", accent: "#ab47bc", bays: []string{"studio"}, machines: []corner{{"loom", 1}},
+	{name: "portcullis", label: "Portcullis UI", space: "gatehouse", accent: "#ab47bc", bays: []string{"studio"}, machines: []corner{{"loom", 1}}, todo: "Ask for a font that knows the letter thorn",
 		files: map[string]string{"README.md": "# Portcullis\n\nWhat visitors see before the gate opens.\n"}},
-	{name: "moat", label: "Moat Infrastructure", space: "gatehouse", accent: "#26a69a", bays: []string{"release", "water"}, machines: []corner{{"tidegauge", 2}},
+	{name: "moat", label: "Moat Infrastructure", space: "gatehouse", accent: "#26a69a", bays: []string{"release", "water"}, machines: []corner{{"tidegauge", 2}}, todo: "Count the eels",
 		files: map[string]string{"README.md": "# Moat\n\nKeeps the network wet and the visitors dry.\n"}},
-	{name: "scriptorium", label: "Scriptorium", space: "tower", accent: "#ffb74d", bays: []string{"desk"}, shell: 1,
+	{name: "scriptorium", label: "Scriptorium", space: "tower", accent: "#ffb74d", bays: []string{"desk"}, shell: 1, todo: "Find out who wrote page nine",
 		files: map[string]string{"README.md": "# Scriptorium\n\nEverything the others forgot to write down.\n"}},
-	{name: "observatory", label: "Observatory Research", space: "tower", accent: "#7986cb", bays: []string{"night shift"}, machines: []corner{{"orrery", 1}},
+	{name: "observatory", label: "Observatory Research", space: "tower", accent: "#7986cb", bays: []string{"night shift"}, machines: []corner{{"orrery", 1}}, todo: "Return the borrowed telescope",
 		files: map[string]string{"README.md": "# Observatory\n\nWe look at things that are far away, and at queues.\n"}},
 }
 
@@ -99,7 +102,7 @@ func Program(o Options) (string, error) {
 }
 
 // Start starts the daemon and fills it. Stop ends it and removes everything again.
-func Start(ctx context.Context, o Options) (d *Demo, err error) {
+func Start(ctx context.Context, o Options) (running *Demo, err error) {
 	program, err := Program(o)
 	if err != nil {
 		return nil, err
@@ -108,13 +111,14 @@ func Start(ctx context.Context, o Options) (d *Demo, err error) {
 	if err != nil {
 		return nil, err
 	}
-	d = &Demo{dir: dir, Socket: filepath.Join(dir, "run", "tuios", "tuios.sock"), done: make(chan struct{})}
+	_, noGit := exec.LookPath("git")
+	d := &Demo{dir: dir, git: noGit == nil, Socket: filepath.Join(dir, "run", "tuios", "tuios.sock"), done: make(chan struct{})}
 	defer func() {
 		if err != nil {
 			err = errors.Join(err, d.Stop())
 		}
 	}()
-	if err := d.prepare(); err != nil {
+	if err := d.prepare(ctx, o); err != nil {
 		return nil, err
 	}
 	if err := d.startDaemon(ctx, program, o); err != nil {
@@ -127,7 +131,17 @@ func Start(ctx context.Context, o Options) (d *Demo, err error) {
 			return nil, fmt.Errorf("room %s: %w", r.name, err)
 		}
 	}
+	if d.git {
+		if err := d.branchOut(ctx, client); err != nil {
+			return nil, fmt.Errorf("the rooms of the branches: %w", err)
+		}
+	}
 	return d, nil
+}
+
+// Folders are where the manager of the demo keeps their things. They are gone with the demo, and the person's own are not touched.
+func (d *Demo) Folders() (config, state, run string) {
+	return filepath.Join(d.dir, "config", "quarterlife"), filepath.Join(d.dir, "state", "quarterlife"), filepath.Join(d.dir, "run", "quarterlife")
 }
 
 func workDir() (string, error) {
@@ -144,21 +158,26 @@ func workDir() (string, error) {
 	return os.MkdirTemp("/tmp", "quarterlife-")
 }
 
-func (d *Demo) prepare() error {
-	for _, sub := range []string{"run", "config/tuios", "data", "state", "cache", "home/.claude", "home/.codex", "bin"} {
+func (d *Demo) prepare(ctx context.Context, o Options) error {
+	for _, sub := range []string{"run", "config/tuios", "config/quarterlife", "data", "state", "cache", "home/.claude", "home/.codex", "bin"} {
 		if err := os.MkdirAll(filepath.Join(d.dir, filepath.FromSlash(sub)), 0o700); err != nil {
 			return err
 		}
 	}
 	files := map[string]string{
-		"config/tuios/config.toml": config,
-		"home/.profile":            "PS1='keep:\\W\\$ '\n",
-		"home/.bashrc":             "PS1='\\[\\e[38;5;214m\\]keep\\[\\e[0m\\]:\\W\\$ '\n",
-		"home/.zshrc":              "PROMPT='%F{214}keep%f:%1~%% '\n",
+		"config/tuios/config.toml":       config,
+		"config/quarterlife/config.json": managerConfig,
+		"home/.gitconfig":                gitConfig,
+		"home/.profile":                  "PS1='keep:\\W\\$ '\n",
+		"home/.bashrc":                   "PS1='\\[\\e[38;5;214m\\]keep\\[\\e[0m\\]:\\W\\$ '\n",
+		"home/.zshrc":                    "PROMPT='%F{214}keep%f:%1~%% '\n",
 	}
 	for _, r := range rooms {
 		for name, body := range r.files {
 			files["home/"+r.name+"/"+name] = body
+		}
+		if r.workshop != 0 {
+			files["home/"+r.name+"/check.sh"] = checkScript
 		}
 	}
 	for name, body := range files {
@@ -185,6 +204,9 @@ func (d *Demo) prepare() error {
 			return err
 		}
 	}
+	if d.git {
+		return d.startRepos(ctx, o)
+	}
 	return nil
 }
 
@@ -199,7 +221,8 @@ func (d *Demo) environ(o Options) []string {
 	}
 	env := slices.DeleteFunc(os.Environ(), func(kv string) bool {
 		name, _, _ := strings.Cut(kv, "=")
-		return own[name] != "" || strings.HasPrefix(name, "TUIOS") || strings.HasPrefix(name, "QUARTERLIFE") || name == "TMUX" || name == "TMUX_PANE"
+		return own[name] != "" || strings.HasPrefix(name, "TUIOS") || strings.HasPrefix(name, "QUARTERLIFE") || strings.HasPrefix(name, "GIT_") ||
+			name == "TMUX" || name == "TMUX_PANE" || name == "PATH"
 	})
 	for name, sub := range own {
 		env = append(env, name+"="+filepath.Join(d.dir, filepath.FromSlash(sub)))
@@ -208,6 +231,8 @@ func (d *Demo) environ(o Options) []string {
 	if o.Speed > 0 {
 		pace = 1 / o.Speed
 	}
+	// The stand-ins come first, so nothing in the demo ever starts a real agent.
+	env = append(env, "PATH="+filepath.Join(d.dir, "bin")+string(os.PathListSeparator)+os.Getenv("PATH"), "GIT_CONFIG_NOSYSTEM=1")
 	return append(env, envSeed+"="+strconv.FormatUint(o.Seed, 10), envPace+"="+strconv.FormatFloat(pace, 'f', -1, 64))
 }
 
@@ -275,28 +300,42 @@ func (d *Demo) furnish(ctx context.Context, c *tuios.Client, r room) error {
 			return err
 		}
 	}
+	open := func(name string, bay int, command ...string) error {
+		p := tuios.Params{"name": name, "cwd": home, "workspace": bay, "focus": false}
+		if len(command) > 0 {
+			p["command"] = command
+		}
+		return call("new-window", p)
+	}
 	for _, m := range crew {
-		if m.session != r.name {
+		if m.session != r.name || m.hired {
 			continue
 		}
-		if err := call("new-window", d.window(m.name, programs[m.harness], m.name, home, m.space)); err != nil {
+		if err := open(m.name, m.space, d.command(&m)...); err != nil {
 			return err
 		}
 	}
 	for _, m := range r.machines {
-		if err := call("new-window", d.window(m.name, m.name, m.name, home, m.bay)); err != nil {
+		if err := open(m.name, m.bay, filepath.Join(d.dir, "bin", m.name)); err != nil {
 			return err
 		}
 	}
-	if r.shell == 0 {
-		return nil
+	if r.workshop != 0 {
+		if err := open(workshop, r.workshop); err != nil {
+			return err
+		}
 	}
-	return call("new-window", tuios.Params{"name": "shell", "cwd": home, "workspace": r.shell, "focus": false})
+	if r.shell != 0 {
+		if err := open("shell", r.shell); err != nil {
+			return err
+		}
+	}
+	return call("add-task", tuios.Params{"title": r.todo})
 }
 
-func (d *Demo) window(name, program, role, cwd string, bay int) tuios.Params {
-	return tuios.Params{"name": name, "cwd": cwd, "workspace": bay, "focus": false,
-		"command": []string{filepath.Join(d.dir, "bin", program)}, "env": map[string]string{envActor: role}}
+// command is what a member of the crew runs as.
+func (d *Demo) command(m *member) []string {
+	return []string{filepath.Join(d.dir, "bin", programs[m.harness]), playFlag, m.name}
 }
 
 // Stop ends the daemon and with it the crew, and deletes the folder of the demo.

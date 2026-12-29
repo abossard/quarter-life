@@ -17,6 +17,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"quarterlife/internal/manager"
 	"quarterlife/internal/voice"
 	"quarterlife/internal/world"
 )
@@ -28,6 +29,7 @@ type fakeBackend struct {
 	watched []string
 	answers []world.Response
 	typed   string
+	orders  []string
 	left    int
 	block   chan struct{} // Say waits for it when it is set.
 }
@@ -94,10 +96,21 @@ func (b *fakeBackend) Interrupt(context.Context, string) error {
 }
 func (b *fakeBackend) Voice(string) (int, bool) { return 42, true }
 
+func (b *fakeBackend) Order(_ context.Context, kind string, message json.RawMessage) (any, error) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.orders = append(b.orders, kind+" "+string(message))
+	if kind == "manager_set" {
+		return nil, manager.ErrOff
+	}
+	return map[string]string{"by": "builtin"}, nil
+}
+
 type fakeSpeaker struct {
 	mu     sync.Mutex
 	status voice.Status
 	voices []int
+	said   string
 	heard  []int16
 	rate   int
 }
@@ -107,7 +120,7 @@ func (s *fakeSpeaker) Status() voice.Status { s.mu.Lock(); defer s.mu.Unlock(); 
 func (s *fakeSpeaker) Say(_ context.Context, text string, v int) (*voice.Speech, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.voices = append(s.voices, v)
+	s.voices, s.said = append(s.voices, v), text
 	return &voice.Speech{PCM: []int16{1, -2, 32767}, Rate: 1000, Spoken: text, Visemes: []voice.Viseme{{MS: 1, Shape: 10, Weight: 0.5}}}, nil
 }
 
@@ -265,7 +278,7 @@ func TestConversation(t *testing.T) {
 	p := r.play(t)
 	h := p.until("hello")
 	if h["v"] != 1.0 || !reflect.DeepEqual(h["tuios"], map[string]any{"connected": true, "version": "v9", "human": true}) ||
-		!reflect.DeepEqual(h["voice"], map[string]any{"tts": true, "stt": true, "engine": "fake"}) {
+		!reflect.DeepEqual(h["voice"], map[string]any{"tts": true, "stt": true, "engine": "fake"}) || time.Since(time.UnixMilli(int64(h["now"].(float64)))) > time.Minute {
 		t.Errorf("hello %v", h)
 	}
 	p.until("world")
@@ -281,7 +294,7 @@ func TestConversation(t *testing.T) {
 	}
 	// Godot writes 2 as 2.0.
 	p.send(`{"type":"respond","req_id":7.0,"window":"a","action":"choose","value":2.0,"prompt_id":"p","request_id":"","risk_ack":["sudo"]}`)
-	if m := p.until("result"); m["req_id"] != "7" || m["ok"] != true {
+	if m := p.until("result"); m["req_id"] != "7" || m["ok"] != true || m["data"] == nil {
 		t.Errorf("result %v", m)
 	}
 	p.send(`{"type":"peek","window":"a"}`)
@@ -310,7 +323,7 @@ func TestConversation(t *testing.T) {
 func TestSpeech(t *testing.T) {
 	r := newRig(t)
 	p := r.play(t)
-	p.send(`{"type":"tts","req_id":"v","window":"a","voice":-1,"text":"Hello","purpose":"mail"}`)
+	p.send(`{"type":"tts","req_id":"v","window":"a","voice":-1,"text":"Ask Niamh","purpose":"mail"}`)
 	var b []byte
 	for kind := websocket.MessageText; kind != websocket.MessageBinary; {
 		kind, b = p.next()
@@ -329,6 +342,11 @@ func TestSpeech(t *testing.T) {
 	if string(b[:4]) != "QLA1" || head.ReqID != "v" || head.Rate != 1000 || head.DurationMS != 3 || !reflect.DeepEqual(head.Visemes, [][]any{{1.0, 10.0, 0.5}}) {
 		t.Errorf("head %+v", head)
 	}
+	r.speaker.mu.Lock()
+	if want := manager.Voiced("Ask Niamh."); head.Spoken != "Ask Niamh." || r.speaker.said != want || want == head.Spoken {
+		t.Errorf("shown %q, said %q", head.Spoken, r.speaker.said)
+	}
+	r.speaker.mu.Unlock()
 	if pcm := b[8+n:]; !slices.Equal(pcm, []byte{1, 0, 0xfe, 0xff, 0xff, 0x7f}) {
 		t.Errorf("samples %v", pcm)
 	}
@@ -370,6 +388,45 @@ func TestSpeech(t *testing.T) {
 	r.speaker.mu.Unlock()
 	if m := p.until("notice"); m["voice"].(map[string]any)["stt"] != false {
 		t.Errorf("notice %v", m)
+	}
+}
+
+func TestTheManagerGetsWhatIsForThem(t *testing.T) {
+	r := newRig(t)
+	p := r.play(t)
+	say := `{"type":"say","req_id":"s","window":"manager","text":"warmer","here":{"session":"work","window":"a"}}`
+	look := `{"type":"look_set","req_id":"l","session":"work","patch":{"light":0.4}}`
+	for _, frame := range []string{say, look} {
+		p.send(frame)
+		if m := p.until("result"); m["ok"] != true || m["data"].(map[string]any)["by"] != "builtin" {
+			t.Errorf("result %v", m)
+		}
+	}
+	p.send(`{"type":"manager_set","req_id":"m","mode":"agent"}`)
+	if m := p.until("result"); m["error"].(map[string]any)["code"] != "manager_off" {
+		t.Errorf("result %v", m)
+	}
+
+	// One key press and one sentence, for the manager and for an agent. The game hears the words before the result.
+	for _, who := range []string{"manager", "a"} {
+		p.send(`{"type":"voice_begin","req_id":"v","window":"` + who + `","rate":16000,"here":{"session":"work","window":"a"}}`)
+		if err := p.c.Write(context.Background(), websocket.MessageBinary, []byte("QLM1\x01\x00")); err != nil {
+			t.Fatal(err)
+		}
+		p.send(`{"type":"voice_end","req_id":"v","action":"say"}`)
+		if m := p.until("transcript"); m["text"] != "open the gate" || m["req_id"] != "v" {
+			t.Errorf("transcript %v", m)
+		}
+		if m := p.until("result"); m["ok"] != true || m["req_id"] != "v" {
+			t.Errorf("result %v", m)
+		}
+	}
+	r.backend.mu.Lock()
+	defer r.backend.mu.Unlock()
+	want := []string{"say " + say, "look_set " + look, `manager_set {"type":"manager_set","req_id":"m","mode":"agent"}`,
+		`say {"here":{"session":"work","window":"a"},"req_id":"v","text":"open the gate","type":"say","window":"manager"}`}
+	if !slices.Equal(r.backend.orders, want) {
+		t.Errorf("the manager got\n%s", strings.Join(r.backend.orders, "\n"))
 	}
 }
 
@@ -440,10 +497,14 @@ func TestQueueCoalesces(t *testing.T) {
 	q.put(screen("a", 1))
 	q.put(world.AgentChange{Window: "a"})
 	q.put(world.Mail{ID: 1})
+	q.put(manager.Status{Name: "old"})
+	q.put(manager.LookChange{Session: "x"})
 	q.put(screen("b", 1))
 	q.put(screen("a", 2))
 	q.put(world.World{Rev: 2})
 	q.put(world.AgentChange{Window: "b"})
+	q.put(manager.Status{Name: "new"})
+	q.put(manager.LookChange{Session: "y"})
 	q.put(world.Mail{ID: 1})
 	var got []string
 	for {
@@ -454,7 +515,7 @@ func TestQueueCoalesces(t *testing.T) {
 		got = append(got, f.key)
 	}
 	// The world replaces the change before it. Mail is never dropped.
-	if want := []string{"", "screen b", "screen a", "world", "agent b", ""}; !slices.Equal(got, want) {
+	if want := []string{"", "look x", "screen b", "screen a", "world", "agent b", "manager", "look y", ""}; !slices.Equal(got, want) {
 		t.Errorf("got %q", got)
 	}
 	for range 5 * maxQueued {

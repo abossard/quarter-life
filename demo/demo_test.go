@@ -4,6 +4,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 )
 
@@ -94,16 +95,23 @@ func TestPassOn(t *testing.T) {
 
 func TestEveryMemberHasAPlace(t *testing.T) {
 	names := map[string]bool{}
+	branches := map[string]bool{"night-bell": true, "observatory-faster-queue": true, "observatory-faster-queue-2": true} // Tuios makes these rooms.
 	for _, m := range crew {
 		if names[m.name] {
 			t.Errorf("two are called %s", m.name)
 		}
 		names[m.name] = true
-		found := false
+		found := branches[m.session] && m.space == 1
 		for _, r := range rooms {
 			found = found || r.name == m.session && m.space <= len(r.bays)
 		}
-		if !found || programs[m.harness] == "" || len(m.tasks) < 2 || skins[m.harness].harness != m.harness {
+		least := 2
+		if m.hired {
+			least = 1 // They do one thing and go home.
+		} else if m.rested > 0 {
+			least = 0
+		}
+		if !found || programs[m.harness] == "" || len(m.tasks) < least || skins[m.harness].harness != m.harness {
 			t.Errorf("%s is not set up", m.name)
 		}
 	}
@@ -112,6 +120,21 @@ func TestEveryMemberHasAPlace(t *testing.T) {
 			if _, ok := machines[c.name]; !ok {
 				t.Errorf("there is no machine %s", c.name)
 			}
+		}
+	}
+}
+
+func TestPast(t *testing.T) {
+	d := &Demo{}
+	if worked, rested := d.Past("archivist"); worked < 14*24*time.Hour || rested < time.Hour || rested > worked {
+		t.Errorf("the archivist worked %s and rested %s", worked, rested)
+	}
+	if worked, rested := d.Past("somebody"); worked != 0 || rested != 0 {
+		t.Error("a stranger has a past")
+	}
+	for _, m := range crew {
+		if m.rested > m.worked || m.hired && m.worked > 0 {
+			t.Errorf("%s worked %s and rested %s", m.name, m.worked, m.rested)
 		}
 	}
 }

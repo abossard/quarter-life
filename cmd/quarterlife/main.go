@@ -16,6 +16,7 @@ import (
 	"quarterlife/demo"
 	"quarterlife/internal/engine"
 	"quarterlife/internal/hub"
+	"quarterlife/internal/manager"
 )
 
 const usage = `Quarter-Life: walk through your TUIOS.
@@ -26,6 +27,10 @@ Usage:
   quarterlife bridge [flags]   run only the bridge, for a game that you start yourself
   quarterlife doctor [flags]   check everything that the game needs
   quarterlife version
+
+For the agent that you hired as the manager, in their own pane:
+  quarterlife ctl VERB ...     look after rooms and names (quarterlife ctl help lists the verbs)
+  quarterlife mcp              the same as an MCP server on stdin and stdout
 
 Flags:
 `
@@ -52,6 +57,9 @@ func main() {
 		}
 		return
 	}
+	if code, ok := managerTool(os.Args[1:], os.Stdin, os.Stdout, os.Stderr); ok {
+		os.Exit(code)
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
 	err := run(ctx, os.Args[1:], os.Stdout, os.Stderr)
 	stop()
@@ -65,6 +73,20 @@ func main() {
 		fmt.Fprintln(os.Stderr, "quarterlife:", err)
 		os.Exit(1)
 	}
+}
+
+// managerTool runs what the hired manager calls. These have their own flags and exit codes.
+func managerTool(args []string, in io.Reader, out, errOut io.Writer) (code int, ok bool) {
+	if len(args) == 0 {
+		return 0, false
+	}
+	switch args[0] {
+	case "ctl":
+		return manager.RunCtl(args[1:], in, out, errOut), true
+	case "mcp":
+		return manager.RunMCP(args[1:], in, out, errOut), true
+	}
+	return 0, false
 }
 
 // usageError means that the command line makes no sense.

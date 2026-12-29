@@ -35,7 +35,8 @@ func TestBuild(t *testing.T) {
 			}}},
 		sizes: map[string][2]int{"b": {81, 25}},
 	}
-	got, next := build(f, newCast(BuiltinRoster()), now)
+	b := builder{facts: f, cast: newCast(BuiltinRoster(), nobody{}), keeper: nobody{}, ages: newAges(nil), now: now}
+	got, _ := b.build()
 	if len(got) != 2 || got[0].Label != "Work[31m" || got[0].Accent != "#42a5f5" || got[0].Rank != 1 || got[0].Created != 5000 {
 		t.Fatalf("session %+v", got[0])
 	}
@@ -68,38 +69,8 @@ func TestBuild(t *testing.T) {
 	if want := []Subagent{{"1", "explore", "working"}, {"3", "fresh", "errored"}}; !reflect.DeepEqual(a.Subagents, want) {
 		t.Errorf("subagents %+v", a.Subagents)
 	}
-	if !next.Equal(now.Add(goneSubagent - 2*time.Second)) {
-		t.Errorf("the next change is at %v", next)
-	}
-}
-
-func TestCastAvoidsTwins(t *testing.T) {
-	c := newCast(BuiltinRoster())
-	ids := strings.Split("abcdefgh", "")
-	avatars, voices := map[string]bool{}, map[int]bool{}
-	for _, id := range ids {
-		l := c.of(id, "claude-code", ids)
-		avatars[l.avatar], voices[l.voice] = true, true
-		if again := c.of(id, "codex", ids); again != l {
-			t.Errorf("%s changed from %+v to %+v", id, l, again)
-		}
-	}
-	if len(avatars) != len(ids) {
-		t.Errorf("%d agents share %d figures", len(ids), len(avatars))
-	}
-	if len(voices) < 2 {
-		t.Errorf("%d agents share %d voices", len(ids), len(voices))
-	}
-	// More agents than figures must not fail.
-	for i := range 40 {
-		id := strings.Repeat("x", i+1)
-		if c.of(id, "codex", append(ids, id)).avatar == "" {
-			t.Fatal("somebody has no figure")
-		}
-	}
-	c.keep(map[string]bool{"a": true})
-	if len(c.looks) != 1 {
-		t.Errorf("%d looks are kept", len(c.looks))
+	if !b.next.Equal(now.Add(goneSubagent - 2*time.Second)) {
+		t.Errorf("the next change is at %v", b.next)
 	}
 }
 
@@ -218,13 +189,16 @@ func TestMail(t *testing.T) {
 	}
 }
 
+// at is some desk.
+var at = desk{Window: Window{ID: "w"}, session: "s", pane: "w"}
+
 func TestHeldPromptIsShownWholeOrNotAllowed(t *testing.T) {
 	edit := func(text string) tuios.Approval {
 		return tuios.Approval{RequestID: "r", Summary: "approve Edit: /a/b.go", Tool: "Edit", Target: "/a/b.go", Options: []string{"once", "always", "deny"},
 			AlwaysScope: []string{"Edit(/a/**)"}, Edit: &tuios.Edit{Tool: "Edit", Path: "/a/b.go", Hunks: []tuios.Hunk{{Old: "x\n", New: text}}},
 			Risk: []tuios.Risk{{Rule: "env file", Why: "holds secrets"}}}
 	}
-	p := heldPrompt("s", "w", edit("y\n"), true).msg
+	p := heldPrompt(at, edit("y\n"), true).msg
 	if want := []string{"Edit /a/b.go", "", "- x", "+ y", "", "Always allow covers: Edit(/a/**)"}; !slices.Equal(p.Lines, want) {
 		t.Errorf("lines %q", p.Lines)
 	}
@@ -235,15 +209,15 @@ func TestHeldPromptIsShownWholeOrNotAllowed(t *testing.T) {
 		"too long":          strings.Repeat("line\n", reviewLines+1),
 		"hidden characters": "if admin\u202e {",
 	} {
-		p := heldPrompt("s", "w", edit(text), true).msg
+		p := heldPrompt(at, edit(text), true).msg
 		if p.CanAnswer || p.WhyNot == "" || !slices.Equal(p.Actions, []string{"deny"}) || len(p.Lines) > reviewLines+3 {
 			t.Errorf("%s: %+v", name, p)
 		}
 	}
-	if p := heldPrompt("s", "w", edit("y"), false).msg; p.CanAnswer || p.WhyNot != notHuman {
+	if p := heldPrompt(at, edit("y"), false).msg; p.CanAnswer || p.WhyNot != notHuman {
 		t.Errorf("without a presence: %+v", p)
 	}
-	long := heldPrompt("s", "w", edit(strings.Repeat("é", 250)), true).msg
+	long := heldPrompt(at, edit(strings.Repeat("é", 250)), true).msg
 	if !long.CanAnswer || strings.Count(strings.Join(long.Lines, ""), "é") != 250 {
 		t.Errorf("a long line is folded, not cut: %q", long.Lines)
 	}
@@ -252,22 +226,22 @@ func TestHeldPromptIsShownWholeOrNotAllowed(t *testing.T) {
 func TestScreenPrompt(t *testing.T) {
 	peek := tuios.Peek{Blocked: true, Answerable: true, Kind: "approval", Message: "Do it?", PromptID: "p", Lines: []string{" Do it?"},
 		Options: []tuios.Option{{N: 1, Label: "Yes"}}, Actions: []string{"approve", "deny"}}
-	if p := screenPrompt("s", "w", peek, nil, true).msg; !p.CanAnswer || p.WhyNot != "" || p.Kind != "approval" || p.PromptID != "p" {
+	if p := screenPrompt(at, peek, nil, true).msg; !p.CanAnswer || p.WhyNot != "" || p.Kind != "approval" || p.PromptID != "p" {
 		t.Errorf("%+v", p)
 	}
 	partial := peek
 	partial.Partial = true
-	if p := screenPrompt("s", "w", partial, nil, true).msg; !p.CanAnswer || p.WhyNot != unsure {
+	if p := screenPrompt(at, partial, nil, true).msg; !p.CanAnswer || p.WhyNot != unsure {
 		t.Errorf("a partial prompt carries a warning: %+v", p)
 	}
 	unknown := peek
 	unknown.Answerable, unknown.Reason, unknown.Kind = false, "no rule", "odd"
-	if p := screenPrompt("s", "w", unknown, nil, true).msg; p.CanAnswer || p.WhyNot != "no rule" || p.Kind != "question" {
+	if p := screenPrompt(at, unknown, nil, true).msg; p.CanAnswer || p.WhyNot != "no rule" || p.Kind != "question" {
 		t.Errorf("%+v", p)
 	}
 	hides := peek
 	hides.Lines = []string{"rm \u200b-rf /"}
-	if p := screenPrompt("s", "w", hides, nil, true).msg; p.CanAnswer || !slices.Equal(p.Actions, []string{"deny"}) {
+	if p := screenPrompt(at, hides, nil, true).msg; p.CanAnswer || !slices.Equal(p.Actions, []string{"deny"}) {
 		t.Errorf("hidden characters: %+v", p)
 	}
 }

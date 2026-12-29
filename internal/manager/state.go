@@ -39,6 +39,13 @@ type person struct {
 	// Asked says that the hired manager had the chance to give a better name.
 	Asked bool       `json:"asked,omitempty"`
 	Undo  []pastName `json:"undo,omitempty"`
+	Face  *Face      `json:"face,omitempty"`
+}
+
+// Face is how a person looks and sounds. The bridge deals it, and it is kept with the name.
+type Face struct {
+	Avatar string `json:"avatar"`
+	Voice  int    `json:"voice"`
 }
 
 // pastName is a name that undo can bring back.

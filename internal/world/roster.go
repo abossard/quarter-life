@@ -1,13 +1,16 @@
 package world
 
 import (
+	"cmp"
 	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"slices"
 
+	"quarterlife/internal/manager"
 	"quarterlife/internal/voice"
 )
 
@@ -15,9 +18,7 @@ import (
 type Figure struct {
 	ID     string `json:"id"`
 	Gender string `json:"gender"`
-	// Harness lists the harness ids that this figure is meant for. Empty means any.
-	Harness []string `json:"harness"`
-	Role    string   `json:"role"`
+	Role   string `json:"role"`
 }
 
 // Roster is every figure that the game has.
@@ -60,81 +61,134 @@ func parseRoster(b []byte) (Roster, error) {
 	return r, nil
 }
 
-// look is how one window's agent appears and sounds.
+// look is how somebody appears and sounds.
 type look struct {
 	avatar string
 	voice  int
 }
 
-// cast gives each window a figure and a voice, and keeps them for as long as the window lives.
+// cast deals a figure and a voice to every window with an agent, and keeps them for as long as the window lives.
+//
+// The figures come from the roster in its own order, which the artist chose so that neighbours differ, and the voices in
+// the order of the voice engine, for the same reason. Both fit the pronouns. What somebody works with says nothing
+// about who they are.
 type cast struct {
 	roster Roster
+	keeper Keeper
+	next   int // where the deal goes on
 	looks  map[string]look
 }
 
-func newCast(r Roster) *cast { return &cast{roster: r, looks: map[string]look{}} }
+func newCast(r Roster, k Keeper) *cast { return &cast{roster: r, keeper: k, looks: map[string]look{}} }
 
-// of returns the look of a window. others are the windows of its session, whose looks it avoids.
-func (c *cast) of(window, harness string, others []string) look {
-	if l, ok := c.looks[window]; ok {
+// genderOf is what a figure and a voice have to be for somebody's pronouns. Empty means that anybody fits.
+func genderOf(pronouns string) string {
+	switch pronouns {
+	case "she/her":
+		return "f"
+	case "he/him":
+		return "m"
+	}
+	return ""
+}
+
+// of returns the look of a window. room holds the windows of its session: nobody is there twice as long as the roster lasts.
+func (c *cast) of(window, pronouns string, room []string) look {
+	want := genderOf(pronouns)
+	l, known := c.looks[window]
+	if !known {
+		var f manager.Face
+		f, known = c.keeper.FaceOf(window)
+		l = look{f.Avatar, f.Voice}
+	}
+	if known && c.fits(l, want) {
+		c.looks[window] = l
 		return l
 	}
-	near, anywhere, voices := map[string]bool{}, map[string]bool{}, map[int]bool{}
+	delete(c.looks, window)
+	if want == "" && 2*c.women() < len(c.looks)+1 {
+		want = "f" // At least half of the keep are women.
+	}
+	near := map[string]bool{}
+	for _, id := range room {
+		near[id] = true
+	}
+	boss := c.keeper.Status()
+	avatars, voices := map[string]use{boss.Avatar: {keep: 1}}, map[int]use{voiceOfManager(boss): {keep: 1}}
 	for id, l := range c.looks {
-		anywhere[l.avatar] = true
-		if slices.Contains(others, id) {
-			near[l.avatar], voices[l.voice] = true, true
-		}
+		avatars[l.avatar], voices[l.voice] = avatars[l.avatar].by(near[id]), voices[l.voice].by(near[id])
 	}
-	f := c.pick(window, harness, near, anywhere)
-	l := look{avatar: f.ID}
-	for try := range 16 {
-		l.voice = voice.PickVoice(f.Gender, hash("voice", window, fmt.Sprint(try)))
-		if !voices[l.voice] {
-			break
-		}
-	}
+	i := c.deal(want, avatars)
+	f := c.roster[i]
+	c.next = i + 1
+	l.avatar = f.ID
+	l.voice = slices.MinFunc(voice.Voices(f.Gender), func(a, b int) int { return voices[a].compare(voices[b]) }) // The first of the least used.
 	c.looks[window] = l
+	c.keeper.KeepFace(window, manager.Face{Avatar: l.avatar, Voice: l.voice})
 	return l
 }
 
-// pick takes the best figure that nobody in the session has: one meant for the harness that is new in the
-// whole keep, else one meant for the harness, else one meant for any, else whoever is left.
-// Ranking by a hash of window and figure keeps the choice when the roster grows.
-func (c *cast) pick(window, harness string, near, anywhere map[string]bool) Figure {
-	meant := func(f Figure) bool { return slices.Contains(f.Harness, harness) }
-	for _, fits := range []func(Figure) bool{
-		func(f Figure) bool { return meant(f) && !anywhere[f.ID] },
-		func(f Figure) bool { return meant(f) && !near[f.ID] },
-		func(f Figure) bool { return len(f.Harness) == 0 && !near[f.ID] },
-		func(f Figure) bool { return !near[f.ID] },
-		func(Figure) bool { return true },
-	} {
-		if f, ok := c.best(window, fits); ok {
-			return f
-		}
-	}
-	return Figure{}
-}
-
-func (c *cast) best(window string, fits func(Figure) bool) (best Figure, ok bool) {
-	var top uint64
-	for _, f := range c.roster {
-		if !fits(f) {
+// deal returns the next figure in the roster that fits. When all of them work here already, it is the least seen one.
+func (c *cast) deal(want string, used map[string]use) int {
+	best := -1
+	for n := range c.roster {
+		i := (c.next + n) % len(c.roster)
+		f := c.roster[i]
+		if want != "" && f.Gender != want {
 			continue
 		}
-		if score := hash(window, f.ID); !ok || score > top {
-			best, top, ok = f, score, true
+		if best < 0 || used[f.ID].compare(used[c.roster[best].ID]) < 0 {
+			best = i
 		}
 	}
-	return best, ok
+	if best < 0 { // The roster has nobody of that gender.
+		return c.next % len(c.roster)
+	}
+	return best
+}
+
+func (c *cast) figure(id string) (Figure, bool) {
+	i := slices.IndexFunc(c.roster, func(f Figure) bool { return f.ID == id })
+	if i < 0 {
+		return Figure{}, false
+	}
+	return c.roster[i], true
+}
+
+func (c *cast) fits(l look, want string) bool {
+	f, ok := c.figure(l.avatar)
+	return ok && (want == "" || f.Gender == want || !c.has(want)) && slices.Contains(voice.Voices(f.Gender), l.voice)
+}
+
+func (c *cast) has(gender string) bool {
+	return slices.ContainsFunc(c.roster, func(f Figure) bool { return f.Gender == gender })
+}
+
+func (c *cast) women() (n int) {
+	for _, l := range c.looks {
+		if f, _ := c.figure(l.avatar); f.Gender == "f" {
+			n++
+		}
+	}
+	return n
+}
+
+// use counts how often a figure or a voice is there, in a room and in the whole keep.
+type use struct{ room, keep int }
+
+func (u use) by(near bool) use {
+	if near {
+		u.room++
+	}
+	u.keep++
+	return u
+}
+
+func (u use) compare(v use) int {
+	return cmp.Or(cmp.Compare(u.room, v.room), cmp.Compare(u.keep, v.keep))
 }
 
 // keep forgets the windows that are gone.
 func (c *cast) keep(live map[string]bool) {
-	for id := range c.looks {
-		if !live[id] {
-			delete(c.looks, id)
-		}
-	}
+	maps.DeleteFunc(c.looks, func(id string, _ look) bool { return !live[id] })
 }

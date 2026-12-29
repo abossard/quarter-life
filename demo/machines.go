@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"math"
 	"math/rand/v2"
+	"net"
+	"net/http"
 	"strings"
 	"time"
 )
@@ -22,6 +24,8 @@ type run struct {
 	rng  *rand.Rand
 	log  []string
 	load []float64
+	ctx  context.Context
+	door *door
 }
 
 var machines = map[string]machine{
@@ -39,7 +43,8 @@ func runMachine(ctx context.Context, m machine, rng *rand.Rand) error {
 	defer t.close()
 	keys := make(chan key, 16)
 	go readKeys(keys)
-	r := &run{rng: rng}
+	r := &run{rng: rng, ctx: ctx, door: &door{}}
+	defer r.door.shut()
 	tick := time.NewTicker(m.every)
 	defer tick.Stop()
 	for {
@@ -90,15 +95,29 @@ func gatewatch(r *run) []string {
 	return r.log
 }
 
-// loom is the development server of the user interface.
+// The loom opens its port a moment after it starts, and closes it for a moment now and then, in frames.
+const (
+	loomThreads = 8
+	loomRestart = 90
+)
+
+// loom is the development server of the user interface. It really listens, but only on this machine.
 func loom(r *run) []string {
-	if r.n == 0 {
-		for _, l := range []string{"", "  " + paint(green+bold, "LOOM") + paint(grey, "  ready in 312 ms"), "",
-			"  " + paint(green, "➜") + "  Local:   " + paint(cyan, "http://localhost:5173/"), "  " + paint(green, "➜") + paint(grey, "  press h to weave"), ""} {
-			r.add(l)
+	switch r.n % loomRestart {
+	case 0:
+		if r.door.shut() {
+			r.add(clock() + " " + paint(cyan, "[loom]") + paint(amber, " the pattern changed, starting again"))
+		} else {
+			r.add("")
+			r.add("  " + paint(green+bold, "LOOM") + paint(grey, "  hanging up the warp"))
+		}
+	case loomThreads:
+		if port := r.door.open(r.ctx); port != 0 {
+			r.add("  " + paint(green, "➜") + "  Local:   " + paint(cyan, fmt.Sprintf("http://localhost:%d/", port)))
+			r.add("  " + paint(green, "➜") + paint(grey, "  press h to weave"))
 		}
 	}
-	if r.rng.IntN(4) == 0 {
+	if r.door.server != nil && r.rng.IntN(4) == 0 {
 		r.add(clock() + " " + paint(cyan, "[loom]") + " " + paint(green, "update") + " " + r.pick("/src/Banner.tsx", "/src/theme.css", "/src/Gate.tsx", "/src/Settings.tsx") +
 			paint(grey, fmt.Sprintf("  %d threads", 3+r.rng.IntN(40))))
 	}
@@ -191,4 +210,34 @@ func orrery(r *run) []string {
 		out = append(out, b.String()+reset)
 	}
 	return append(out, margin+paint(grey, fmt.Sprintf("  ORRERY  day %d  all bodies nominal", r.n/8)))
+}
+
+// door is a real port that a machine listens on.
+type door struct {
+	port   int // The first free one, and the same one after that.
+	server *http.Server
+}
+
+func (d *door) open(ctx context.Context) int {
+	l, err := new(net.ListenConfig).Listen(ctx, "tcp", fmt.Sprintf("127.0.0.1:%d", d.port))
+	if err != nil {
+		return 0
+	}
+	d.port = l.Addr().(*net.TCPAddr).Port
+	page := func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = fmt.Fprintln(w, "The portcullis is up. This page belongs to the demo of Quarter-Life.")
+	}
+	d.server = &http.Server{Handler: http.HandlerFunc(page), ReadHeaderTimeout: 5 * time.Second}
+	go func(s *http.Server) { _ = s.Serve(l) }(d.server)
+	return d.port
+}
+
+// shut says whether it was open.
+func (d *door) shut() bool {
+	if d.server == nil {
+		return false
+	}
+	_ = d.server.Close()
+	d.server = nil
+	return true
 }

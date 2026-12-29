@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"testing/synctest"
 	"time"
 )
 
@@ -41,6 +42,51 @@ func TestTwoRuntimeFoldersAreOneKeep(t *testing.T) {
 	b.open()
 	if b.guest || b.name("22222222-aaaa").Display != "Ada Lockfile" {
 		t.Error("the state stays with a bridge that ended")
+	}
+}
+
+// A bridge that runs in a pane of the daemon keeps names and faces, and hires nobody, whatever the config says.
+func TestNoHire(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		b := newBench(t, agentConfig)
+		if err := b.Close(); err != nil {
+			t.Fatal(err)
+		}
+		starts := len(b.daemon.starts)
+		b.dirs.NoHire = "It runs inside a pane."
+		b.open()
+		pass(10 * time.Minute)
+		if len(b.daemon.starts) != starts {
+			t.Errorf("%d starts", len(b.daemon.starts)-starts)
+		}
+		if s := b.Status(); s.State != "errored" || s.Detail != b.dirs.NoHire {
+			t.Errorf("%+v", s)
+		}
+		b.must("name", `{"person":"builder","display_name":"Ada Lockfile"}`)
+		if err := b.Close(); err != nil {
+			t.Fatal(err)
+		}
+		contains(t, content(b.state.path), "Ada Lockfile")
+	})
+}
+
+func TestFacesAreKept(t *testing.T) {
+	b := newBench(t, builtinConfig)
+	b.KeepFace("nobody", Face{Avatar: "x"})
+	if _, ok := b.FaceOf("nobody"); ok {
+		t.Error("a face without a person is kept")
+	}
+	if n := b.NameOf(Person{Window: "22222222-aaaa", Session: "s1", SessionName: "api", Real: "builder"}); n.Display == "" {
+		t.Fatal("the builder has no name")
+	}
+	want := Face{Avatar: "field_medic", Voice: 217}
+	b.KeepFace("22222222-aaaa", want)
+	if err := b.Close(); err != nil {
+		t.Fatal(err)
+	}
+	b.open()
+	if f, ok := b.FaceOf("22222222-aaaa"); !ok || f != want {
+		t.Errorf("after a restart they look like %+v", f)
 	}
 }
 
