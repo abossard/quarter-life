@@ -1,0 +1,6 @@
+Rooms: assets that are not our own work
+(models, textures and fonts under game/assets are listed in the CREDITS there)
+
+World map in the signals room (land mask in themes/signals_room.gd, 224 x 88 bits)
+  Drawn from Natural Earth 1:110m land, public domain. https://www.naturalearthdata.com
+  Taken from the npm package world-atlas 2.0.2 by Michael Bostock, ISC licence. https://github.com/topojson/world-atlas
