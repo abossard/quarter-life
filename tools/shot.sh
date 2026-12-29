@@ -7,6 +7,11 @@ set -u
 scene="$1"; out="$(mkdir -p "$2" && cd "$2" && pwd)"; shift 2
 size="${SIZE:-1280x720}"
 run=("$GODOT" --path "$ROOT/game" --fixed-fps 30 --audio-driver Dummy --resolution "$size" res://dev/shot.tscn -- "--scene=$scene" "--out=$out" "$@")
+if [ "$(uname -s)" = Darwin ]; then
+  # A Mac has a screen and a GPU: a window opens, and there is no need to queue.
+  timeout -k 5 "${LIMIT:-170}" "${run[@]}" 2>&1 | grep -vE "^$|Godot Engine|^Metal|^Vulkan|leaked at exit|at: cleanup"
+  exit "${PIPESTATUS[0]}"
+fi
 [ -n "${DISPLAY:-}" ] || run=(xvfb-run -a -s "-screen 0 ${size}x24" "${run[@]}")
 while :; do
   for slot in 0 1; do

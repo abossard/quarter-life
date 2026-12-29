@@ -1,7 +1,47 @@
 #!/usr/bin/env bash
-# Imports assets, loads every script and scene, runs the Godot tests. Go tests: go test ./...
+# Imports assets, loads every script and scene, and runs the Godot tests. Go tests: go test ./...
+#   tools/check.sh                 everything; groups of modules run side by side (JOBS=3)
+#   tools/check.sh ui level        only the tests of these folders of game/
 set -u
 . "$(dirname "$0")/env.sh"
-timeout "${LIMIT:-160}" "$GODOT" --headless --path "$ROOT/game" --import 2>&1 | grep -E "ERROR|SCRIPT|Parse" | head -40
-timeout "${LIMIT:-480}" "$GODOT" --headless --path "$ROOT/game" --script res://dev/check.gd 2>&1 | grep -vE "^$|Godot Engine|leaked at exit|at: cleanup"
-exit "${PIPESTATUS[0]}"
+LIMIT="${LIMIT:-300}"; JOBS="${JOBS:-3}"
+logs="$(mktemp -d)"
+trap 'rm -rf "$logs"' EXIT
+
+# One group in a process of its own. It gets its own home, because tests change the settings that Godot keeps there.
+group() {
+  local home="$logs/home-$1" status
+  mkdir -p "$home"
+  HOME="$home" XDG_DATA_HOME="$home/data" timeout -k 5 "$LIMIT" "$GODOT" --headless --path "$ROOT/game" --script res://dev/check.gd -- "--only=$1" >"$logs/$1.raw" 2>&1
+  status=$?
+  { grep -vE "^$|Godot Engine|leaked at exit|at: cleanup" "$logs/$1.raw"
+    [ "$status" -ne 124 ] || echo "FAIL $1: not done after $LIMIT s"; } >"$logs/$1.log"
+  echo "$status" >"$logs/$1.status"
+}
+
+timeout "$LIMIT" "$GODOT" --headless --path "$ROOT/game" --import 2>&1 | grep -E "ERROR|SCRIPT|Parse" | head -40
+if [ $# -gt 0 ]; then
+  groups=("$(IFS=,; echo "$*")")
+else
+  # Slow ones first. Every other folder with tests goes into the last group.
+  groups=(characters level,boot rooms station,director)
+  known=",none,$(IFS=,; echo "${groups[*]}"),"
+  rest=()
+  for d in "$ROOT"/game/*/; do
+    d="$(basename "$d")"
+    [ -n "$(find "$ROOT/game/$d" -path '*/tests/test_*.gd' | head -1)" ] || continue
+    case "$known" in *",$d,"*) ;; *) rest+=("$d") ;; esac
+  done
+  groups+=("$(IFS=,; echo "${rest[*]}")" none)
+fi
+for g in "${groups[@]}"; do
+  while [ "$(jobs -rp | wc -l)" -ge "$JOBS" ]; do sleep 0.3; done
+  group "$g" &
+done
+wait
+bad=0
+for g in "${groups[@]}"; do
+  cat "$logs/$g.log"
+  [ "$(cat "$logs/$g.status")" = 0 ] || bad=1
+done
+exit "$bad"

@@ -7,3 +7,7 @@ if [ -z "${GODOT:-}" ]; then
   [ -x "$GODOT" ] || GODOT="$(command -v godot || true)"
 fi
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+# macOS has no timeout of its own.
+if ! command -v timeout >/dev/null; then
+  timeout() { [ "$1" = -k ] && shift 2; perl -e 'alarm shift; exec @ARGV' "$@"; }
+fi

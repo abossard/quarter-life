@@ -1,6 +1,7 @@
 extends SceneTree
 ## Loads every script and scene, then runs every res://**/tests/test_*.gd: a RefCounted or Node with test_* methods
 ## that return "" when good, or what is wrong. Methods may be coroutines.
+## After --: --only=ui,level runs the tests of these folders alone and loads nothing else, --only=none only loads.
 
 func _initialize() -> void:
 	_go.call_deferred()
@@ -8,17 +9,24 @@ func _initialize() -> void:
 func _go() -> void:
 	var bad := 0
 	var count := 0
+	var only := PackedStringArray()
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--only="):
+			only = a.trim_prefix("--only=").split(",")
 	for f in _files("res://"):
+		if not only.is_empty() and only[0] != "none":
+			break
 		if f.ends_with(".gd") or f.ends_with(".tscn") or f.ends_with(".gdshader"):
 			count += 1
 			var r: Resource = load(f)
 			if r == null or (r is GDScript and not (r as GDScript).can_instantiate()):
 				bad += 1
 				printerr("LOAD FAILED ", f)
-	print("loaded ", count, " files, ", bad, " bad")
+	if count > 0:
+		print("loaded ", count, " files, ", bad, " bad")
 	var ran := 0
 	for f in _files("res://"):
-		if "/tests/test_" in f and f.ends_with(".gd"):
+		if "/tests/test_" in f and f.ends_with(".gd") and (only.is_empty() or f.get_slice("/", 2) in only):
 			var t: Object = (load(f) as GDScript).new()
 			if t is Node:
 				root.add_child(t)
@@ -31,7 +39,7 @@ func _go() -> void:
 						printerr("FAIL ", f, " ", m["name"], ": ", res)
 			if t is Node:
 				t.queue_free()
-	print("ran ", ran, " tests, ", bad, " bad in all")
+	print("ran ", ran, " tests, ", bad, " bad in all" if only.is_empty() else " bad in " + ",".join(only))
 	quit(1 if bad > 0 else 0)
 
 func _files(dir: String) -> PackedStringArray:
