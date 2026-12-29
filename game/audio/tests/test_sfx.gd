@@ -166,7 +166,8 @@ func test_speech_goes_on_when_one_walks_away() -> String:
 	far.position = Vector3(500, 0, 0)
 	var said := Sfx.speak_at(Sfx.stream_of("ui_focus_1", false), far, "face")
 	var hum := Sfx.play_loop("machine_hum", far)
-	for i in 5:
+	var end := Time.get_ticks_msec() + 3000       # on a busy machine it takes more frames until it has started
+	while not hum.stream_paused and Time.get_ticks_msec() < end:
 		await get_tree().process_frame
 	var wrong := "speech paused out of reach" if is_instance_valid(said) and said.stream_paused else ""
 	if not hum.stream_paused:
