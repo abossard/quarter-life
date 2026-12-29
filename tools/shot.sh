@@ -12,8 +12,14 @@ while :; do
   for slot in 0 1; do
     exec 9>"/tmp/ql-render.$slot.lock"
     if flock -n 9; then
-      timeout "${LIMIT:-170}" "${run[@]}" 2>&1 | grep -vE "^$|Godot Engine|^Vulkan|leaked at exit|at: cleanup"
-      exit "${PIPESTATUS[0]}"
+      # 9>&-: only this script holds the slot. A child that outlives it must not keep it.
+      QL_RENDER=$$ timeout -k 5 "${LIMIT:-170}" "${run[@]}" 2>&1 9>&- | grep -vE "^$|Godot Engine|^Vulkan|leaked at exit|at: cleanup" 9>&-
+      status="${PIPESTATUS[0]}"
+      # When xvfb-run is killed, its display stays. Stop ours, known by the mark that it inherited.
+      for p in $(pgrep -x Xvfb 2>/dev/null); do
+        grep -qxz "QL_RENDER=$$" "/proc/$p/environ" 2>/dev/null && kill "$p"
+      done
+      exit "$status"
     fi
   done
   sleep 0.5
