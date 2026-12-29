@@ -1,0 +1,299 @@
+extends Node
+## The line to TUIOS: a real WebSocket to a small server in here, and the fixture that answers like a bridge.
+
+const Babble := preload("res://net/babble.gd")
+const NetScript := preload("res://net/net.gd")
+const KEEP := "res://dev/fixtures/keep.json"
+
+var _heard: Array = []       ## [signal, arguments…]
+var _hooks: Array = []
+
+func _listen(names: Array) -> void:
+	_heard.clear()
+	for n: String in names:
+		var hook := func(a: Variant = null, b: Variant = null, c: Variant = null, d: Variant = null) -> void: _heard.append([n, a, b, c, d])
+		Bus.connect(n, hook)
+		_hooks.append([n, hook])
+
+func _deaf() -> void:
+	for h: Array in _hooks:
+		Bus.disconnect(h[0], h[1])
+	_hooks.clear()
+
+func _got(what: String) -> Array:
+	return _heard.filter(func(h: Array) -> bool: return h[0] == what)
+
+# --- the bridge -----------------------------------------------------------------------------------------------------------
+
+## A server for one client at a time.
+class Bridge extends RefCounted:
+	var tcp := TCPServer.new()
+	var peer: WebSocketPeer
+	var texts: Array = []
+	var sounds: Array[PackedByteArray] = []
+	func _init(port: int) -> void:
+		tcp.listen(port, "127.0.0.1")
+	func poll() -> void:
+		if tcp.is_connection_available():
+			peer = WebSocketPeer.new()
+			peer.outbound_buffer_size = 4 << 20
+			peer.accept_stream(tcp.take_connection())
+		if peer:
+			peer.poll()
+			while peer.get_available_packet_count() > 0:
+				var p := peer.get_packet()
+				if peer.was_string_packet():
+					texts.append(JSON.parse_string(p.get_string_from_utf8()))
+				else:
+					sounds.append(p)
+	func ready() -> bool:
+		return peer != null and peer.get_ready_state() == WebSocketPeer.STATE_OPEN
+	func send(msg: Dictionary) -> void:
+		peer.send_text(JSON.stringify(msg))
+	func last(kind: String) -> Dictionary:
+		for i in range(texts.size() - 1, -1, -1):
+			if texts[i]["type"] == kind:
+				return texts[i]
+		return {}
+
+## Runs both ends until check is true, at most about five seconds.
+func _until(net: Node, bridge: Bridge, check: Callable) -> bool:
+	for i in 500:
+		bridge.poll()
+		net._process(0.01)
+		if check.call():
+			return true
+		OS.delay_msec(4)
+	return false
+
+func _frame(head: Dictionary, samples: int) -> PackedByteArray:
+	var json := JSON.stringify(head).to_utf8_buffer()
+	var out := "QLA1".to_ascii_buffer()
+	out.resize(8)
+	out.encode_u32(4, json.size())
+	out.append_array(json)
+	var pcm := PackedByteArray()
+	pcm.resize(samples * 2)
+	out.append_array(pcm)
+	return out
+
+func test_bridge_line() -> String:
+	var bridge := Bridge.new(47391)
+	var net: Node = NetScript.new()
+	add_child(net)
+	net.set_process(false)
+	_listen(["connected", "disconnected", "speech_ready", "speech_failed", "request_done", "notice", "prompt_status"])
+	var wrong: String = await _drive_bridge(bridge, net)
+	_deaf()
+	net.stop()
+	net.queue_free()
+	return wrong
+
+func _drive_bridge(bridge: Bridge, net: Node) -> String:
+	net.connect_to_bridge("ws://127.0.0.1:47391/ws", "a token")
+	if not _until(net, bridge, func() -> bool: return bridge.ready() and not bridge.last("hello").is_empty()):
+		return "no hello from the game"
+	if not "token=a%20token" in bridge.peer.get_requested_url():
+		return "the token is not in " + bridge.peer.get_requested_url()
+	bridge.send({"type": "hello", "v": 1, "tuios": {"connected": true}, "voice": {"tts": false}})
+	bridge.send({"type": "from the future", "x": null})
+	bridge.send({"type": "notice", "level": "info", "text": "The voices are ready.", "voice": {"tts": true, "stt": true}})
+	if not _until(net, bridge, func() -> bool: return _got("notice").size() == 1):
+		return "no notice"
+	if not net.has_voices():
+		return "a notice did not turn the voices on"
+
+	# A long line of speech, larger than the socket's usual buffer.
+	var id: String = net.tts("w", "Hello", "mail")
+	_until(net, bridge, func() -> bool: return not bridge.last("tts").is_empty())
+	if bridge.last("tts").get("voice") != -1.0 or bridge.last("tts").get("req_id") != id:
+		return "tts: %s" % bridge.last("tts")
+	bridge.peer.send(_frame({"req_id": id, "window": "w", "purpose": "mail", "text": "Hello", "spoken": "Hello.", "rate": 22050, "duration_ms": 30000, "visemes": [[0, 12, 0.5]]}, 22050 * 30))
+	bridge.send({"type": "result", "req_id": id, "ok": true, "error": null, "data": {}})
+	if not _until(net, bridge, func() -> bool: return _got("speech_ready").size() == 1):
+		return "no speech"
+	var speech: Dictionary = _got("speech_ready")[0][1]
+	if absf(speech["duration"] - 30.0) > 0.01 or speech["visemes"].size() != 1 or speech["spoken"] != "Hello.":
+		return "speech: %s s, %s" % [speech["duration"], speech["visemes"]]
+	var silent: String = net.tts("w", "…", "mail")
+	bridge.send({"type": "result", "req_id": silent, "ok": false, "error": {"code": "empty", "message": "nothing"}, "data": {}})
+	if not _until(net, bridge, func() -> bool: return _got("speech_failed").size() == 1):
+		return "a voice that fails was not reported"
+	if _got("request_done").size() != 0:
+		return "voices are not requests for the HUD: %s" % [_got("request_done")]
+	for junk: PackedByteArray in [PackedByteArray([1, 2, 3]), "QLA1".to_ascii_buffer() + PackedByteArray([255, 255, 255, 127]), "QLA1".to_ascii_buffer() + PackedByteArray([2, 0, 0, 0, 91, 93])]:
+		net.receive_audio(junk)
+
+	# The microphone.
+	var rec: String = net.voice_begin("w")
+	net.voice_chunk(PackedByteArray([1, 0, 2, 0]))
+	net.voice_end(rec, "transcribe")
+	net.voice_chunk(PackedByteArray([3, 0]))
+	_until(net, bridge, func() -> bool: return not bridge.last("voice_end").is_empty())
+	if bridge.sounds.size() != 1 or bridge.sounds[0] != "QLM1".to_ascii_buffer() + PackedByteArray([1, 0, 2, 0]) or bridge.last("voice_begin")["rate"] != 16000.0:
+		return "microphone: %s" % [bridge.sounds]
+
+	# The manager hears where the person is.
+	Bus.room_entered.emit("s-1")
+	net.say("manager", "Warmer, please")
+	_until(net, bridge, func() -> bool: return not bridge.last("say").is_empty())
+	Bus.room_left.emit("s-1")
+	if bridge.last("say").get("here", {}).get("session") != "s-1":
+		return "the manager does not know the place: %s" % bridge.last("say")
+
+	# The bridge goes away. Requests fail, and the line comes back with what was watched.
+	net.watch(["a", "b", "a", ""])
+	var lost: String = net.interrupt("a")
+	bridge.poll()
+	bridge.peer.close(1001, "the bridge is closing")
+	if not _until(net, bridge, func() -> bool: return _got("disconnected").size() == 1):
+		return "nobody noticed that the bridge went"
+	if not _got("request_done").any(func(h: Array) -> bool: return h[1] == lost and not h[2] and h[3]["code"] == "offline"):
+		return "a request hangs: %s" % [_got("request_done")]
+	bridge.texts.clear()
+	if not _until(net, bridge, func() -> bool: return not bridge.last("watch").is_empty()):
+		return "no second call"
+	if bridge.last("watch")["windows"] != ["a", "b"]:
+		return "watches %s" % [bridge.last("watch")["windows"]]
+	return ""
+
+func test_nobody_there() -> String:
+	var net: Node = NetScript.new()
+	add_child(net)
+	net.set_process(false)
+	_listen(["request_done", "speech_failed", "disconnected"])
+	var a: String = net.say("w", "Hello")
+	var b: String = net.tts("w", "Hello", "mail")
+	var early := _heard.size()
+	await get_tree().process_frame
+	var done := _got("request_done")
+	var failed := _got("speech_failed")
+	_deaf()
+	net.queue_free()
+	if early > 0 or done.size() != 1 or done[0][1] != a or done[0][3]["code"] != "offline" or failed.size() != 1 or failed[0][1] != b:
+		return "%s %s" % [done, failed]
+	return ""
+
+func test_patience_ends() -> String:
+	var net: Node = NetScript.new()
+	_listen(["request_done"])
+	net.online = true
+	net.mode = "bridge"
+	net._socket = null
+	net._pending["g1"] = {"kind": "say", "window": "w", "left": 1.0}
+	net._age_requests(0.6)
+	var soon := _heard.size()
+	net._age_requests(0.6)
+	var wrong := "" if soon == 0 and _heard.size() == 1 and _heard[0][3]["code"] == "timeout" else "%d %s" % [soon, _heard]
+	_deaf()
+	net.free()
+	return wrong
+
+# --- the fixture ------------------------------------------------------------------------------------------------------------
+
+func _run(seconds: float) -> void:
+	for i in int(seconds * 10.0):
+		Net._process(0.1)
+
+func test_fixture_talk() -> String:
+	Net.start_fixture(KEEP)
+	Net.set_process(false)
+	_listen(["prompt_status", "answer_ready", "transcript_ready", "request_done", "speech_ready"])
+	var wrong := _drive_fixture()
+	_deaf()
+	Net.set_process(true)
+	Net.mode = "none"
+	return wrong
+
+func _drive_fixture() -> String:
+	_run(1.0)
+	var id: String = Net.say("w-writer", "Please run the tests")
+	_run(9.0)
+	var steps := _got("prompt_status").map(func(h: Array) -> String: return h[3])
+	if steps != ["queued", "taken", "working", "answered"]:
+		return "steps %s" % [steps]
+	var answers := _got("answer_ready")
+	if answers.size() != 1 or answers[0][2]["req_id"] != id or not "TestDrawbridge" in answers[0][2]["spoken"] or "*" in answers[0][2]["spoken"]:
+		return "answers %s" % [answers]
+	if Store.agent("w-writer")["state"] != "done" or not Store.agent("w-writer")["finished_unread"]:
+		return "the writer is " + Store.agent("w-writer")["state"]
+	var rec: String = Net.voice_begin("w-writer")
+	var second := PackedByteArray()
+	second.resize(16000 * 2 * 3)
+	Net.voice_chunk(second)
+	Net.voice_end(rec, "transcribe")
+	Net.tts("w-writer", "The *tests* pass.", "reply")
+	_run(1.5)
+	if _got("transcript_ready").size() != 1 or _got("transcript_ready")[0][2] == "":
+		return "no transcript"
+	var speech := _got("speech_ready")
+	if speech.size() != 1 or speech[0][1]["spoken"] != "The tests pass." or absf(speech[0][1]["duration"] - 1.1) > 0.7:
+		return "speech %s" % [speech]
+	return ""
+
+func test_fixture_prompt() -> String:
+	Net.start_fixture(KEEP)
+	Net.set_process(false)
+	_listen(["request_done", "prompt_status"])
+	_run(31.0)
+	var wrong := ""
+	Net.say("w-deploy", "And tell me how it went")
+	_run(2.0)
+	if Store.prompts.has("w-deploy") == false or _got("prompt_status").size() != 1:
+		wrong = "deploy should wait: %s" % [_heard]
+	var id: String = Net.respond("w-deploy", "approve")
+	_run(0.5)
+	if Store.prompts.has("w-deploy") or Store.agent("w-deploy")["state"] != "working":
+		wrong = "approval did not work"
+	elif not _got("request_done").any(func(h: Array) -> bool: return h[1] == id and h[2]):
+		wrong = "no result for the approval"
+	_run(18.0)
+	if wrong == "" and _got("prompt_status")[-1][3] != "answered":
+		wrong = "what was said to a blocked agent got lost: %s" % [_got("prompt_status")]
+	Net.look_set("s-docs", {"theme": "archive", "warmth": 0.5})
+	Net.look_set("s-docs", {"warmth": null})
+	_run(0.3)
+	if Store.look("s-docs") != {"theme": "archive"}:
+		wrong = "look %s" % Store.look("s-docs")
+	Net.look_undo("s-docs")
+	Net.name_set("w-shell", "x", "", "", false)
+	Net.name_set("w-gemini", "Zed", "", "they/them", true)
+	_run(80.0)
+	if wrong == "" and (Store.look("s-docs").get("warmth") != 0.5 or Store.name_of("w-gemini") != "Zed"):
+		wrong = "undo %s, name %s" % [Store.look("s-docs"), Store.name_of("w-gemini")]
+	_deaf()
+	Net.set_process(true)
+	Net.mode = "none"
+	return wrong
+
+func test_fixture_terminal() -> String:
+	Net.start_fixture(KEEP)
+	Net.set_process(false)
+	Net.term("w-shell", "echo hallo")
+	Net.term("w-shell", "x\u007f\r")
+	Net.term("w-shell", "\u001b[A")
+	_run(0.3)
+	var lines := str(Store.screens["w-shell"]["content"]).split("\n")
+	Net.set_process(true)
+	Net.mode = "none"
+	if lines.size() != 3 or not lines[0].ends_with("echo hallo") or lines[1] != "hallo" or Store.screens["w-shell"]["cursor"] != [15, 2]:
+		return "%s %s" % [lines, Store.screens["w-shell"]["cursor"]]
+	return ""
+
+func test_babble() -> String:
+	var marks := Babble.visemes("Can you look at the backoff in client.go, before I merge it? 42!")
+	for i in range(1, marks.size()):
+		if marks[i][0] < marks[i - 1][0] or marks[i][1] < 0 or marks[i][1] > 14:
+			return "bad mark %s" % [marks[i]]
+	var pcm := Babble.samples("Can you look", Babble.visemes("Can you look"), 200.0, 1.1)
+	var peak := 0
+	var sum := 0.0
+	for i in range(0, pcm.size(), 2):
+		peak = maxi(peak, absi(pcm.decode_s16(i)))
+		sum += pow(pcm.decode_s16(i) / 32768.0, 2)
+	var loud := sqrt(sum / (pcm.size() / 2.0))
+	if peak > 32100 or loud < 0.03 or loud > 0.4:
+		return "peak %d, loudness %.3f" % [peak, loud]
+	if Babble.visemes("...").size() < 2 or Babble.duration([]) != 0.0:
+		return "nothing to say should be silence"
+	return ""

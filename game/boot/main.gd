@@ -1,3 +1,114 @@
 extends Node3D
-## Owner: director module. Stub.
-func _ready() -> void: pass
+## Starts the game: loading screen, the line to TUIOS, the first world, the keep, its people, and in you go.
+## Owner: director module.
+##
+## User arguments (after --):
+##   --fixture=res://…json     play a recorded evening instead of the bridge
+##   --quality=low|medium|high for this run only
+##   --autoplay=tour           a camera walks through the keep and shows it, again and again; a movie ends with it
+##   --shots=tour|rooms|desks  which pictures tools/shot.sh takes of this scene
+
+const Tour := preload("res://boot/tour.gd")
+const QUALITIES: Array[String] = ["low", "medium", "high"]
+const FIRST_WORLD := 20.0      ## seconds until the keep opens without having heard from TUIOS
+const REVEAL := 12.0           ## the same for the loading screen's exit
+
+var level: Level
+var player := Player.new()
+var hud := Hud.new()
+var director := Director.new()
+var tour: Tour
+var playing := false
+
+func _ready() -> void:
+	_apply_quality(Net.user_arg("quality"))
+	# Nothing to see yet, and the first floor to stand on is still to be laid.
+	get_viewport().disable_3d = true
+	player.process_mode = Node.PROCESS_MODE_DISABLED
+	player.name = "Player"
+	add_child(player)
+	hud.name = "Hud"
+	add_child(hud)
+	hud.set_loading(true)
+	await get_tree().process_frame
+	await _meet_tuios()
+	await _build()
+	await _reveal()
+	playing = true
+	if Net.user_arg("autoplay") != "":
+		_start_tour()
+	else:
+		director.announcer.welcome()
+
+func _apply_quality(value: String) -> void:
+	var i := QUALITIES.find(value) if QUALITIES.has(value) else (int(value) if value.is_valid_int() else -1)
+	if i >= 0 and i < QUALITIES.size():
+		# Not put(): the choice for one run is not the person's own setting.
+		Settings.quality = i
+		Settings.changed.emit("quality")
+
+func _meet_tuios() -> void:
+	Bus.build_progress.emit("Calling TUIOS", 0.0, "")
+	Net.hold_tape(true)
+	Net.start()
+	var left := FIRST_WORLD
+	while Net.mode != "none" and int(Store.world.get("rev", 0)) == 0 and left > 0.0:
+		await get_tree().process_frame
+		left -= get_process_delta_time()
+	if Net.mode == "none":
+		Bus.notice.emit("warn", "Nobody is on the line. Start the keep with the command quarterlife.", -1.0)
+	elif int(Store.world.get("rev", 0)) == 0:
+		Bus.notice.emit("warn", "TUIOS does not answer yet. Rooms appear when it does.", -1.0)
+	elif Store.sessions.is_empty():
+		Bus.notice.emit("info", "No sessions yet. Open one in TUIOS, and a room opens here.", -1.0)
+
+func _build() -> void:
+	var people := Store.agents()
+	Bus.build_progress.emit("Waking the staff", 0.0, "%d %s" % [people.size(), "person" if people.size() == 1 else "people"])
+	await CharacterFactory.preload_for(people)
+	level = Level.new()
+	level.name = "Level"
+	add_child(level)
+	await level.build()
+	player.place(level.spawn_transform())
+	player.process_mode = Node.PROCESS_MODE_INHERIT
+	director.level = level
+	director.player = player
+	add_child(director)
+	director.start()
+
+## The first frames of a scene are slow, because shaders are made. They happen behind the loading screen.
+func _reveal() -> void:
+	get_viewport().disable_3d = false
+	for i in 4:
+		await get_tree().process_frame
+	hud.set_loading(false)
+	if hud.has_signal("entered"):
+		var state := {"in": false}
+		hud.connect("entered", func() -> void: state["in"] = true, CONNECT_ONE_SHOT)
+		var left := REVEAL
+		while not state["in"] and left > 0.0:
+			await get_tree().process_frame
+			left -= get_process_delta_time()
+	Net.hold_tape(false)
+
+func _start_tour() -> void:
+	tour = Tour.new()
+	tour.level = level
+	tour.player = player
+	tour.director = director
+	add_child(tour)
+	while true:
+		await tour.play()
+		if OS.has_feature("movie"):
+			get_tree().quit()
+			return
+
+# --- pictures, for tools/shot.sh -------------------------------------------------------------------------------------------
+
+func ready_for_shot() -> bool:
+	return playing
+
+func shots() -> Array[Dictionary]:
+	hud.visible = Net.user_arg("hud") != ""
+	return Tour.stills(self, Net.user_arg("shots"))
