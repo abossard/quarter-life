@@ -6,6 +6,7 @@ var session := {}
 var theme := ""
 var accent := Color.ORANGE
 var size := Vector3(13, 5.8, 20)   ## what the shell takes; at most this
+var dressing: RoomTheme       ## the theme node
 var _stations := {}
 
 ## Builds shell, theme, stations and navigation. Await it.
@@ -29,3 +30,5 @@ func pa_speaker() -> Node3D: return self
 ## 0 asleep … 1 frantic. Drives the focal piece and lights.
 func set_activity(_level: float) -> void: pass
 func set_visible_for_player(on: bool) -> void: visible = on
+## What Moods.set_mood takes when the person is in here.
+func mood() -> Dictionary: return dressing.mood() if dressing else {}
