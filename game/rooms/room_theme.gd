@@ -11,6 +11,9 @@ extends Node3D
 var room: Room
 
 ## {wall, floor, ceiling, trim: Material, ceiling_kind: "barrel"|"rib"|"beams"|"glass"|"dome"|"flat", height: float (3.6 to 5.6), windows: 0..3 tall windows for each side}
+## Optional: layout: "nave" (desks along the walls, up to 10) | "rows"; sill: height of the windows, window_tint: Color,
+## window_energy, shaft: strength of the moonbeams; rib: Material of the vault's ribs; sign: "neon" | "banner" | "none"
+## (the theme shows the name itself); caption: small line on the neon; rule: house rule no. 3 on the notice by the door.
 func shell() -> Dictionary:
 	return {"wall": Mats.get_mat("castle_brick_01", 2.4), "floor": Mats.get_mat("monastery_stone_floor", 2.5), "ceiling": Mats.get_mat("medieval_blocks_05", 2.5), "trim": Mats.get_mat("dark_wooden_planks", 1.2), "ceiling_kind": "barrel", "height": 5.0, "windows": 0}
 

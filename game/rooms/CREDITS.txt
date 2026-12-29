@@ -1,5 +1,11 @@
-Rooms: assets that are not our own work
-(models, textures and fonts under game/assets are listed in the CREDITS there)
+Rooms module: credits
+=====================
+
+This folder brings in no third-party files, except the outline of the land on one map (below). Shells, hearths, clocks, tanks, the orrery, books, banners and signs are
+built from code in this folder, and the shaders in shaders/ were written for this project.
+
+It uses the shared assets of the game, which are credited with them: props and materials from assets/props and
+assets/materials, and the fonts Cinzel, Rajdhani and VT323 from assets/fonts.
 
 World map in the signals room (land mask in themes/signals_room.gd, 224 x 88 bits)
   Drawn from Natural Earth 1:110m land, public domain. https://www.naturalearthdata.com
