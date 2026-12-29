@@ -28,12 +28,12 @@ func (g *guard) Accept() (net.Conn, error) {
 		if !strange {
 			return c, nil
 		}
-		_ = c.Close()
 		if uid >= 0 {
 			g.once.Do(func() {
 				g.say(fmt.Sprintf("Another user of this machine (number %d) knocks at the keep. The door stays shut.", uid))
 			})
 		}
+		_ = c.Close()
 	}
 }
 

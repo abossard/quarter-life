@@ -150,7 +150,7 @@ static func held(action: String, label: String) -> String:
 
 ## A light that breathes, between low and 1. In calm mode it just shines.
 static func beat(speed: float, low: float) -> float:
-	return 1.0 if Settings.calm else lerpf(low, 1.0, 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.001 * speed))
+	return 1.0 if Settings.calm else lerpf(low, 1.0, 0.5 + 0.5 * sin(Store.played * speed))
 
 ## Every state has a shape of its own, the same as the plate at the desk: a ring that runs, a triangle, a dash, a tick, a cross,
 ## an hourglass, three dots, and a moon for "asleep".
@@ -159,7 +159,7 @@ static func state_mark(ci: CanvasItem, at: Vector2, r: float, state: String, col
 	var w := maxf(r * 0.28, 1.6)
 	match state:
 		"working":
-			var turn := 0.0 if Settings.calm else Time.get_ticks_msec() * 0.0022
+			var turn := 0.0 if Settings.calm else Store.played * 2.2
 			ci.draw_arc(at, r * 0.8, turn + 0.55, turn + TAU - 0.55, 28, c, w * 0.9, true)
 			ci.draw_circle(at, r * 0.27, c, true, -1.0, true)
 		"needs_input":

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/url"
 	"os"
 	"regexp"
 	"strings"
@@ -137,7 +138,7 @@ func showInBrowser(ctx context.Context, o options, out io.Writer) error {
 	fmt.Fprintf(out, "The recorded scene plays in your browser, at %s\nCtrl+C here ends it.\n", page)
 	go func() {
 		if err := openBrowser(page); err != nil {
-			fmt.Fprintf(out, "The browser could not be opened: %v. Open the address yourself.\n", err)
+			fmt.Fprintf(out, "The browser could not be opened: %v. Open the address yourself.\n%s", err, fromAfar(page))
 		}
 	}()
 	return server.Serve(ctx, l)
@@ -159,7 +160,7 @@ func sceneInPack(name string) (string, error) {
 func (g *gate) invite(ctx context.Context, out io.Writer) {
 	fmt.Fprintf(out, "The keep opens in your browser, at %s\nIt stays open until you press Ctrl+C here, also when you close the tab.\n", g.server.URL())
 	if err := openBrowser(g.server.Address()); err != nil {
-		fmt.Fprintf(out, "The browser could not be opened: %v.\n", err)
+		fmt.Fprintf(out, "The browser could not be opened: %v.\n%s", err, fromAfar(g.server.URL()))
 		g.print(out)
 	}
 	if f, ok := stdin.(*os.File); ok {
@@ -174,6 +175,15 @@ func (g *gate) invite(ctx context.Context, out io.Writer) {
 			g.print(out)
 		}
 	}()
+}
+
+// fromAfar tells a person who sits at another computer how their browser gets to page. Else it says nothing.
+func fromAfar(page string) string {
+	u, err := url.Parse(page)
+	if err != nil || os.Getenv("SSH_CONNECTION") == "" {
+		return ""
+	}
+	return fmt.Sprintf("For the browser of the computer that you sit at, leave this running there:\n\n  ssh -N -L %[1]s:127.0.0.1:%[1]s THIS-MACHINE\n\n", u.Port())
 }
 
 func (g *gate) print(out io.Writer) {

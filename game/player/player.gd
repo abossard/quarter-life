@@ -107,7 +107,7 @@ func _init() -> void:
 	flashlight.spot_attenuation = 0.85
 	flashlight.light_projector = preload("res://player/assets/flashlight_cookie.webp")
 	flashlight.light_volumetric_fog_energy = 0.35
-	flashlight.shadow_enabled = true
+	Shades.wish(flashlight)
 	flashlight.shadow_bias = 0.04
 	add_child(flashlight)
 	interactor = Interactor.new()

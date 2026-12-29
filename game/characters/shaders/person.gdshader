@@ -2,6 +2,7 @@ shader_type spatial;
 // Body, clothes and face. srm: R specular, G roughness, B skin. Skin is soft and warm at the edge of a shadow, eyes are wet, cloth is dull with a soft rim.
 // The years are in `life` of each person; what they do to skin and hair is drawn in maps that everybody shares (CharacterAge).
 render_mode diffuse_burley, specular_schlick_ggx;
+#include "res://core/plain.gdshaderinc"
 
 uniform sampler2D col : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D nor : hint_normal, filter_linear_mipmap_anisotropic, repeat_disable;
@@ -40,7 +41,7 @@ void vertex() {
 #include "hair_grey.gdshaderinc"
 
 void fragment() {
-	vec3 c = texture(col, UV).rgb * tint;
+	vec3 c = to_light(texture(col, UV)).rgb * to_light(tint);
 	vec3 s = texture(srm, UV).rgb;
 	float skin = s.b;
 	vec2 to_eye = (UV - eye_uv.xy) / eye_uv.z;
@@ -71,7 +72,7 @@ void fragment() {
 			float beard = smoothstep(0.34, 0.37, UV.y) * (1.0 - smoothstep(0.17, 0.20, abs(UV.x - 0.5)));
 			// Brows go late, but hair with more hair above it is a fringe.
 			float first = max(texture(shape, UV).r, 0.36 * texture(mask, UV - vec2(0.0, 0.034)).r);
-			c = turn_grey(c, who.r, who.b, first, dust, life.x, own_hair, beard);
+			c = turn_grey(c, who.r, who.b, first, dust, life.x, to_light(own_hair), beard);
 			// Half of the people have the lines the other way round, or two old faces would show the same ones.
 			side = life.w < 0.5 ? 1.0 : -1.0;
 			vec2 at = (vec2(side > 0.0 ? UV.x : 1.0 - UV.x, UV.y) - RECT.xy) / RECT.z;
@@ -81,7 +82,7 @@ void fragment() {
 			// A face that is older than its owner: the furrows of the avatar fill up and the picture calms down.
 			float youth = max(-life.y, 0.0) * flesh;
 			relief *= 1.0 - 0.62 * youth;
-			c = mix(c, textureLod(col, UV, 3.2).rgb * tint, 0.5 * youth);
+			c = mix(c, to_light(textureLod(col, UV, 3.2)).rgb * to_light(tint), 0.5 * youth);
 		} else {
 			vec2 at = (vec2(min(UV.x, 1.0 - UV.x), UV.y) - hands.xy) / hands.zw;
 			side = UV.x < 0.5 ? 1.0 : -1.0;
@@ -110,7 +111,7 @@ void fragment() {
 
 	// The iris is deep, and the upper lid shades the ball: without both, eyes look lit from inside.
 	vec3 ball = mix(c, c * c, 0.75) * mix(1.0, 0.35, smoothstep(0.05, 0.60, upward));
-	ALBEDO = mix(c, ball, eye);
+	ALBEDO = to_screen(mix(c, ball, eye));
 
 	// The tangents in the meshes point anywhere, so the directions of the texture come from the picture itself.
 	vec3 px = dFdx(VERTEX), py = dFdy(VERTEX);
@@ -129,5 +130,5 @@ void fragment() {
 	// The light that skin lets through. Real scattering can hang the engine (docs/DESIGN.md, Performance); this and soft pores come close.
 	BACKLIGHT = c * vec3(0.44, 0.19, 0.13) * skin * 0.45;
 	// A little of its own light keeps the white of the eye from going black under the lid.
-	EMISSION = ball * eye * 0.02;
+	EMISSION = to_screen(ball * eye * 0.02);
 }

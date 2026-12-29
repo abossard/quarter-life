@@ -71,14 +71,14 @@ func _process(delta: float) -> void:
 	_lag = _lag.lerp(turn.limit_length(5.0), 1.0 - exp(-11.0 * delta))
 	var phase := player.stride * PI
 	var step := Vector3(cos(phase) * 0.010, -absf(cos(phase)) * 0.014, 0) * player.bob
-	var breath := 0.0 if Settings.calm else sin(Time.get_ticks_msec() * 0.0014 + 1.0) * 0.0022
+	var breath := 0.0 if Settings.calm else sin(Store.played * 1.4 + 1.0) * 0.0022
 	_hand.position = _pose[0] + step + Vector3(_lag.x * 0.010, -_lag.y * 0.010 + breath, 0)
 	_hand.rotation_degrees = _pose[1] + Vector3(_lag.y * 1.4, _lag.x * 2.0, _lag.x * 1.2)
 	_bend_wrist(_pose[2])
 	_swing = lerpf(_swing, level, 1.0 - exp(-(26.0 if level > _swing else 9.0) * delta))
 	_needle.rotation.z = lerpf(0.85, -0.85, clampf(_swing * 1.05, 0.0, 1.0))
 	_aerial.rotation.z = _lag.x * 0.02
-	_lamp_mat.emission_energy_multiplier = 5.0 if on_air else 0.15
+	_lamp_mat.emission_energy_multiplier = Mats.energy(5.0 if on_air else 0.15)
 	for i in _bars.size():
 		_bars[i].visible = on_air and _swing * _bars.size() > i + 0.2
 

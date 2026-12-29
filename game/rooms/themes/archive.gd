@@ -36,22 +36,32 @@ func dress(focal: AABB, strips: Array[AABB]) -> void:
 	_nook_z = focal.end.z - 1.5
 	var b := MeshBatch.new()
 	_clock(b, focal.position.z)
+	await Breath.take()
 	_side_cases(b, focal, strips)
+	await Breath.take()
 	_back_cases(b, focal)
+	await Breath.take()
 	_stairs(b, focal)
+	await Breath.take()
 	_nook(b, focal)
+	await Breath.take()
 	_pneumatic(b, focal)
+	await Breath.take()
 	_lamps(b)
+	await Breath.take()
 	_front(b)
+	await Breath.take()
 	_runner(focal)
+	await Breath.take()
 	b.commit(self, "Joinery")
+	await Breath.take()
 	_books.commit(self)
 	RoomKit.dust(self, AABB(Vector3(-5, 0.3, room.size.z * -0.92), Vector3(10, 4.6, room.size.z * 0.85)), 260, Color(1.0, 0.82, 0.55, 0.6))
 	set_activity(_level)
 
 func set_activity(level: float) -> void:
 	_level = level
-	_face.emission_energy_multiplier = 0.9 + 0.9 * level
+	_face.emission_energy_multiplier = Mats.energy(0.9 + 0.9 * level)
 	_pages.amount_ratio = clampf((level - 0.35) * 1.5, 0.0, 1.0)
 	_pages.emitting = level > 0.4
 
@@ -206,7 +216,7 @@ func _clock(b: MeshBatch, back: float) -> void:
 	paper.cull_mode = BaseMaterial3D.CULL_DISABLED
 	paper.emission_enabled = true
 	paper.emission = Color("#5A4A30")
-	paper.emission_energy_multiplier = 0.5
+	paper.emission_energy_multiplier = Mats.energy(0.5)
 	leaf.material = paper
 	_pages.draw_pass_1 = leaf
 	add_child(_pages)

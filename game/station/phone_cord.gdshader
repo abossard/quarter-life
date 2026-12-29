@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_back;
+#include "res://core/plain.gdshaderinc"
 // A coiled telephone cord. The mesh holds only (place along the cord, angle round the wire);
 // the shape comes from twelve points that DeskPhone moves.
 
@@ -39,7 +40,7 @@ void vertex() {
 }
 
 void fragment() {
-	ALBEDO = colour;
+	ALBEDO = to_screen(to_light(colour));
 	ROUGHNESS = 0.38;
 	SPECULAR = 0.5;
 }

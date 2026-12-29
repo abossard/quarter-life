@@ -43,7 +43,7 @@ func set_accent(color: Color) -> void:
 func accent_glow(energy: float) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.emission_enabled = true
-	m.emission_energy_multiplier = energy
+	m.emission_energy_multiplier = Mats.energy(energy)
 	dye(func(c: Color) -> void:
 		m.albedo_color = c * 0.2
 		m.emission = c)

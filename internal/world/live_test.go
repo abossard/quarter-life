@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"net"
+	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -39,7 +40,7 @@ var unknownVerb = refusal{Code: "unknown_verb", Message: "no such verb"}
 
 func startDaemon(t *testing.T, table map[string]any) *daemon {
 	t.Helper()
-	d := &daemon{t: t, path: filepath.Join(t.TempDir(), "t.sock"), table: map[string]any{
+	d := &daemon{t: t, path: filepath.Join(shortDir(t), "t.sock"), table: map[string]any{
 		"hello": rec{"daemon_version": "test"}, "attach-presence": rec{"human_nonce": "n"}, "subscribe": rec{"seq": 1},
 		"list-sessions": rec{}, "list-windows": rec{}, "session-info": rec{}, "list-agents": rec{}, "list-attention": rec{},
 		"read-agent-messages": rec{}, "command-history": rec{}, "crew-map": rec{},
@@ -399,4 +400,15 @@ func TestLooksDoNotRebuildTheWorld(t *testing.T) {
 	if sameStructure(a, b) {
 		t.Error("a new card is in the next world")
 	}
+}
+
+// shortDir is for sockets: their path may have 104 bytes on a Mac, and a test's own folder there is longer than that.
+func shortDir(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("/tmp", "ql")
+	if err != nil {
+		return t.TempDir()
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	return dir
 }

@@ -59,6 +59,8 @@ jobs:
           key: game-${{ runner.os }}-${{ hashFiles('game/**', 'internal/engine/godot.go') }}
           restore-keys: game-${{ runner.os }}-
       - run: echo "GODOT=$(go run ./tools/godot)" >> "$GITHUB_ENV"
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -yq fonts-noto-cjk
       - run: LIMIT=1200 JOBS=2 tools/check.sh
 
   mac:
@@ -79,14 +81,16 @@ jobs:
       - run: echo "GODOT=$(go run ./tools/godot)" >> "$GITHUB_ENV"
       - run: system_profiler SPDisplaysDataType SPHardwareDataType | grep -v Serial
       - run: '"$GODOT" --headless --path game --import 2>&1 | grep -E "ERROR|SCRIPT" | head -40 || true'
+      - name: Where letters come from that our fonts do not have
+        run: '"$GODOT" --headless --path game --script res://dev/letters.gd 2>&1 | grep -E "LETTER|FONT|ERROR"'
       # The start as a person sees it: with a bridge, a TUIOS and scripted agents.
-      - name: The demo, for a minute and a half
+      - name: The demo, for five minutes
         run: |
           mkdir -p shots
           brew install tuios
           go build -o bin/quarterlife ./cmd/quarterlife
           bin/quarterlife demo --windowed --no-voice > shots/demo.log 2>&1 &
-          for i in 1 2 3 4 5 6; do sleep 15; screencapture -x "shots/screen$i.png" || true; done
+          for i in 01 02 03 04 05 06 07 08 09 10; do sleep 30; screencapture -x "shots/screen$i.png" || true; done
           kill -INT %1; wait %1 || true
           cat shots/demo.log | tail -40
           cp -R ~/.cache/quarterlife/logs shots/ 2>/dev/null || true

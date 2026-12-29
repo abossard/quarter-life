@@ -30,7 +30,7 @@ func TestFindSocket(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the folders differ")
 	}
-	dir := t.TempDir()
+	dir := shortDir(t)
 	usual := filepath.Join(dir, "tuios", "tuios.sock")
 	t.Setenv("XDG_RUNTIME_DIR", dir)
 	t.Setenv("TUIOS_SERVER", "")

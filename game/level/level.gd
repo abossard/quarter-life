@@ -12,9 +12,15 @@ signal room_sealed(session_id: String)
 const FLOOR_HEIGHT := 7.0
 const SLOTS: Array[String] = ["N1", "N2", "E1", "E2", "S1", "S2", "W1", "W2"]
 const NOWHERE := -1
+const VEIL := 15.0       ## metres; from there on one sees only light in an open door, with the renderer of browsers
 const MOOD := {"ambient": Color("#4C5F85"), "ambient_energy": 0.75, "fog_density": 0.014, "exposure": 1.12}
 
+const LATER := 1 << 16    ## the layer of what warm_up() has not shown yet
+
 var plan := FloorPlan.new()
+var _part_built := 0.6 if Moods.plain() else 1.0    ## of the bar while loading; the rest is for warm_up()
+var _places := 0
+var _seen_paints := {}
 var floors: Array[KeepFloor] = []
 var core := CoreShaft.new()
 var lift := KeepLift.new()
@@ -49,7 +55,7 @@ func build() -> void:
 	_make_environment()
 	await _stage("Digging the well", 0.03, "for a quarter of a core")
 	add_child(core)
-	core.build(count)
+	await core.build(count)
 	Sfx.play_at("core_hum", core, 0.0, true)
 	for i in count:
 		await _stage("Raising floor %d" % i, 0.06 + 0.24 * i / count, _floor_detail(i))
@@ -59,12 +65,12 @@ func build() -> void:
 	lift.build(count, _titles())
 	await _stage("Hanging the castle door", 0.33, "two leaves, one opinion")
 	add_child(gatehouse)
-	gatehouse.build()
+	await gatehouse.build()
 	add_child(office)
-	office.build(plan)
+	await office.build(plan)
 	await _stage("Letting the night in", 0.36, "moor, ravine, moon")
 	add_child(forecourt)
-	forecourt.build(count)
+	await forecourt.build(count)
 	var done := 0
 	for i in count:
 		for slot in FloorPlan.slots_of(i):
@@ -94,12 +100,98 @@ func build() -> void:
 	refresh_signs()
 	_update_view(true)
 	await _stage("Lighting the torches", 0.99, "mind the quarter")
-	Bus.build_progress.emit("The keep stands", 1.0, "")
+	Bus.build_progress.emit("The keep stands", _part_built, "")
 	Bus.level_ready.emit()
 	_reconcile()
 
+## OpenGL makes the program of a material when it is first seen, and that takes long enough to stumble over it. So each place is
+## looked at once behind the loading screen, in a picture too small to cost anything. Call it after build().
+func warm_up() -> void:
+	var view := get_viewport()
+	var size := view.scaling_3d_scale
+	var before := view.get_camera_3d()
+	var cam := Camera3D.new()
+	cam.fov = 100.0
+	add_child(cam)
+	cam.make_current()
+	view.scaling_3d_scale = 0.1
+	_built = false
+	_places = 0
+	_seen_paints.clear()
+	for place: Node3D in [forecourt, gatehouse, office, core, lift]:
+		place.visible = true
+	for f in floors:
+		f.show_as(true, true)
+	var looks: Array[Array] = [["The front", Vector3(0, 2.0, 58), Vector3(0, 8, 30)], ["The hall", Vector3(0, 2.0, 30), Vector3(0, 2, 0)], ["The well", Vector3(9, 8, 9), Vector3(0, 0, 0)],
+		["The office", office.spot("kettle").origin + Vector3(0, 1.7, 0), office.global_transform * Vector3(0, 1, -5)]]
+	for look: Array in looks:
+		await _glance(cam, look[0], look[1], look[2])
+	for f in floors:
+		f.show_as(false, false)
+	for id: String in _rooms:
+		var room: Room = _rooms[id]
+		room.set_visible_for_player(true)
+		var t := room.global_transform
+		await _glance(cam, _name_of(Store.session(id)), t * Vector3(0, 1.8, -0.8), t * Vector3(0, 1.4, -12.0))
+		room.set_visible_for_player(false)
+	cam.queue_free()
+	_seen_paints.clear()
+	if is_instance_valid(before):
+		before.make_current()
+	view.scaling_3d_scale = size
+	_shown.clear()
+	_built = true
+	_update_view(true)
+
+## What has a material that was not seen yet comes a few at a time: as many as go into a frame that nobody notices.
+func _glance(cam: Camera3D, what: String, from: Vector3, to: Vector3) -> void:
+	_places += 1
+	cam.global_position = from
+	cam.look_at(to)
+	cam.cull_mask = 0xFFFFF & ~LATER
+	var rest: Array[Array] = []      # what comes, and the layers that it is on
+	for thing: GeometryInstance3D in find_children("*", "GeometryInstance3D", true, false):
+		if thing.is_visible_in_tree() and thing.layers != LATER and cam.is_position_in_frustum(thing.global_transform * thing.get_aabb().get_center()) and _is_new(thing):
+			rest.append([thing, thing.layers])
+			thing.layers = LATER
+	rest.reverse()
+	var all := maxi(rest.size(), 1)
+	var many := 4
+	while true:
+		Bus.build_progress.emit("Lighting every room once", _part_built + (1.0 - _part_built) * (_places - rest.size() / float(all)) / (_rooms.size() + 4.0), what)
+		var since := Time.get_ticks_usec()
+		await get_tree().process_frame
+		if rest.is_empty():
+			break
+		var took := (Time.get_ticks_usec() - since) / 1000.0
+		many = maxi(1, many >> 1) if took > 100.0 else mini(many * 2, 400) if took < 40.0 else many
+		for i in mini(many, rest.size()):
+			var next: Array = rest.pop_back()
+			if is_instance_valid(next[0]):
+				(next[0] as GeometryInstance3D).layers = next[1]
+
+func _is_new(thing: GeometryInstance3D) -> bool:
+	var paints: Array = [thing.material_override, thing.material_overlay]
+	var mesh: Mesh = (thing as MeshInstance3D).mesh if thing is MeshInstance3D else null
+	if thing is MultiMeshInstance3D and (thing as MultiMeshInstance3D).multimesh:
+		mesh = (thing as MultiMeshInstance3D).multimesh.mesh
+	if mesh and thing.material_override == null:
+		for i in mesh.get_surface_count():
+			paints.append((thing as MeshInstance3D).get_active_material(i) if thing is MeshInstance3D else mesh.surface_get_material(i))
+	elif mesh == null:
+		paints.append(thing.get_class())
+	var out := false
+	for paint: Variant in paints:
+		if paint == null:
+			continue
+		var key: Variant = (paint as ShaderMaterial).shader if paint is ShaderMaterial else paint
+		if not _seen_paints.has(key):
+			_seen_paints[key] = true
+			out = true
+	return out
+
 func _stage(stage: String, fraction: float, detail: String) -> void:
-	Bus.build_progress.emit(stage, fraction, detail)
+	Bus.build_progress.emit(stage, fraction * _part_built, detail)
 	await get_tree().process_frame
 
 func _name_of(s: Dictionary) -> String:
@@ -142,9 +234,9 @@ func _make_environment() -> void:
 
 func _raise(i: int, top: bool) -> void:
 	var f := KeepFloor.new(i)
-	floors.append(f)
 	add_child(f)
-	f.build(plan.storeys[i].title, top)
+	await f.build(plan.storeys[i].title, top)
+	floors.append(f)
 	await get_tree().process_frame
 
 func _furnish_room(s: Dictionary, storey: int, slot: String) -> void:
@@ -258,6 +350,11 @@ func _process(delta: float) -> void:
 	if _tick % 30 == 0:
 		_catch_the_fallen()
 
+## After a cut in a film: the place that the camera is in now is there at once, in its own light, instead of after a moment.
+func look_again() -> void:
+	_mood_key = "?"
+	_update_view(true)
+
 func _update_view(all := false) -> void:
 	var eye := _eye()
 	if eye == null:
@@ -273,8 +370,9 @@ func _update_view(all := false) -> void:
 	var deep := here != null and (here.global_transform.affine_inverse() * pos).z < -3.0
 	forecourt.visible = outside or (gate and at == 0 and not alone)
 	gatehouse.visible = outside or hall or (at == 0 and not alone)
-	# Through the door of the hall one sees the office from the hall and from the arch at the end of the gallery only.
-	office.visible = hall or (outside and gate) or (gatehouse.visible and pos.z > 6.0 and absf(pos.x) < 9.0)
+	gatehouse.show_inside(not outside or gate)
+	# Its door and window look at the hall. One sees in from there, from the arch at the end of the gallery, and from the bridge.
+	office.visible = hall or (outside and gate and pos.z < 46.0) or (not outside and gatehouse.visible and pos.z > 6.0 and absf(pos.x) < 9.0)
 	var inside := (not outside or gate) and not alone
 	core.visible = inside
 	lift.visible = inside
@@ -283,7 +381,7 @@ func _update_view(all := false) -> void:
 		var near := inside and (f.index == at or (here == null and dy < 4.6))
 		if outside or hall:
 			near = inside and f.index == 0
-		f.show_as(near, inside and not deep and absi(f.index - at) <= (2 if at > 0 else 3))
+		f.show_as(near, inside and not deep and absi(f.index - at) <= (2 if at > 0 else 3), pos.y < f.index * FLOOR_HEIGHT)
 	if inside:
 		core.light_storeys(at)
 	_show_rooms(eye, here_id, inside, all)
@@ -298,6 +396,7 @@ func _show_rooms(eye: Node3D, here_id: String, inside: bool, all: bool) -> void:
 	for id: String in _rooms:
 		var p := portal(id)
 		var on := id == here_id
+		var veil := 0.0
 		if p:
 			var to := p.global_position + Vector3(0, 1.5, 0) - pos
 			var reach := to.length()
@@ -306,9 +405,19 @@ func _show_rooms(eye: Node3D, here_id: String, inside: bool, all: bool) -> void:
 				p.hail(absf(to.y) < 2.5 and Vector2(to.x, to.z).length() < (2.6 if on else 3.4))
 			if p.open_amount > 0.0 and inside and not on:
 				on = reach < 45.0 and absf(to.y) < 9.0 and (reach < 4.0 or to.dot(forward) > 0.0) and p.global_basis.z.dot(to) < 1.0
+				if on and Moods.plain():
+					veil = smoothstep(VEIL, VEIL + 5.0, reach)
+			if veil > 0.0:
+				p.veil(veil, (_rooms[id] as Room).glow())
+			elif Moods.plain():
+				p.veil(0.0)
 		if all or _shown.get(id) != on:
 			_shown[id] = on
 			(_rooms[id] as Room).set_visible_for_player(on)
+		if on and id != here_id:
+			(_rooms[id] as Room).peep(pos, veil >= 1.0)
+		else:
+			(_rooms[id] as Room).peep_no_more()
 
 func _amount(session_id: String) -> float:
 	var p := portal(session_id)
@@ -590,7 +699,7 @@ func _grow() -> void:
 		await _raise(i, i == plan.storeys.size() - 1)
 		core.set_storeys(i + 1)
 		lift.set_storeys(i + 1, _titles())
-		forecourt.set_storeys(i + 1)
+		await forecourt.set_storeys(i + 1)
 		_navigate(floors[i - 1])
 		_navigate(floors[i])
 		_stale_directory = true

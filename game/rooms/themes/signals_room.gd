@@ -85,16 +85,26 @@ func dress(focal: AABB, strips: Array[AABB]) -> void:
 	_day = now["hour"] * 3600.0 + now["minute"] * 60.0 + now["second"]
 	var b := Kit.Build.new()
 	_map(b, focal)
+	await Breath.take()
 	_consoles(b, focal)
+	await Breath.take()
 	_radar_table(b, focal)
+	await Breath.take()
 	_overhead(b, focal, strips)
+	await Breath.take()
 	# Both stand clear of the pilasters.
 	_dispatch(b, Transform3D(Basis(Vector3.UP, PI / 2), Vector3(-_half + 0.15, 0, focal.position.z + 2.7)), focal.size.y)
+	await Breath.take()
 	_plan(b, Transform3D(Basis(Vector3.UP, -PI / 2), Vector3(_half - 0.15, 2.05, focal.position.z + 2.7)))
+	await Breath.take()
 	_left(b, Kit.Strip.new(strips[0]))
+	await Breath.take()
 	_right(b, Kit.Strip.new(strips[1]))
+	await Breath.take()
 	_lights(b, focal, strips)
+	await Breath.take()
 	b.commit(self, "Works")
+	await Breath.take()
 	_screens.commit(self, "Screens")
 	_dials.commit(self, "Dials")
 	_lamps.commit(self, "Lamps")
@@ -642,6 +652,7 @@ func _process(delta: float) -> void:
 
 const MAP := """
 shader_type spatial;
+#include "res://core/plain.gdshaderinc"
 uniform sampler2D land : filter_nearest, repeat_disable;
 uniform vec2 cells;
 uniform vec3 ink : source_color;
@@ -664,11 +675,11 @@ void fragment() {
 	// A band of daylight goes round.
 	float sun = 0.5 + 0.5 * cos((m.x - phase * 0.006) * 6.2831853);
 	float spark = step(0.985 - act * 0.03, hash1(dot(cell, vec2(1.0, 57.0)) + floor(phase * 2.0)));
-	vec3 c = ink * on * dot_ * (0.16 + 0.30 * sun + spark * 0.9);
+	vec3 c = to_light(ink) * on * dot_ * (0.16 + 0.30 * sun + spark * 0.9);
 	// Graticule
 	vec2 grid = abs(fract(m * vec2(12.0, 134.0 / 30.0)) - 0.5);
 	vec2 ge = fwidth(m * vec2(12.0, 134.0 / 30.0));
-	c += ink * 0.05 * (smoothstep(0.5 - ge.x, 0.5, grid.x) + smoothstep(0.5 - ge.y, 0.5, grid.y));
+	c += to_light(ink) * 0.05 * (smoothstep(0.5 - ge.x, 0.5, grid.x) + smoothstep(0.5 - ge.y, 0.5, grid.y));
 	vec2 q = vec2(m.x * 2.6866, m.y);
 	for (int k = 0; k < 16; k++) {
 		float f = float(k);
@@ -689,12 +700,12 @@ void fragment() {
 		float line = (smoothstep(0.0042, 0.0012, dist) + 0.25 * exp(-dist * 160.0)) * ends;
 		float run = fract(phase * (0.35 + 0.3 * hash1(f * 5.0)) + hash1(f * 9.0));
 		float pulse = exp(-abs(t - run) * 34.0) * step(t, run + 0.03);
-		c += hot * line * up * (0.38 + 0.5 * act + pulse * 4.2);
+		c += to_light(hot) * line * up * (0.38 + 0.5 * act + pulse * 4.2);
 		for (int s = 0; s < 2; s++) {
 			vec2 p = s == 0 ? a : b;
 			float w = length(q - p);
 			float beat = fract(phase * 0.6 + hash1(p.x * 91.0));
-			c += hot * (smoothstep(0.013, 0.008, w) * (0.5 + 1.2 * up) + up * 0.8 * smoothstep(0.004, 0.0, abs(w - beat * 0.055)) * (1.0 - beat));
+			c += to_light(hot) * (smoothstep(0.013, 0.008, w) * (0.5 + 1.2 * up) + up * 0.8 * smoothstep(0.004, 0.0, abs(w - beat * 0.055)) * (1.0 - beat));
 		}
 	}
 	// The red mark that says where you are.
@@ -702,8 +713,8 @@ void fragment() {
 	c += vec3(1.0, 0.10, 0.03) * (smoothstep(0.016, 0.011, me) * step(0.4, fract(phase * 0.8 + 0.2)) * 2.0 + smoothstep(0.004, 0.0, abs(me - 0.027)));
 	vec2 edge = min(UV, 1.0 - UV) * vec2(aspect, 1.0);
 	c *= smoothstep(0.0, 0.05, min(edge.x, edge.y));
-	ALBEDO = vec3(0.004, 0.006, 0.010);
-	EMISSION = c * mix(1.1, 2.7, act) + ink * 0.010;
+	ALBEDO = to_screen(vec3(0.004, 0.006, 0.010));
+	EMISSION = to_screen(c * mix(1.1, 2.7, act) + to_light(ink) * 0.010);
 	// The lamp that stands for the light of this map hangs right in front of it: no mirror image, please.
 	ROUGHNESS = 0.35;
 	SPECULAR = 0.02;
@@ -712,6 +723,7 @@ void fragment() {
 
 const CLOCK := """
 shader_type spatial;
+#include "res://core/plain.gdshaderinc"
 uniform float act = 0.5;
 uniform float phase = 0.0;
 uniform float secs = 36000.0;
@@ -740,8 +752,8 @@ void fragment() {
 	c = mix(c, vec3(0.02), hand(q, t / 3600.0, 0.76, 0.03));
 	c = mix(c, vec3(0.55, 0.03, 0.01), hand(q, floor(t) / 60.0, 0.82, 0.012));
 	c = mix(c, vec3(0.03), smoothstep(0.07, 0.06, r));
-	ALBEDO = c;
-	EMISSION = c * vec3(1.0, 0.75, 0.5) * 0.22;
+	ALBEDO = to_screen(c);
+	EMISSION = to_screen(c * vec3(1.0, 0.75, 0.5) * 0.22);
 	ROUGHNESS = 0.2;
 }
 """
@@ -749,6 +761,7 @@ void fragment() {
 const SHEET := """
 shader_type spatial;
 render_mode cull_disabled;
+#include "res://core/plain.gdshaderinc"
 uniform float act = 0.5;
 uniform float phase = 0.0;
 varying flat vec4 d;
@@ -781,7 +794,7 @@ void fragment() {
 		float ink = step(0.35, fract(q.y * 20.0)) * step(q.x, 0.3 + 0.6 * hash1(line + d.x * 90.0)) * step(0.25, hash2(vec2(floor(q.x * 44.0), line + d.x * 31.0)));
 		c = mix(paper, vec3(0.05), ink * inside * 0.8);
 	}
-	ALBEDO = c;
+	ALBEDO = to_screen(c);
 	ROUGHNESS = 0.7;
 	BACKLIGHT = vec3(0.20);
 }
@@ -789,6 +802,7 @@ void fragment() {
 
 const POSTER := """
 shader_type spatial;
+#include "res://core/plain.gdshaderinc"
 uniform float aspect = 0.75;
 uniform vec3 ink : source_color;
 uniform float act = 0.5;
@@ -803,7 +817,7 @@ void fragment() {
 	float rays = step(0.5, fract(atan(c0.x, c0.y) * 3.8197186));
 	c = mix(c, night * 1.9, rays);
 	float wave = step(0.5, fract(r * 9.0)) * step(0.055, r) * step(r, 0.36) * step(abs(c0.x), abs(c0.y) * 6.0 + 0.30);
-	c = mix(c, ink * 0.55, wave * step(c0.y, 0.12));
+	c = mix(c, to_light(ink) * 0.55, wave * step(c0.y, 0.12));
 	// The mast, and the hill it stands on
 	float lean = 0.02 + 0.09 * clamp((UV.y - 0.26) / 0.4, 0.0, 1.0);
 	float mast = step(abs(q.x), lean) * step(0.26, UV.y) * step(UV.y, 0.66);
@@ -815,7 +829,7 @@ void fragment() {
 	float fold = smoothstep(0.004, 0.0, abs(UV.y - 0.5)) + smoothstep(0.004, 0.0, abs(UV.x - 0.5));
 	float worn = fbm2(UV * vec2(9.0, 13.0));
 	c = mix(c, vec3(0.45, 0.40, 0.30), smoothstep(0.66, 0.80, worn) * 0.6 + fold * 0.18);
-	ALBEDO = c * (0.8 + 0.3 * worn);
+	ALBEDO = to_screen(c * (0.8 + 0.3 * worn));
 	ROUGHNESS = 0.85;
 }
 """
@@ -823,6 +837,7 @@ void fragment() {
 const TUBE_POST := """
 shader_type spatial;
 render_mode depth_draw_opaque;
+#include "res://core/plain.gdshaderinc"
 uniform vec3 ink : source_color;
 uniform float middle;
 uniform float act = 0.5;
@@ -842,8 +857,8 @@ void fragment() {
 	float streak = exp(-max(-y * dir - 0.16, 0.0) * 3.0) * step(y * dir, 0.16) * there * act;
 	float face = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	float rim = pow(1.0 - face, 2.0);
-	ALBEDO = mix(vec3(0.30, 0.36, 0.34), mix(vec3(0.55, 0.12, 0.06), vec3(0.75, 0.55, 0.25), cap), body);
-	EMISSION = ink * (body * (0.7 + 0.8 * face) * (1.0 - cap * 0.6) + streak * 0.35);
+	ALBEDO = to_screen(mix(vec3(0.30, 0.36, 0.34), mix(vec3(0.55, 0.12, 0.06), vec3(0.75, 0.55, 0.25), cap), body));
+	EMISSION = to_screen(to_light(ink) * (body * (0.7 + 0.8 * face) * (1.0 - cap * 0.6) + streak * 0.35));
 	METALLIC = body * 0.4;
 	ROUGHNESS = 0.08;
 	ALPHA = clamp(0.10 + rim * 0.55 + body + streak * 0.25, 0.0, 1.0);
@@ -852,6 +867,7 @@ void fragment() {
 
 const PLAN := """
 shader_type spatial;
+#include "res://core/plain.gdshaderinc"
 uniform float act = 0.5;
 uniform float phase = 0.0;
 float hash1(float n) { return fract(sin(n * 127.1) * 43758.5453); }
@@ -888,7 +904,7 @@ void fragment() {
 		float tick = step(fract(UV.x * 100.0), 0.18) * step(0.88, in_row) + step(fract(UV.x * 10.0), 0.02) * step(0.82, in_row);
 		c = mix(c, vec3(0.05), clamp(tick, 0.0, 1.0));
 	}
-	ALBEDO = c;
+	ALBEDO = to_screen(c);
 	ROUGHNESS = 0.7;
 }
 """

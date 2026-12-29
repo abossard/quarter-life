@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_back, specular_schlick_ggx;
+#include "res://core/plain.gdshaderinc"
 // Ribbed glass over a lamp that turns. The rib that faces the lamp flares, and so does the whole dome when the beam meets your eye.
 
 uniform vec3 colour : source_color = vec3(1.0, 0.6, 0.1);
@@ -22,10 +23,10 @@ void fragment() {
 	float core = smoothstep(0.085, 0.0, abs(at.y - 0.112));
 	float rim = pow(1.0 - clamp(dot(normalize(VIEW), NORMAL), 0.0, 1.0), 2.0);
 	float lit = energy * (0.35 + 0.9 * core) + beam * (0.10 + lobe);
-	ALBEDO = colour * 0.22;
+	ALBEDO = to_screen(to_light(colour) * 0.22);
 	ROUGHNESS = 0.12;
 	SPECULAR = 0.6;
 	// Bright glass keeps its colour: a state must not burn to white.
-	EMISSION = mix(colour * colour, colour, 0.35) * lit / (1.0 + 0.22 * lit) * 1.6;
+	EMISSION = to_screen(mix(to_light(colour) * to_light(colour), to_light(colour), 0.35) * lit / (1.0 + 0.22 * lit) * 1.6);
 	ALPHA = clamp(0.5 + rim * 0.4 + lit * 0.3, 0.0, 1.0);
 }

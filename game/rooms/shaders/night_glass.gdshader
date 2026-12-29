@@ -1,6 +1,7 @@
 shader_type spatial;
 // Leaded window with the night behind it. Opaque: there is nothing out there but the keep's outer wall.
 render_mode diffuse_burley, specular_schlick_ggx;
+#include "res://core/plain.gdshaderinc"
 
 uniform vec3 sky_low : source_color = vec3(0.10, 0.17, 0.32);
 uniform vec3 sky_high : source_color = vec3(0.32, 0.48, 0.80);
@@ -27,10 +28,10 @@ void fragment() {
 	float rim = min(to_edge.x, to_edge.y);
 	float in_border = 1.0 - step(border, rim);
 	lead = mix(lead, smoothstep(0.012, 0.006, abs(rim - border)), max(in_border, step(rim, border + 0.012)));
-	vec3 sky = mix(sky_low, sky_high, pow(1.0 - UV.y, 1.4) * (0.75 + 0.5 * r));
-	vec3 pane = mix(sky, sky * tint * 2.4, max(in_border * 0.85, step(0.965, r) * 0.7));
-	ALBEDO = mix(pane * 0.12, vec3(0.02), lead);
-	EMISSION = pane * energy * (1.0 - lead) * (0.8 + 0.4 * hash(cell + 7.0));
+	vec3 sky = mix(to_light(sky_low), to_light(sky_high), pow(1.0 - UV.y, 1.4) * (0.75 + 0.5 * r));
+	vec3 pane = mix(sky, sky * to_light(tint) * 2.4, max(in_border * 0.85, step(0.965, r) * 0.7));
+	ALBEDO = to_screen(mix(pane * 0.12, vec3(0.02), lead));
+	EMISSION = to_screen(pane * energy * (1.0 - lead) * (0.8 + 0.4 * hash(cell + 7.0)));
 	ROUGHNESS = mix(0.12 + r * 0.2, 0.6, lead);
 	METALLIC = lead * 0.7;
 	SPECULAR = 0.6;

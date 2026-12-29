@@ -156,7 +156,8 @@ func _words(door: RoomPortal) -> String:
 	for m: MeshInstance3D in door.find_children("*", "MeshInstance3D", true, false):
 		if m.mesh is TextMesh and not m.is_queued_for_deletion():
 			out.append((m.mesh as TextMesh).text.to_lower())
-	return " ".join(out)
+		out.append_array(m.get_meta(&"words", PackedStringArray()))   # letters that were welded into one mesh
+	return " ".join(out).to_lower()
 
 ## Waits until nothing moves any more, looks, and looks once more after a while in which nothing may happen.
 func _verdict(seconds := 90.0) -> String:

@@ -110,7 +110,7 @@ func _build() -> void:
 		_spark_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		_spark_material.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 		_spark_material.vertex_color_use_as_albedo = true
-		_spark_material.albedo_color = Color(6, 6, 6)
+		_spark_material.albedo_color = Moods.added(Color(6, 6, 6))
 		_spark_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	streak.material = _spark_material
 	_sparks.draw_pass_1 = streak

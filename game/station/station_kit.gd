@@ -216,7 +216,7 @@ static func _valve() -> Material:
 	m.roughness = 0.05
 	m.emission_enabled = true
 	m.emission = Color("#FF7A22")
-	m.emission_energy_multiplier = 0.55
+	m.emission_energy_multiplier = Mats.energy(0.55)
 	m.rim_enabled = true
 	return m
 
@@ -230,7 +230,7 @@ static func paper(texture: String, roughness := 0.95, glow := 0.06) -> Material:
 		m.albedo_color = Color(0.82, 0.80, 0.76)
 		m.roughness = roughness
 		m.emission_enabled = true
-		m.emission_energy_multiplier = glow
+		m.emission_energy_multiplier = Mats.energy(glow)
 		if texture != "":
 			m.albedo_texture = load(DIR + "textures/%s.png" % texture)
 			m.emission_texture = m.albedo_texture

@@ -46,7 +46,7 @@ func _draw() -> void:
 	draw_rect(Rect2(x + 50, at.y + 34, 170, 1), Glass.FAINT)
 	var second := floor_title.to_upper() if floor_title != "" else "THE MULTIPLEX"
 	if not link:
-		var on := Settings.calm or sin(Time.get_ticks_msec() * 0.008) > -0.3
+		var on := Settings.calm or sin(Store.played * 8.0) > -0.3
 		second = "LINK TO TUIOS LOST" if on else ""
 	Glass.text(self, Glass.RAJ, Vector2(x, at.y + 57), Glass.fit(Glass.RAJ, second, 21, most), 21, Glass.DIM if link else Glass.RED)
 	_draw_ear(Vector2(x, at.y + 90))

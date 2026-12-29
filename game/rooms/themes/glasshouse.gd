@@ -76,16 +76,26 @@ func dress(focal: AABB, strips: Array[AABB]) -> void:
 	_tubes = _pulse.shader(TUBE, {"tint": GROW})
 	var b := Kit.Build.new()
 	_mainframe(b)
+	await Breath.take()
 	_grow_tree(b)
+	await Breath.take()
 	_pond(b, Vector3(-_half + 1.75, 0, _back + 2.5))
+	await Breath.take()
 	_reaper(b, Vector3(_half - 1.75, 0, _back + 2.0))
+	await Breath.take()
 	_climbers(b, strips)
+	await Breath.take()
 	_left(b, Kit.Strip.new(strips[0]))
+	await Breath.take()
 	_right(b, Kit.Strip.new(strips[1]))
+	await Breath.take()
 	_ground(strips)
+	await Breath.take()
 	_lights(focal, strips)
+	await Breath.take()
 	Kit.light_box(b, self, Transform3D(Basis(Vector3.UP, PI), Vector3(0, 3.54, strips[0].end.z + 1.18)), 1.1, 0.36, "EXIT 0", Color("#3BE07A"))
 	b.commit(self, "Works")
+	await Breath.take()
 	_faces.commit(self, "Faces")
 	_lamps.commit(self, "Lamps")
 	_dials.commit(self, "Dials")
@@ -738,6 +748,7 @@ vec3 night(vec3 from_, vec3 d, float t) {
 const SKY_ROOF := """
 shader_type spatial;
 render_mode cull_disabled;
+#include "res://core/plain.gdshaderinc"
 uniform float act = 0.5;
 uniform float phase = 0.0;
 varying vec3 lp;
@@ -761,8 +772,8 @@ void fragment() {
 	float dirt = fbm2(vec2(lp.z * 5.0, lp.x * 1.1)) * 0.6 + fbm2(lp.xz * 1.3) * 0.5;
 	float grime = clamp(smoothstep(0.42, 0.85, dirt + edge * 0.35), 0.0, 1.0);
 	c = mix(c, vec3(0.012, 0.024, 0.018), grime * 0.85);
-	ALBEDO = mix(vec3(0.004), vec3(0.05, 0.08, 0.045), grime);
-	EMISSION = c * 1.15 * (0.85 + 0.3 * hash2(id + 2.0));
+	ALBEDO = to_screen(mix(vec3(0.004), vec3(0.05, 0.08, 0.045), grime));
+	EMISSION = to_screen(c * 1.15 * (0.85 + 0.3 * hash2(id + 2.0)));
 	ROUGHNESS = mix(0.10, 0.75, grime);
 }
 """
@@ -847,6 +858,7 @@ void fragment() {
 const LEAF := """
 shader_type spatial;
 render_mode cull_disabled, diffuse_lambert_wrap;
+#include "res://core/plain.gdshaderinc"
 uniform float act = 0.5;
 uniform float phase = 0.0;
 varying flat vec3 d;
@@ -871,17 +883,18 @@ void fragment() {
 	c = mix(c, ink * 1.7 + vec3(0.03, 0.04, 0.0), clamp(rib + veins * 0.5, 0.0, 1.0) * 0.6);
 	// Brown edge on some of them
 	c = mix(c, vec3(0.16, 0.085, 0.03), step(0.82, d.x) * smoothstep(0.55, 0.95, x + UV.y * 0.25));
-	ALBEDO = FRONT_FACING ? c : c * 0.8;
+	ALBEDO = to_screen(FRONT_FACING ? c : c * 0.8);
 	NORMAL = FRONT_FACING ? NORMAL : -NORMAL;
 	ROUGHNESS = 0.42;
 	SPECULAR = 0.4;
 	BACKLIGHT = ink * 0.85;
-	EMISSION = c * vec3(1.0, 0.62, 0.9) * d.z * mix(0.08, 0.9, act);
+	EMISSION = to_screen(c * vec3(1.0, 0.62, 0.9) * d.z * mix(0.08, 0.9, act));
 }
 """
 
 const BULB := """
 shader_type spatial;
+#include "res://core/plain.gdshaderinc"
 uniform float act = 0.5;
 uniform float phase = 0.0;
 varying flat vec2 d;
@@ -896,8 +909,8 @@ void fragment() {
 	float cap = smoothstep(-0.27, -0.25, h);
 	float face = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
 	vec3 light = mix(ink, vec3(1.0), 0.35 * pow(face, 3.0)) * mix(0.05, 5.5, ripe * breath) * (0.45 + 0.9 * pow(face, 1.5));
-	ALBEDO = mix(ink * 0.15, vec3(0.32, 0.24, 0.12) * (0.6 + 0.4 * step(0.5, fract(h * 26.0))), cap);
-	EMISSION = light * (1.0 - cap);
+	ALBEDO = to_screen(mix(ink * 0.15, vec3(0.32, 0.24, 0.12) * (0.6 + 0.4 * step(0.5, fract(h * 26.0))), cap));
+	EMISSION = to_screen(light * (1.0 - cap));
 	METALLIC = cap * 0.5;
 	ROUGHNESS = mix(0.08, 0.4, cap);
 }
@@ -905,6 +918,7 @@ void fragment() {
 
 const CAP := """
 shader_type spatial;
+#include "res://core/plain.gdshaderinc"
 uniform float act = 0.5;
 uniform float phase = 0.0;
 varying flat float seed;
@@ -916,8 +930,8 @@ void fragment() {
 	float cap = smoothstep(0.55, 0.62, h);
 	float breath = 0.75 + 0.25 * sin(TIME * (0.6 + seed) + seed * 30.0);
 	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 1.5);
-	ALBEDO = mix(vec3(0.35, 0.40, 0.36), ink * 0.35, cap);
-	EMISSION = ink * breath * mix(0.35 * smoothstep(0.1, 0.6, h), 0.35 + 1.5 * rim + 0.8 * smoothstep(0.30, 0.5, r), cap);
+	ALBEDO = to_screen(mix(vec3(0.35, 0.40, 0.36), ink * 0.35, cap));
+	EMISSION = to_screen(ink * breath * mix(0.35 * smoothstep(0.1, 0.6, h), 0.35 + 1.5 * rim + 0.8 * smoothstep(0.30, 0.5, r), cap));
 	ROUGHNESS = 0.35;
 }
 """
@@ -925,18 +939,20 @@ void fragment() {
 const TUBE := """
 shader_type spatial;
 render_mode unshaded;
+#include "res://core/plain.gdshaderinc"
 uniform vec3 tint : source_color;
 uniform float act = 0.5;
 uniform float phase = 0.0;
 void fragment() {
 	float face = clamp(dot(NORMAL, VIEW), 0.0, 1.0);
-	ALBEDO = mix(tint, vec3(1.0, 0.75, 0.95), pow(face, 2.0) * 0.6) * mix(0.8, 5.0, act) * (0.96 + 0.04 * sin(TIME * 60.0));
+	ALBEDO = to_screen(mix(to_light(tint), vec3(1.0, 0.75, 0.95), pow(face, 2.0) * 0.6) * mix(0.8, 5.0, act) * (0.96 + 0.04 * sin(TIME * 60.0)));
 }
 """
 
 const FLESH := """
 shader_type spatial;
 render_mode cull_disabled;
+#include "res://core/plain.gdshaderinc"
 uniform vec3 tint : source_color;
 uniform vec3 spots : source_color;
 uniform float act = 0.5;
@@ -947,10 +963,10 @@ void vertex() { lp = VERTEX; }
 void fragment() {
 	float n = fbm3(lp * 14.0);
 	float s = smoothstep(0.58, 0.70, noise3(lp * 34.0));
-	vec3 c = tint * (0.7 + 0.7 * n);
-	ALBEDO = mix(c, spots, s * 0.7);
+	vec3 c = to_light(tint) * (0.7 + 0.7 * n);
+	ALBEDO = to_screen(mix(c, to_light(spots), s * 0.7));
 	ROUGHNESS = 0.28;
 	SPECULAR = 0.6;
-	BACKLIGHT = tint * 0.5;
+	BACKLIGHT = to_light(tint) * 0.5;
 }
 """

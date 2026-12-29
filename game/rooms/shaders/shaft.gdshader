@@ -1,6 +1,7 @@
 shader_type spatial;
 // A beam of light in dusty air: an open prism whose sides fade towards its silhouette, its far end and any surface it meets.
 render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
+#include "res://core/plain.gdshaderinc"
 
 uniform vec3 color : source_color = vec3(0.45, 0.62, 1.0);
 uniform float strength = 0.25;
@@ -25,8 +26,7 @@ void fragment() {
 	float along = pow(1.0 - UV.y, 1.3) * smoothstep(0.0, 0.04, UV.y);
 	float motes = 0.65 + 0.5 * noise(vec2(UV.x * 5.0 + TIME * 0.05, UV.y * 2.5 - TIME * 0.03));
 	float depth = texture(depth_texture, SCREEN_UV).x;
-	vec4 behind = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, depth, 1.0);
-	float soft = clamp((-behind.z / behind.w + VERTEX.z) / 0.5, 0.0, 1.0);
+	float soft = clamp((metres_to(depth, SCREEN_UV, INV_PROJECTION_MATRIX) + VERTEX.z) / 0.5, 0.0, 1.0);
 	float near = smoothstep(0.3, 1.6, -VERTEX.z);
-	ALBEDO = color * strength * across * along * motes * soft * near;
+	ALBEDO = added(to_light(color) * strength * across * along * motes * soft * near, FRAGCOORD.xy);
 }

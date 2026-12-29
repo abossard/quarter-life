@@ -163,7 +163,7 @@ func (r *rig) enter(secret string) (token, code string) {
 func (r *rig) key() string {
 	r.t.Helper()
 	u, err := url.Parse(r.server.Address())
-	if err != nil || u.Fragment == "" || u.Host != r.host || u.Path != "/" || u.RawQuery != "" {
+	if err != nil || u.Fragment == "" || u.Host != r.host || u.Path != "/" {
 		r.t.Fatalf("the address is %s", r.server.Address())
 	}
 	return u.Fragment
@@ -347,7 +347,7 @@ func TestEveryAnswerIsProtected(t *testing.T) {
 		"the page": r.ask("GET", "/", ""), "a part": r.ask("GET", "/p/index.wasm.0.bin", ""), "nothing": r.ask("GET", "/nothing", ""),
 		"bridge.json": r.ask("GET", "/bridge.json", ""), "a wrong key": r.ask("POST", "/enter", "x", ownOrigin), "a good key": r.ask("POST", "/enter", r.key(), ownOrigin),
 		"a foreign page": r.ask("POST", "/enter", "x", "Origin: http://evil.example"), "a foreign name": r.ask("GET", "/", "", "Host: evil.example"),
-		"no WebSocket": r.ask("GET", "/ws", "", ownOrigin),
+		"no WebSocket": r.ask("GET", "/ws", "", ownOrigin), "no file": r.ask("OPTIONS", "*", "", "Host: evil.example"),
 	} {
 		csp := a.head.Get("Content-Security-Policy")
 		for _, want := range []string{"default-src 'none'", "script-src 'self' 'wasm-unsafe-eval';", "worker-src 'self';", "frame-ancestors 'none'", "base-uri 'none'", "style-src 'self';"} {
@@ -391,7 +391,7 @@ func TestForeignNames(t *testing.T) {
 	r := newRig(t, nil)
 	port := r.host[strings.Index(r.host, ":"):]
 	for host, good := range map[string]bool{
-		r.host: true, "localhost" + port: true,
+		r.host: true, "localhost" + port: false,
 		"evil.example" + port: false, "127.0.0.1": false, "localhost": false, "127.0.0.1:1": false, "127.0.0.1.evil.example" + port: false, "localhost." + port: false,
 		"[::1]" + port: false, "0.0.0.0" + port: false, "127.1" + port: false, "2130706433" + port: false, "": false,
 	} {
@@ -413,6 +413,10 @@ func TestForeignNames(t *testing.T) {
 		if _, status, err := r.dial(token, map[string]string{"Host": host, "Origin": "http://" + host}); err == nil || status != http.StatusForbidden {
 			t.Errorf("Host %q, /ws: %d, %v", host, status, err)
 		}
+	}
+	// The program of another user can answer on [::1], the other localhost, and the browser takes its page and ours for one.
+	if a := r.ask("GET", "/", "", "Host: localhost"+port); !strings.Contains(a.body, r.server.URL()) {
+		t.Errorf("localhost says %q", a.body)
 	}
 	if a := r.ask("GET", "/", "", "Host: HOST", "Host: evil.example"); a.status != http.StatusBadRequest {
 		t.Errorf("two hosts: %d", a.status)
@@ -493,9 +497,9 @@ func TestTheKeyOpensOnce(t *testing.T) {
 	if _, code := r.enter(key[:len(key)-1]); code != "unknown" {
 		t.Errorf("most of a key: %s", code)
 	}
-	for _, body := range []string{"", strings.Repeat("x", 1<<20)} {
-		if a := r.ask("POST", "/enter", body, ownOrigin); a.status != http.StatusUnauthorized && a.status != http.StatusBadRequest {
-			t.Errorf("%d bytes as a key: %d", len(body), a.status)
+	for length, status := range map[int]int{0: http.StatusUnauthorized, maxSecret: http.StatusUnauthorized, maxSecret + 1: http.StatusBadRequest} {
+		if a := r.ask("POST", "/enter", strings.Repeat("x", length), ownOrigin); a.status != status {
+			t.Errorf("%d bytes as a key: %d", length, a.status)
 		}
 	}
 	if a := r.ask("GET", "/enter?"+key, "", ownOrigin); a.status != http.StatusMethodNotAllowed || a.head.Get("Allow") != "POST" {
@@ -725,8 +729,7 @@ func TestSecretsStayInside(t *testing.T) {
 func TestSlowClients(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, nil)
-	var held []net.Conn
-	hold := func(first string) {
+	hold := func(first string) net.Conn {
 		t.Helper()
 		c, err := net.Dial("tcp", r.host)
 		if err != nil {
@@ -736,28 +739,32 @@ func TestSlowClients(t *testing.T) {
 		if _, err := io.WriteString(c, first); err != nil {
 			t.Fatal(err)
 		}
-		held = append(held, c)
+		return c
 	}
-	for range 2 * mostConns {
-		hold("GET / HTTP/1.1\r\nHost: " + r.host + "\r\n")
+	// ends gives how long it took until the server hung up.
+	ends := func(c net.Conn, start time.Time) time.Duration {
+		_ = c.SetReadDeadline(start.Add(readTime + 20*time.Second))
+		if _, err := io.Copy(io.Discard, c); errors.Is(err, os.ErrDeadlineExceeded) {
+			t.Errorf("a connection is still there after %s", time.Since(start))
+		}
+		return time.Since(start)
 	}
 	start := time.Now()
+	first := hold("GET / HTTP/1.1\r\n")
+	for range mostConns {
+		hold("GET / HTTP/1.1\r\nHost: " + r.host + "\r\n")
+	}
+	if took := ends(first, start); took >= readTime {
+		t.Errorf("there were too many, and the first one could stay for %s", took)
+	}
 	token, code := r.enter(r.key())
 	if token == "" {
 		t.Fatal(code)
 	}
 	r.play(token)
-	if took := time.Since(start); took > 3*time.Second {
-		t.Errorf("the person waited for %s", took)
-	}
-	hold("POST /enter HTTP/1.1\r\nHost: " + r.host + "\r\nOrigin: http://" + r.host + "\r\nContent-Length: 26\r\n\r\nA")
-	for i, c := range held {
-		_ = c.SetReadDeadline(start.Add(readTime + 10*time.Second))
-		if _, err := io.Copy(io.Discard, c); errors.Is(err, os.ErrDeadlineExceeded) {
-			t.Errorf("connection %d is still there after %s", i, time.Since(start))
-			break
-		}
-	}
+	start = time.Now()
+	ends(hold("GET / HTTP/1.1\r\nHost: "), start)
+	ends(hold("POST /enter HTTP/1.1\r\nHost: "+r.host+"\r\nOrigin: http://"+r.host+"\r\nContent-Length: 26\r\n\r\nA"), start)
 }
 
 func TestWithoutABridge(t *testing.T) {
@@ -819,6 +826,28 @@ func TestFindPack(t *testing.T) {
 		if dir, err := FindPack(""); (err == nil) != found {
 			t.Errorf("in a checkout of %q: %s, %v", module, dir, err)
 		}
+	}
+	// Somebody else can make such a folder above ours, in /tmp for example.
+	if os.Getuid() != 0 {
+		t.Skip("only root can give files away")
+	}
+	if err := os.WriteFile(filepath.Join(top, "go.mod"), []byte("module quarterlife\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"go.mod", "build", "build/web"} {
+		path := filepath.Join(top, filepath.FromSlash(name))
+		if err := os.Chown(path, 65534, -1); err != nil {
+			t.Fatal(err)
+		}
+		if dir, err := FindPack(""); err == nil || !strings.Contains(err.Error(), "another user") || !strings.Contains(err.Error(), "--pack") {
+			t.Errorf("%s belongs to somebody else: %s, %v", name, dir, err)
+		}
+		if err := os.Chown(path, 0, -1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := FindPack(""); err != nil {
+		t.Errorf("all is ours again: %v", err)
 	}
 }
 

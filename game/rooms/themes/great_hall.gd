@@ -35,12 +35,18 @@ func mood() -> Dictionary:
 func dress(focal: AABB, strips: Array[AABB]) -> void:
 	var b := MeshBatch.new()
 	_build_hearth(b, focal)
+	await Breath.take()
 	_runner(focal)
+	await Breath.take()
 	_chandeliers()
+	await Breath.take()
 	await _banners()
 	_moonlight()
+	await Breath.take()
 	_walls(b, strips)
+	await Breath.take()
 	b.commit(self, "Joinery")
+	await Breath.take()
 	RoomKit.dust(self, AABB(Vector3(-4, 0.4, room.size.z * -0.9), Vector3(8, 4.2, room.size.z * 0.8)), 160)
 	set_activity(_level)
 
@@ -253,7 +259,7 @@ func _wheel(pivot: Node3D) -> void:
 	wax.roughness = 0.6
 	wax.emission_enabled = true
 	wax.emission = Color("#FFB46A")
-	wax.emission_energy_multiplier = 0.35
+	wax.emission_energy_multiplier = Mats.energy(0.35)
 	for i in 12:
 		var a := TAU * i / 12.0
 		var dir := Vector3(cos(a), 0, sin(a))

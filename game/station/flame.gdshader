@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode unshaded, blend_premul_alpha, cull_disabled, depth_draw_never, shadows_disabled;
+#include "res://core/plain.gdshaderinc"
 // A candle flame that always faces the eye.
 uniform float seed = 0.0;
 uniform float nervous = 0.0;      // 1: it gutters, as at the end of a candle
@@ -24,5 +25,6 @@ void fragment() {
 	col += vec3(0.05, 0.12, 0.6) * smoothstep(0.16, 0.0, p.y) * body;
 	// It covers a little of what is behind it, or it would not be seen before a white wall.
 	ALPHA = body * 0.7;
-	ALBEDO = col * body + vec3(1.0, 0.45, 0.12) * 0.10 * smoothstep(1.0, 0.0, length(vec2(p.x, (p.y - 0.4) * 1.6)));
+	vec3 light = col * body + vec3(1.0, 0.45, 0.12) * 0.10 * smoothstep(1.0, 0.0, length(vec2(p.x, (p.y - 0.4) * 1.6)));
+	ALBEDO = mix(added(light, FRAGCOORD.xy), to_screen(light), ALPHA);
 }

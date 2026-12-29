@@ -20,6 +20,9 @@ const OUTBOUND := 1 << 20
 const MOST_WATCHED := 24
 const FRAME_BUDGET := 6000       ## microseconds for incoming messages in one frame; the rest waits for the next
 const RETRY: Array[float] = [0.4, 0.8, 1.5, 3.0, 5.0]
+## The bridge closes a line with these for good: it ends, the game goes on in another tab, or the token counts no more.
+## To call again would tell whoever listens on that port by then what the person says.
+const FOR_GOOD: Array[int] = [1001, 4001, 4003]
 const RETRY_NOTICE := 12.0       ## seconds without the bridge until the person hears about it once more
 const EYES_LINGER := 8.0         ## seconds that "her" still means the one who was looked at last
 const SPEECH_MAGIC := "QLA1"
@@ -31,6 +34,7 @@ const HEARING := 40.0            ## the same for a recording that has ended
 
 var mode := "none"   ## "bridge" | "fixture" | "none"
 var online := false  ## the other end listens
+var fixture_rooms: Array = []   ## ids of the sessions to take from a fixture, all when it is empty; set it before the start
 
 var _fixture: Fixture
 var _held := false
@@ -115,7 +119,7 @@ func start_fixture(path: String) -> void:
 	mode = "fixture"
 	online = true
 	_fixture = Fixture.new(self)
-	if not _fixture.open(path):
+	if not _fixture.open(path, fixture_rooms):
 		push_error("not a fixture: " + path)
 		mode = "none"
 		online = false
@@ -128,6 +132,10 @@ func hold_tape(on: bool) -> void:
 	_held = on
 	if _fixture:
 		_fixture.held = on
+
+## The fixture that plays, or null. For films, which tell it what to play next.
+func tape() -> Fixture:
+	return _fixture
 
 ## Leaves the line. Requests that are on their way fail.
 func stop() -> void:
@@ -210,13 +218,16 @@ func _greet() -> void:
 
 func _lost() -> void:
 	var reason := _socket.get_close_reason()
+	var over := _socket.get_close_code() in FOR_GOOD
 	_socket = null
 	_wait = RETRY[mini(_retry, RETRY.size() - 1)]
-	if online:
-		online = false
+	if online or over:
 		_recording = ""
-		_drop_all("offline", "The line to TUIOS went dead. I am calling again.")
+		_drop_all("offline", "The line to TUIOS is closed." if over else "The line to TUIOS went dead. I am calling again.")
 		Bus.disconnected.emit(reason if reason != "" else "Calling again")
+	online = false
+	if over:
+		mode = "none"
 
 # --- what comes in --------------------------------------------------------------------------------------------------------
 

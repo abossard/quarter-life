@@ -147,7 +147,8 @@ static func spot(parent: Node3D, pos: Vector3, look: Vector3, color: Color, ener
 static func _light(l: Light3D, parent: Node3D, pos: Vector3, color: Color, energy: float, shadow: bool) -> void:
 	l.light_color = color
 	l.light_energy = energy
-	l.shadow_enabled = shadow
+	if shadow:
+		Shades.wish(l)
 	l.shadow_bias = 0.04
 	l.shadow_normal_bias = 1.2
 	l.shadow_blur = 1.4
@@ -263,7 +264,7 @@ static func _speck(color: Color, size: float) -> QuadMesh:
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	m.vertex_color_use_as_albedo = true
 	m.albedo_texture = dot()
-	m.albedo_color = color
+	m.albedo_color = Moods.added(color)
 	m.disable_receive_shadows = true
 	q.material = m
 	return q
@@ -279,8 +280,9 @@ static func halo(parent: Node3D, pos: Vector3, size: Vector2, color: Color, bill
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.disable_fog = Moods.plain()
 	m.albedo_texture = dot()
-	m.albedo_color = color
+	m.albedo_color = Moods.added(color)
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	if billboard:
 		m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
@@ -384,7 +386,7 @@ static func sign_paint(c: Color) -> StandardMaterial3D:
 		m.roughness = 0.6
 		m.emission_enabled = true
 		m.emission = c
-		m.emission_energy_multiplier = 0.22
+		m.emission_energy_multiplier = Mats.energy(0.22)
 		_mats[key] = m
 	return _mats[key]
 

@@ -76,7 +76,7 @@ func _name(at: Vector2, who: Array, most: float, a: float) -> float:
 
 ## A telephone handset; it shakes while the call is new.
 func _handset(at: Vector2, c: Color, fresh: float) -> void:
-	var tilt := -0.7 + (0.0 if Settings.calm else sin(Time.get_ticks_msec() * 0.05) * 0.16 * fresh)
+	var tilt := -0.7 + (0.0 if Settings.calm else sin(Store.played * 50.0) * 0.16 * fresh)
 	draw_set_transform(at, tilt)
 	draw_arc(Vector2(0, 7), 11, PI * 1.12, PI * 1.88, 12, c, 4.5, true)
 	draw_rect(Rect2(-13, 0, 7, 8), c)

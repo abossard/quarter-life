@@ -9,10 +9,16 @@ var screens := {}    ## window id -> last screen
 var prompts := {}    ## window id -> open prompt
 var manager := {"mode": "off"}   ## last `manager` message
 var looks := {}      ## session id -> look
-var clock_offset := 0.0   ## a fixture or a movie sets this, so that ages do not depend on the day
+var clock_offset := 0.0   ## a fixture sets this, so that ages do not depend on the day
+var film_ms := 0.0        ## the time of day in a film, which runs with the pictures and not with the clock on the wall; 0: no film
+
+var played := 0.0         ## seconds of game time, for what beats and sways: a film is drawn far slower than it runs
+
+func _process(delta: float) -> void:
+	played += delta
 
 func now_ms() -> float:
-	return Time.get_unix_time_from_system() * 1000.0 + clock_offset
+	return film_ms if film_ms > 0.0 else Time.get_unix_time_from_system() * 1000.0 + clock_offset
 
 func session(id: String) -> Dictionary:
 	return sessions.get(id, {})

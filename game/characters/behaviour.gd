@@ -127,7 +127,7 @@ func _work(me: int) -> void:
 	c.face.mood = "focus"
 	if not await _sit(me):
 		return
-	_last_bench = Time.get_ticks_msec() * 0.001 if _last_bench == 0.0 else _last_bench
+	_last_bench = Store.played if _last_bench == 0.0 else _last_bench
 	c.rig.typing_goal = 1.0
 	while me == _me:
 		_screen = true
@@ -478,4 +478,4 @@ func _you_are_near() -> bool:
 	return cam != null and cam.global_position.distance_to(c.global_position) < LOOK_AROUND and absf(cam.global_position.y - c.global_position.y) < 3.5
 
 func _now() -> float:
-	return Time.get_ticks_msec() * 0.001
+	return Store.played

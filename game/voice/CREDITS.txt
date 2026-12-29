@@ -1,7 +1,7 @@
 Voice
 
-These are not in the repository or in the game. The bridge downloads them on first use,
-checks them against pinned SHA-256 hashes and keeps them in the user's cache folder.
+These models are not in the repository or in the game. Lines that were spoken with them are: game/dev/film/voices.
+The bridge downloads the models on first use, checks them against pinned SHA-256 hashes and keeps them in the user's cache folder.
 The full list with addresses and hashes is internal/voice/models.go.
 
 Voices: Piper "en_US-libritts_r-medium", 904 speakers

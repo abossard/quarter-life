@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_back, diffuse_burley, specular_schlick_ggx;
+#include "res://core/plain.gdshaderinc"
 // Hair from shells: the same skin drawn many times, each a little further out, with less and less of every hair left.
 // Colour of a vertex: red = stripes, green = white parts, blue = length of the hair, alpha = moves with the breath.
 uniform vec3 ginger : source_color = vec3(0.64, 0.42, 0.25);
@@ -50,10 +51,10 @@ void fragment() {
 	}
 	float patch_noise = soft(skin * 70.0);
 	float band = smoothstep(0.32, 0.66, mark.r + (patch_noise - 0.5) * 0.35);
-	vec3 c = mix(ginger * mix(0.82, 1.20, patch_noise), stripe, band * 0.86);
-	c = mix(c, cream, smoothstep(0.35, 0.65, mark.g + (patch_noise - 0.5) * 0.3));
+	vec3 c = mix(to_light(ginger) * mix(0.82, 1.20, patch_noise), to_light(stripe), band * 0.86);
+	c = mix(c, to_light(cream), smoothstep(0.35, 0.65, mark.g + (patch_noise - 0.5) * 0.3));
 	c *= mix(0.30, 1.12, shell) * mix(0.82, 1.12, r);
-	ALBEDO = c;
+	ALBEDO = to_screen(c);
 	ROUGHNESS = 0.78;
 	SPECULAR = 0.25;
 	RIM = 0.35 * shell;

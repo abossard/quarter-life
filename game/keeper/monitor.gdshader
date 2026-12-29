@@ -1,4 +1,5 @@
 shader_type spatial;
+#include "res://core/plain.gdshaderinc"
 // The tubes of the monitor wall: one large picture, of which every tube shows a cell.
 uniform sampler2D picture : source_color, filter_linear, repeat_disable;
 uniform float grid = 3.0;
@@ -19,15 +20,15 @@ void fragment() {
 	float slip = step(0.996, hash(vec2(row * 0.07, floor(TIME * 7.0) + n))) * 0.02;
 	vec2 cell_at = vec2(mod(n, grid), floor(n / grid));
 	vec2 q = (cell_at + clamp(vec2(u.x + slip, u.y), vec2(0.004), vec2(0.996))) / grid;
-	vec3 c = texture(picture, q).rgb;
-	c += texture(picture, q + vec2(0.0012, 0.0)).rgb * 0.35;
+	vec3 c = to_light(texture(picture, q)).rgb;
+	c += to_light(texture(picture, q + vec2(0.0012, 0.0))).rgb * 0.35;
 	float line = 0.78 + 0.22 * sin(u.y * 144.0 * 6.2832);
 	float roll = 1.0 + 0.10 * smoothstep(0.08, 0.0, abs(fract(u.y - TIME * 0.09 - n * 0.31) - 0.5));
 	float grain = 0.90 + 0.16 * hash(floor(u * vec2(192.0, 144.0)) + floor(TIME * 12.0) + n);
 	vec2 e = abs(u - 0.5) * 2.0;
 	float edge = smoothstep(1.02, 0.80, max(e.x, e.y)) * (1.0 - 0.35 * dot(e, e) * 0.5);
-	ALBEDO = vec3(0.012);
+	ALBEDO = to_screen(vec3(0.012));
 	ROUGHNESS = 0.10;
 	SPECULAR = 0.6;
-	EMISSION = (c * line * roll * grain + vec3(0.010, 0.016, 0.014)) * edge * 1.7;
+	EMISSION = to_screen((c * line * roll * grain + vec3(0.010, 0.016, 0.014)) * edge * 1.7);
 }

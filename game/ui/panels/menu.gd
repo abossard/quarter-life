@@ -363,12 +363,28 @@ static func _percent(v: float) -> String:
 
 func _picture(a: Form, b: Form) -> void:
 	a.head("PICTURE")
-	a.choice("Quality", "quality", ["LOW", "MEDIUM", "HIGH"])
+	_quality(a)
 	a.slide("Field of view", "fov", 60, 110, 1, func(v: float) -> String: return "%d°" % int(v))
 	b.head("LOOKING AROUND")
 	b.slide("Mouse", "mouse_sensitivity", 0.0004, 0.006, 0.0001, func(v: float) -> String: return "%.1f" % (v * 1000.0))
 	b.slide("Arrow keys", "look_speed", 0.6, 4.0, 0.1, func(v: float) -> String: return "%.1f" % v)
 	b.toggle("Head moves with the steps", "head_bob")
+
+## Where the machine is watched, it may choose by itself.
+func _quality(a: Form) -> void:
+	var pace := Pace.current
+	if pace == null:
+		a.choice("Quality", "quality", ["LOW", "MEDIUM", "HIGH"])
+		return
+	var says: Array[Label] = []
+	a.segments("quality", a.row("Quality"), ["AUTO", "LOW", "MEDIUM", "HIGH"], 0 if Settings.auto_quality else Settings.quality + 1, func(i: int) -> void:
+		Settings.auto_quality = i == 0
+		if i == 0:
+			Settings.put("auto_quality", true)
+		else:
+			Settings.put("quality", i - 1)
+		says[0].text = pace.says())
+	says.append(a.note(pace.says()))
 
 func _sound(a: Form, b: Form) -> void:
 	a.head("LOUDNESS")

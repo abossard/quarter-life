@@ -32,6 +32,28 @@ func add(mesh: Mesh, surface: int, material: Material, at := Transform3D.IDENTIT
 		_tools[material] = SurfaceTool.new()
 	(_tools[material] as SurfaceTool).append_from(mesh, surface, at)
 
+## Puts the meshes right below a node, which never move on their own, together into one. They must not be looked for later.
+static func weld(root: Node3D) -> MeshInstance3D:
+	var pack := StationPack.new()
+	for c in root.get_children():
+		if c is MeshInstance3D and c.get_child_count() == 0 and c.get_script() == null and not c.is_queued_for_deletion():
+			pack.add_node(c, (c as Node3D).transform)
+	if pack.sources.size() < 2:
+		return null
+	var words := PackedStringArray()
+	for c in pack.sources:
+		if (c as MeshInstance3D).mesh is TextMesh:
+			words.append(((c as MeshInstance3D).mesh as TextMesh).text)
+		root.remove_child(c)
+		c.free()
+	pack.sources.clear()
+	var one := MeshInstance3D.new()
+	one.name = "Welded"
+	one.mesh = pack.commit()
+	one.set_meta(&"words", words)      # letters are only triangles now
+	root.add_child(one)
+	return one
+
 ## The mesh of this node, whose own place is `at`, and with deep = true all visible ones below it.
 func add_node(root: Node3D, at: Transform3D, deep := true) -> void:
 	if not root.visible:

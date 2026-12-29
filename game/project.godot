@@ -35,6 +35,10 @@ window/size/viewport_height=900
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 
+[editor]
+
+movie_writer/video_quality=0.95
+
 [layer_names]
 
 3d_physics/layer_1="world"

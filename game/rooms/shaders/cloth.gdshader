@@ -1,6 +1,7 @@
 shader_type spatial;
 // A hanging banner. The face is a texture that Room draws once; the hem moves, the pole end does not.
 render_mode cull_disabled, diffuse_burley;
+#include "res://core/plain.gdshaderinc"
 
 uniform sampler2D face : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D weave : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
@@ -27,17 +28,17 @@ void vertex() {
 }
 
 void fragment() {
-	vec4 t = texture(face, UV);
+	vec4 t = to_light(texture(face, UV));
 	if (t.a < 0.5) {
 		discard;
 	}
 	float wool = clamp(t.b - max(t.r, t.g), 0.0, 1.0);
-	t.rgb = vec3(t.rg, t.b - wool) + dye * wool;
-	ALBEDO = t.rgb;
+	t.rgb = vec3(t.rg, t.b - wool) + to_light(dye) * wool;
+	ALBEDO = to_screen(t.rgb);
 	NORMAL_MAP = texture(weave, UV * size * 1.8).rgb;
 	NORMAL_MAP_DEPTH = 0.8;
 	ROUGHNESS = 0.85;
 	SPECULAR = 0.3;
 	BACKLIGHT = t.rgb * 0.35;
-	EMISSION = t.rgb * glow;
+	EMISSION = to_screen(t.rgb * glow);
 }

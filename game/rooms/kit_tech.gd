@@ -32,6 +32,7 @@ class Build:
 		var n := PackedVector3Array()
 		var u := PackedVector2Array()
 		var i := PackedInt32Array()
+		var c := PackedColorArray()      ## only of paint that was mixed
 
 	## Everything that is added goes through this first. Set it to place a group.
 	var frame := Transform3D.IDENTITY
@@ -299,8 +300,41 @@ class Build:
 		return _surfs.is_empty()
 
 	## Makes the mesh. The Build is empty after this.
+	## All the painted metal of one mesh as one surface: what makes one paint differ from another goes to the points.
+	func _mix_paints() -> void:
+		for moving: bool in [false, true]:
+			var paints: Array[ShaderMaterial] = []
+			for mat: Material in _surfs:
+				var m := mat as ShaderMaterial
+				if m and m.shader == KitTech.shader(KitTech.PAINT) and bool(m.get_shader_parameter("in_world")) != moving:
+					paints.append(m)
+			if paints.size() < 2:
+				continue
+			var all := Surf.new()
+			for m in paints:
+				var s: Surf = _surfs[m]
+				var from := all.v.size()
+				all.v.append_array(s.v)
+				all.n.append_array(s.n)
+				for k in s.i:
+					all.i.append(from + k)
+				var look: Color = m.get_shader_parameter("paint")
+				look.a = m.get_shader_parameter("gloss")
+				var colours := PackedColorArray()
+				colours.resize(s.v.size())
+				colours.fill(look)
+				all.c.append_array(colours)
+				var rest := PackedVector2Array()
+				rest.resize(s.v.size())
+				rest.fill(Vector2(m.get_shader_parameter("wear"), m.get_shader_parameter("metal")))
+				all.u.append_array(rest)
+				_surfs.erase(m)
+			_surfs[KitTech.mixed_paint(moving)] = all
+
 	func commit(parent: Node, name: String, shadows := true) -> MeshInstance3D:
 		var mesh := ArrayMesh.new()
+		if Moods.plain():
+			_mix_paints()
 		for mat: Material in _surfs:
 			var s: Surf = _surfs[mat]
 			var arrays := []
@@ -309,6 +343,8 @@ class Build:
 			arrays[Mesh.ARRAY_NORMAL] = s.n
 			arrays[Mesh.ARRAY_TEX_UV] = s.u
 			arrays[Mesh.ARRAY_INDEX] = s.i
+			if not s.c.is_empty():
+				arrays[Mesh.ARRAY_COLOR] = s.c
 			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 			mesh.surface_set_material(mesh.get_surface_count() - 1, mat)
 		_surfs = {}
@@ -466,6 +502,18 @@ static func paint(color: Color, wear := 0.35, metal := 0.0, gloss := 0.5, moving
 		m.set_shader_parameter("blotch", load("res://assets/materials/painted_concrete/diff.webp"))
 		m.set_shader_parameter("streak", load("res://assets/materials/concrete_wall_006/diff.webp"))
 		m.set_shader_parameter("bumps", load("res://assets/materials/concrete_wall_006/nor.webp"))
+		_mats[key] = m
+	return _mats[key]
+
+## One material for paints of every kind: Build puts the colour and the gloss into COLOR, wear and metal into UV.
+static func mixed_paint(moving: bool) -> ShaderMaterial:
+	var key := "mixed|%s" % moving
+	if not _mats.has(key):
+		var m := paint(Color.WHITE, 0.0, 0.0, 0.5, moving).duplicate() as ShaderMaterial
+		var code := PAINT.replace("uniform vec3 paint : source_color = vec3(0.3);", "varying flat vec3 paint;")
+		for one: String in ["wear = 0.35", "metal = 0.0", "gloss = 0.5"]:
+			code = code.replace("uniform float %s;" % one, "varying flat float %s;" % one.get_slice(" ", 0))
+		m.shader = shader(code.replace("void vertex() {", "void vertex() {\n\tpaint = COLOR.rgb;\n\tgloss = COLOR.a;\n\twear = UV.x;\n\tmetal = UV.y;"))
 		_mats[key] = m
 	return _mats[key]
 
@@ -638,7 +686,7 @@ static func _body(parent: Node, t: Transform3D, shape: Shape3D) -> void:
 
 ## A prop on a place. `keep` leaves only the parts whose name contains it, for sheets that hold several models.
 static func prop(parent: Node, id: String, t: Transform3D, scale := 1.0, collide := "", keep := "") -> Node3D:
-	var p := Props.make(id, collide)
+	var p := Props.make(id, collide, false, keep == "")
 	if keep != "":
 		var middle := Vector3.ZERO
 		for c in p.get_children():
@@ -670,7 +718,8 @@ static func omni(parent: Node, at_: Vector3, color: Color, energy: float, reach:
 	l.light_energy = energy
 	l.omni_range = reach
 	l.omni_attenuation = 1.3
-	l.shadow_enabled = shadow
+	if shadow:
+		Shades.wish(l)
 	l.shadow_blur = 1.5
 	l.light_volumetric_fog_energy = 1.0
 	_fade(l)
@@ -685,7 +734,8 @@ static func spot(parent: Node, from: Vector3, to: Vector3, color: Color, energy:
 	l.spot_angle = angle
 	l.spot_attenuation = 0.9
 	l.spot_angle_attenuation = 0.8
-	l.shadow_enabled = shadow
+	if shadow:
+		Shades.wish(l)
 	l.shadow_blur = 1.4
 	_fade(l)
 	parent.add_child(l)
@@ -1074,6 +1124,7 @@ float fbm3(vec3 p) { float s = 0.0; float a = 0.5; for (int k = 0; k < 4; k++) {
 
 const PAINT := """
 shader_type spatial;
+#include "res://core/plain.gdshaderinc"
 uniform vec3 paint : source_color = vec3(0.3);
 uniform float wear = 0.35;
 uniform float metal = 0.0;
@@ -1093,13 +1144,13 @@ void fragment() {
 	k /= k.x + k.y + k.z;
 	vec3 q = p * 0.62;
 	vec3 r = p * 1.9 + 0.37;
-	float big = texture(blotch, q.zy).r * k.x + texture(blotch, q.xz).r * k.y + texture(blotch, q.xy).r * k.z;
-	float fine = texture(blotch, r.zy).r * k.x + texture(blotch, r.xz).r * k.y + texture(blotch, r.xy).r * k.z;
-	float run = texture(streak, q.zy * 1.3).g * k.x + texture(streak, q.xz * 1.3).g * k.y + texture(streak, q.xy * 1.3).g * k.z;
+	float big = to_light(texture(blotch, q.zy)).r * k.x + to_light(texture(blotch, q.xz)).r * k.y + to_light(texture(blotch, q.xy)).r * k.z;
+	float fine = to_light(texture(blotch, r.zy)).r * k.x + to_light(texture(blotch, r.xz)).r * k.y + to_light(texture(blotch, r.xy)).r * k.z;
+	float run = to_light(texture(streak, q.zy * 1.3)).g * k.x + to_light(texture(streak, q.xz * 1.3)).g * k.y + to_light(texture(streak, q.xy * 1.3)).g * k.z;
 	float chip = smoothstep(0.30 - wear * 0.22, 0.42 - wear * 0.22, big * 0.6 + fine * 0.55);
 	float grime = clamp(run * 11.0, 0.45, 1.25);
 	vec3 rust = mix(vec3(0.055, 0.028, 0.016), vec3(0.17, 0.065, 0.025), fine * 3.0);
-	ALBEDO = mix(paint * grime * (0.86 + fine * 1.4), rust, chip * min(1.0, wear * 2.2));
+	ALBEDO = to_screen(mix(to_light(paint) * grime * (0.86 + fine * 1.4), rust, chip * min(1.0, wear * 2.2)));
 	METALLIC = metal * (1.0 - chip * 0.8);
 	ROUGHNESS = clamp(mix(gloss + (1.0 - grime) * 0.25 + (0.12 - fine) * 0.5, 0.9, chip), 0.12, 1.0);
 	SPECULAR = 0.45;
@@ -1108,6 +1159,7 @@ void fragment() {
 
 const HAZARD := """
 shader_type spatial;
+#include "res://core/plain.gdshaderinc"
 uniform vec3 a : source_color;
 uniform vec3 b : source_color;
 uniform float width = 0.12;
@@ -1119,16 +1171,17 @@ void fragment() {
 	float e = fwidth(s);
 	float f = abs(fract(s * 0.5) - 0.5) * 2.0;
 	float m = smoothstep(0.5 - e, 0.5 + e, f);
-	float g = texture(blotch, (p.xz + p.yy) * 0.9).r;
+	float g = to_light(texture(blotch, (p.xz + p.yy) * 0.9)).r;
 	float chip = smoothstep(0.16, 0.30, g);
-	vec3 c = mix(a, b, m) * (0.72 + g * 1.4);
-	ALBEDO = mix(c, vec3(0.05, 0.04, 0.035), chip * 0.75);
+	vec3 c = mix(to_light(a), to_light(b), m) * (0.72 + g * 1.4);
+	ALBEDO = to_screen(mix(c, vec3(0.05, 0.04, 0.035), chip * 0.75));
 	ROUGHNESS = mix(0.55, 0.9, chip);
 }
 """
 
 const LAMP := """
 shader_type spatial;
+#include "res://core/plain.gdshaderinc"
 uniform float act = 0.5;
 uniform float phase = 0.0;
 varying flat vec4 d;
@@ -1143,8 +1196,8 @@ void fragment() {
 	float on = 1.0;
 	if (d.x > 1.5) { on = step(1.0 - mix(0.12, 0.8, act), hash2(vec2(floor(t * 6.0), d.y * 91.0))); }
 	else if (d.x > 0.5) { on = step(0.5, fract(t)); }
-	ALBEDO = ink * 0.12;
-	EMISSION = ink * mix(0.06, 5.0, on) * (1.0 - r * r * 0.6) + vec3(1.0) * on * 0.8 * smoothstep(0.5, 0.0, r);
+	ALBEDO = to_screen(ink * 0.12);
+	EMISSION = to_screen(ink * mix(0.06, 5.0, on) * (1.0 - r * r * 0.6) + vec3(1.0) * on * 0.8 * smoothstep(0.5, 0.0, r));
 	NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(q.x, -q.y, 0.0, 0.0)).xyz * 0.4);
 	ROUGHNESS = 0.15;
 }
@@ -1152,6 +1205,7 @@ void fragment() {
 
 const DIAL := """
 shader_type spatial;
+#include "res://core/plain.gdshaderinc"
 uniform float act = 0.5;
 uniform float phase = 0.0;
 varying flat vec4 d;
@@ -1186,15 +1240,16 @@ void fragment() {
 	c = mix(c, c * 0.55, shade * 0.6);
 	c = mix(c, vec3(0.45, 0.03, 0.01), needle);
 	c = mix(c, vec3(0.03), smoothstep(0.12 + e, 0.12, r));
-	ALBEDO = c;
+	ALBEDO = to_screen(c);
 	// A small bulb behind the glass, so that a dial can be read in the dark.
-	EMISSION = c * vec3(1.0, 0.72, 0.42) * 0.34;
+	EMISSION = to_screen(c * vec3(1.0, 0.72, 0.42) * 0.34);
 	ROUGHNESS = 0.18;
 }
 """
 
 const RACK := """
 shader_type spatial;
+#include "res://core/plain.gdshaderinc"
 uniform float act = 0.5;
 uniform float phase = 0.0;
 varying flat vec4 d;
@@ -1247,14 +1302,15 @@ void fragment() {
 		glow = mix(ink, vec3(1.0, 0.06, 0.02), step(0.78, cell.x * s.x / d.z)) * m * mix(0.05, 3.2, on);
 	}
 	if (cover < 0.5 && max(glow.r, glow.g) < 0.01) { discard; }
-	ALBEDO = c;
-	EMISSION = glow;
+	ALBEDO = to_screen(c);
+	EMISSION = to_screen(glow);
 	ROUGHNESS = 0.45;
 }
 """
 
 const SCREEN := """
 shader_type spatial;
+#include "res://core/plain.gdshaderinc"
 uniform float act = 0.5;
 uniform float phase = 0.0;
 varying flat vec4 d;
@@ -1345,8 +1401,8 @@ void fragment() {
 	float edge = smoothstep(1.0, 0.93, max(b.x, b.y));
 	float lines = 0.78 + 0.22 * sin(UV.y * 420.0);
 	vec3 base = tone * 0.028;
-	ALBEDO = vec3(0.012);
-	EMISSION = (base + tone * v * 1.9 * lines + vec3(1.0) * max(v - 0.9, 0.0) * 0.5) * edge * mask * (1.0 - 0.3 * dot(q, q) * 0.5);
+	ALBEDO = to_screen(vec3(0.012));
+	EMISSION = to_screen((base + tone * v * 1.9 * lines + vec3(1.0) * max(v - 0.9, 0.0) * 0.5) * edge * mask * (1.0 - 0.3 * dot(q, q) * 0.5));
 	ROUGHNESS = 0.12;
 	SPECULAR = 0.6;
 }
@@ -1354,6 +1410,7 @@ void fragment() {
 
 const PAPER := """
 shader_type spatial;
+#include "res://core/plain.gdshaderinc"
 uniform float act = 0.5;
 uniform float phase = 0.0;
 uniform float seed = 0.0;
@@ -1373,7 +1430,7 @@ void fragment() {
 	ink = mix(step(0.0, col) * step(col, len) * 0.4 * step(0.2, fract(y)) , ink, far);
 	float holes = smoothstep(0.012, 0.008, length(vec2((min(UV.x, 1.0 - UV.x) - 0.035) * 0.4, (fract(UV.y * 40.0) - 0.5) / 40.0)) / 1.0);
 	vec3 c = mix(vec3(0.62, 0.56, 0.42), vec3(0.50, 0.47, 0.36), step(0.5, fract(line * 0.25)));
-	ALBEDO = mix(mix(c, vec3(0.03, 0.03, 0.07), ink * 0.85), vec3(0.02), holes * 0.7);
+	ALBEDO = to_screen(mix(mix(c, vec3(0.03, 0.03, 0.07), ink * 0.85), vec3(0.02), holes * 0.7));
 	ROUGHNESS = 0.95;
 	BACKLIGHT = vec3(0.12);
 }
@@ -1382,6 +1439,7 @@ void fragment() {
 const MOTE := """
 shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, shadows_disabled, fog_disabled;
+#include "res://core/plain.gdshaderinc"
 void vertex() {
 	mat4 v = mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);
 	float s = length(MODEL_MATRIX[0].xyz);
@@ -1389,7 +1447,7 @@ void vertex() {
 }
 void fragment() {
 	float r = length(UV * 2.0 - 1.0);
-	ALBEDO = COLOR.rgb;
+	ALBEDO = to_screen(COLOR.rgb);
 	ALPHA = COLOR.a * smoothstep(1.0, 0.0, r);
 }
 """
@@ -1397,6 +1455,7 @@ void fragment() {
 const PUFF := """
 shader_type spatial;
 render_mode blend_mix, depth_draw_never, cull_disabled, diffuse_lambert_wrap, specular_disabled, shadows_disabled;
+#include "res://core/plain.gdshaderinc"
 uniform sampler2D depth_tex : hint_depth_texture, repeat_disable, filter_nearest;
 varying float seed;
 """ + NOISE + """
@@ -1414,10 +1473,9 @@ void fragment() {
 	float n = fbm2(q * 1.7 + seed * 3.7);
 	// Soft where a puff meets a wall.
 	float raw = texture(depth_tex, SCREEN_UV).r;
-	vec4 view = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, raw, 1.0);
-	float gap = clamp((VERTEX.z - view.z / view.w) * 3.0, 0.0, 1.0);
+	float gap = clamp((VERTEX.z + metres_to(raw, SCREEN_UV, INV_PROJECTION_MATRIX)) * 3.0, 0.0, 1.0);
 	NORMAL = normalize(vec3(q.x, -q.y, 1.0));
-	ALBEDO = COLOR.rgb;
+	ALBEDO = to_screen(COLOR.rgb);
 	ROUGHNESS = 1.0;
 	ALPHA = COLOR.a * smoothstep(1.0, 0.1, r) * smoothstep(0.15, 0.75, n + 0.12) * gap;
 }

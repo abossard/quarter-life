@@ -224,6 +224,9 @@ func (g *game) read(ctx context.Context) {
 		if err != nil {
 			return
 		}
+		if ctx.Err() != nil {
+			continue // They were sent away, or the bridge ends. What they still ask for does not happen.
+		}
 		g.hub.spend()
 		if kind == websocket.MessageBinary {
 			g.hear(b)

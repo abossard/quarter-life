@@ -104,7 +104,7 @@ func _make_tag() -> void:
 		_card = Mats.plain(Color("#C9B283"), 0.9).duplicate()
 		_card.emission_enabled = true          # lit from within, or nobody could read it in the dark
 		_card.emission = Color("#D8A95C")
-		_card.emission_energy_multiplier = 0.4
+		_card.emission_energy_multiplier = Mats.energy(0.4)
 	card.material_override = _card
 	_tag.add_child(card)
 	var eyelet := MeshInstance3D.new()

@@ -117,7 +117,7 @@ func _on_desk() -> void:
 	var ws: Workstation = room.stations()[0]
 	await _place("rubber_duck_toy", room.to_local(ws.global_transform * Vector3(-0.55, 0.8, -0.3)), room.to_local(ws.global_transform * Vector3(-1.3, 0, 1.0)))
 
-const DECOR := [["chandelier_01", Vector3(0.0, 9.0, -4.6), 0.0, 1.7], ["chandelier_01", Vector3(0.0, 9.0, -8.2), 0.0, 1.5], ["sofa_01", Vector3(2.7, 0, -2.5), 250.0, 1.2],
+const DECOR := [["chandelier_01", Vector3(-1.9, 9.0, -5.2), 0.0, 1.7], ["chandelier_01", Vector3(1.9, 9.0, -5.2), 0.0, 1.7], ["sofa_01", Vector3(2.7, 0, -2.5), 250.0, 1.2],
 	["potted_plant_01", Vector3(-1.2, 0, -5.4), 40.0, 1.25], ["potted_plant_01", Vector3(1.2, 0, -5.4), 200.0, 1.25], ["treasure_chest", Vector3(1.9, 0, -3.8), 20.0, 1.0],
 	["garden_gnome", Vector3(-1.1, 0, -4.4), 30.0, 1.3], ["gothic_statue", Vector3(-1.3, 0, -8.8), 20.0, 1.0], ["barrel_01", Vector3(-2.9, 0, -2.0), 0.0, 1.0], ["concrete_cat_statue", Vector3(-2.9, 0.9, -2.0), 150.0, 1.0]]
 

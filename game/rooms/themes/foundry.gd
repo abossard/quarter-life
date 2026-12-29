@@ -89,16 +89,27 @@ func dress(focal: AABB, strips: Array[AABB]) -> void:
 	_last_z = _z_tap
 	var b := Kit.Build.new()
 	_furnace(furnace, focal)
+	await Breath.take()
 	_casting_bed(b, Vector3(0, 0, _z_bed))
+	await Breath.take()
 	_hammer(b, Vector3(-_half + 1.6, 0, focal.position.z + 1.9))
+	await Breath.take()
 	_smithy(b, Vector3(_half - 1.65, 0, focal.position.z + 1.9))
+	await Breath.take()
 	_rails(b, focal, strips)
+	await Breath.take()
 	_crane()
+	await Breath.take()
 	_floor_marks(b, strips)
+	await Breath.take()
 	_left(b, Kit.Strip.new(strips[0]))
+	await Breath.take()
 	_right(b, Kit.Strip.new(strips[1]))
+	await Breath.take()
 	_lights(b, furnace, strips)
+	await Breath.take()
 	b.commit(self, "Works")
+	await Breath.take()
 	_dials.commit(self, "Dials")
 	_lamps.commit(self, "Lamps")
 
@@ -197,6 +208,8 @@ func _mouth(holder: Node3D, b: Kit.Build, r: float) -> void:
 	for k in 5:
 		var x := (k - 2) * 0.23
 		_tooth(b, Vector3(x, 1.58 + 0.52 * sqrt(1.0 - pow(x / hw, 2.0)), r), PI, 0.36)
+	if Moods.plain():
+		return   # hot air bends a copy of the whole picture, which is dear in a browser
 	var haze := MeshInstance3D.new()
 	var q := QuadMesh.new()
 	q.size = Vector2(2.4, 2.4)
@@ -810,6 +823,7 @@ func _run_hammer(delta: float, act: float, p: float) -> void:
 
 const MOLTEN := """
 shader_type spatial;
+#include "res://core/plain.gdshaderinc"
 uniform float heat = 0.8;
 uniform float flow = 0.2;
 uniform float scale = 4.0;
@@ -832,16 +846,17 @@ void fragment() {
 	float crust = smoothstep(0.34, 0.62, n + (0.62 - heat) * 0.75) * (1.0 - crack * 0.85);
 	float t = heat * (1.0 - crust * mix(0.55, 0.30, heat)) + crack * 0.10 * heat;
 	vec3 skin = mix(vec3(0.045, 0.040, 0.038), vec3(0.085, 0.055, 0.040), n);
-	ALBEDO = skin;
+	ALBEDO = to_screen(skin);
 	METALLIC = 0.2;
 	ROUGHNESS = mix(0.85, 0.35, heat * (1.0 - crust));
-	EMISSION = glow_of(t) * (0.6 + 5.2 * t * t);
+	EMISSION = to_screen(glow_of(t) * (0.6 + 5.2 * t * t));
 }
 """
 
 const FIRE := """
 shader_type spatial;
 render_mode unshaded;
+#include "res://core/plain.gdshaderinc"
 uniform float act = 0.5;
 uniform float phase = 0.0;
 """ + KitTech.NOISE + """
@@ -861,13 +876,14 @@ void fragment() {
 	c = mix(c, vec3(1.0, 0.50, 0.07), smoothstep(0.35, 0.75, tongue));
 	c = mix(c, vec3(1.0, 0.86, 0.45), smoothstep(0.72, 1.0, tongue));
 	c = mix(c, mix(vec3(1.0, 0.22, 0.02), vec3(1.0, 0.80, 0.38), smoothstep(0.35, 0.65, lump)), bed * 0.9);
-	ALBEDO = c * mix(1.2, 3.2, act) * (0.8 + 0.6 * tongue);
+	ALBEDO = to_screen(c * mix(1.2, 3.2, act) * (0.8 + 0.6 * tongue));
 }
 """
 
 const HAZE := """
 shader_type spatial;
 render_mode unshaded, depth_draw_never, shadows_disabled, fog_disabled;
+#include "res://core/plain.gdshaderinc"
 uniform sampler2D screen : hint_screen_texture, repeat_disable, filter_linear;
 uniform float act = 0.5;
 uniform float phase = 0.0;
@@ -877,7 +893,7 @@ void fragment() {
 	float m = noise2(vec2(UV.x * 13.0 + 5.0, UV.y * 15.0 + TIME * 3.1)) - 0.5;
 	vec2 b = min(UV, 1.0 - UV);
 	float inside = smoothstep(0.0, 0.25, min(b.x, b.y));
-	ALBEDO = texture(screen, SCREEN_UV + vec2(n, m) * 0.010 * inside * mix(0.5, 1.4, act)).rgb;
+	ALBEDO = to_screen(texture(screen, SCREEN_UV + vec2(n, m) * 0.010 * inside * mix(0.5, 1.4, act)).rgb);
 	ALPHA = inside;
 }
 """

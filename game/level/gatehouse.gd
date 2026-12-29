@@ -26,15 +26,29 @@ var _near_door := 0
 var _near_grille := 0
 var _linger := 0.0
 var _solids: Array = []
+var _behind: Array[Node3D] = []
 
 func build() -> void:
 	name = "Gatehouse"
+	set_physics_process(false)
 	_hall()
+	await Breath.take()
 	_gate()
+	await Breath.take()
 	add_child(office)
-	office.build()
+	await office.build()
 	_furnish()
+	await Breath.take()
+	for n in get_children():
+		if n is Node3D and n.name != "Hall" and (n as Node3D).position.z < DOOR_Z - 0.6:
+			_behind.append(n)
 	_collide()
+	set_physics_process(true)
+
+## False while the door is shut and the person is outside: then nobody sees what stands in the hall.
+func show_inside(on: bool) -> void:
+	for n in _behind:
+		n.visible = on
 
 func _hall() -> void:
 	var k := MeshKit.new()

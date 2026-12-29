@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode specular_schlick_ggx, cull_disabled;
+#include "res://core/plain.gdshaderinc"
 // A candle of any height. The mesh holds places only: UV.x is how far up, UV.y the part: 0 the pool in the dish, 1 the candle, 2 the wick.
 
 uniform float height = 0.1;       // metres of wax over the dish
@@ -41,11 +42,11 @@ void vertex() {
 
 void fragment() {
 	vec3 wax = mix(vec3(0.80, 0.70, 0.52), vec3(0.72, 0.58, 0.38), puddle);
-	ALBEDO = mix(wax, vec3(0.015, 0.012, 0.010), wick);
+	ALBEDO = to_screen(mix(wax, vec3(0.015, 0.012, 0.010), wick));
 	ROUGHNESS = mix(0.38, 0.9, wick);
 	SPECULAR = 0.45;
 	// Light that sinks into the wax from the flame.
-	EMISSION = vec3(1.0, 0.42, 0.10) * (exp(-below * 34.0) * 0.85 + 0.03) * lit * (1.0 - wick) + vec3(1.0, 0.25, 0.04) * wick * 1.5 * lit;
+	EMISSION = to_screen(vec3(1.0, 0.42, 0.10) * (exp(-below * 34.0) * 0.85 + 0.03) * lit * (1.0 - wick) + vec3(1.0, 0.25, 0.04) * wick * 1.5 * lit);
 	// The rings are bent in here, so the winding says little: every side that is seen is an outer side.
 	if (dot(NORMAL, VIEW) < 0.0) { NORMAL = -NORMAL; }
 }

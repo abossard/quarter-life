@@ -17,7 +17,7 @@ func _world(asks := "") -> void:
 func _open() -> ManagerOffice:
 	var office := ManagerOffice.new()
 	add_child(office)
-	office.build(FloorPlan.of(Store.sessions.values()))
+	await office.build(FloorPlan.of(Store.sessions.values()))
 	return office
 
 func _close(office: Node) -> void:
@@ -28,7 +28,7 @@ func _close(office: Node) -> void:
 
 func test_the_switchboard_lights_where_somebody_needs_you() -> String:
 	_world()
-	var office := _open()
+	var office := await _open()
 	var quiet: bool = ["s1", "s2", "s3"].any(func(s: String) -> bool: return office.switchboard.is_calling(s))
 	_world("cleo")
 	office.refresh()
@@ -39,7 +39,7 @@ func test_the_switchboard_lights_where_somebody_needs_you() -> String:
 
 func test_everybody_has_a_plate() -> String:
 	_world()
-	var office := _open()
+	var office := await _open()
 	var out := ""
 	if office.name_board.plates() < 3: out = "%d plates for three people" % office.name_board.plates()
 	for w: String in ["ada", "bob", "cleo"]:
@@ -55,14 +55,14 @@ func test_everybody_has_a_plate() -> String:
 
 func test_the_model_has_light_where_there_is_work() -> String:
 	_world()
-	var office := _open()
+	var office := await _open()
 	var lit := office.model.rooms_lit()
 	await _close(office)
 	return "" if lit == 2 else "%s rooms with light, two have work" % lit
 
 func test_nobody_is_in_when_the_manager_is_off() -> String:
 	_world()
-	var office := _open()
+	var office := await _open()
 	var out := ""
 	if office._away.visible: out = "the card hangs there although somebody is in"
 	Store.manager = {"mode": "off"}
@@ -74,7 +74,7 @@ func test_nobody_is_in_when_the_manager_is_off() -> String:
 ## Every place where the manager goes is a place where one can stand.
 func test_the_spots_are_free() -> String:
 	_world()
-	var office := _open()
+	var office := await _open()
 	var out := ""
 	for id: String in ManagerOffice.SPOTS:
 		var at := office.spot(id).origin

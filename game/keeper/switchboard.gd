@@ -23,6 +23,7 @@ class Field extends RefCounted:
 	var session := ""
 	var origin := Vector2.ZERO    ## the middle of the field on the panel
 	var jewel: StandardMaterial3D
+	var shine := 0.0
 	var flap: Node3D
 	var windows: Array[String] = []
 	var calls := false
@@ -278,7 +279,8 @@ func _process(delta: float) -> void:
 		var on := 0.0
 		if f.calls:
 			on = 4.2 if Settings.calm else 2.6 + 2.6 * sin(_time * 5.0)
-		f.jewel.emission_energy_multiplier = lerpf(f.jewel.emission_energy_multiplier, on, 1.0 - exp(-12.0 * delta))
+		f.shine = lerpf(f.shine, on, 1.0 - exp(-12.0 * delta))
+		f.jewel.emission_energy_multiplier = Mats.energy(f.shine)
 
 # --- cords ----------------------------------------------------------------------------------------------------------------
 

@@ -46,6 +46,8 @@ var _wanted := 0.35
 var _level := -1.0
 var _dressed := false        ## the theme's node is complete
 var _drawn := true
+var _veiled: Array[Node3D] = []
+var _peeped := false         ## some desks are left out: see peep()
 var _restyling := false
 var _asked := {}             ## the look that is asked for last
 var _colouring: Tween
@@ -64,7 +66,7 @@ func build() -> void:
 	layout = RoomLayout.plan(windows, _spec["layout"], _spec["height"])
 	size = layout.size
 	add_child(shell)
-	shell.build(_spec, layout)
+	await shell.build(_spec, layout)
 	await _breathe()
 	await _dress(next)
 	await _breathe()
@@ -232,6 +234,64 @@ func set_visible_for_player(on: bool) -> void:
 	if on and _dressed:
 		_fall_asleep(0.0)
 
+## An eye outside sees only a slice of the room through its door. Desks and people beside that slice are not drawn. When the
+## door is veiled, only people on this side of it are.
+func peep(eye: Vector3, veiled := false) -> void:
+	_peeped = true
+	if veiled:
+		for n in get_children():
+			if n is Node3D and (n as Node3D).visible and n.name != "People":
+				(n as Node3D).hide()
+				_veiled.append(n)
+	elif not _veiled.is_empty():
+		_unveil()
+	if _dressed:
+		dressing.set_process(_drawn and not veiled)
+	var from := global_transform.affine_inverse() * eye
+	for ws: Workstation in _stations.values():
+		ws.visible = not veiled and through_door(from, ws.position + Vector3(0, 1.0, 0), 1.7)
+	var people := get_node_or_null(^"People") as Node3D
+	if people:
+		for who: Node in people.get_children():
+			if who is Character:
+				var at := (who as Character).position
+				(who as Character).visible = at.z > -1.0 if veiled else through_door(from, at + Vector3(0, 0.9, 0), 1.1)
+
+func _unveil() -> void:
+	for n: Variant in _veiled:
+		if is_instance_valid(n):
+			(n as Node3D).show()
+	_veiled.clear()
+
+func peep_no_more() -> void:
+	if not _peeped:
+		return
+	_peeped = false
+	_unveil()
+	if _dressed:
+		dressing.set_process(_drawn)
+	for ws: Workstation in _stations.values():
+		ws.visible = true
+	var people := get_node_or_null(^"People") as Node3D
+	if people:
+		for who: Node in people.get_children():
+			if who is Character:
+				(who as Character).visible = true
+
+## Whether a ball in the room can be seen through the door. Everything as the room measures it: the door is at the origin and the
+## room towards -Z. With some room to spare, because it is only asked for now and then.
+static func through_door(eye: Vector3, ball: Vector3, radius: float) -> bool:
+	if eye.z < 0.6 or ball.z > -radius:
+		return true
+	var t := eye.z / (eye.z - ball.z)
+	var at := eye.lerp(ball, t)
+	var spare := radius * t + 0.5
+	return absf(at.x) < 1.25 + spare and at.y > -spare and at.y < 3.1 + spare
+
+## The colour of the light that comes out of the door.
+func glow() -> Color:
+	return (mood().get("fog", Color("#6F86A8")) as Color).lerp(accent, 0.25)
+
 ## What Moods.set_mood takes when the person is in here.
 func mood() -> Dictionary: return air.mood_of(dressing.mood()) if dressing else {}
 
@@ -345,7 +405,7 @@ func _change_theme(id: String) -> void:
 	layout = plan
 	size = layout.size
 	# The new floor is there before the old one goes.
-	new_shell.build(_spec, layout)
+	await new_shell.build(_spec, layout)
 	add_child(new_shell)
 	shell = new_shell
 	for n in old:

@@ -74,7 +74,7 @@ func set_accent(c: Color) -> void:
 
 ## 0 dark … 1 lit.
 func set_power(level: float) -> void:
-	_tube.emission_energy_multiplier = TUBE * level + 0.03
+	_tube.emission_energy_multiplier = Mats.energy(TUBE * level + 0.03)
 	for h in _halos:
 		h.albedo_color = Color(_accent, 1.0) * 0.32 * level
 

@@ -2,6 +2,13 @@ class_name Props
 extends RefCounted
 ## Props from assets/props. `catalog.json` there has the measured bounds; docs/dev/props has pictures.
 
+## Models of many loose pieces that nobody takes apart. With OpenGL each piece is a draw call of its own, so they are put together
+## there, one surface for each material.
+const LOOSE: Array[String] = ["chess_set", "book_encyclopedia_set_01", "vintage_radio_transceiver", "filmstrip_projector_8mm", "drill_press_01", "cannon_01", "metal_office_desk", "metal_trash_can", "vintage_binocular",
+	"metal_tool_chest", "metal_toolbox", "office_notepads", "vintage_microscope", "retro_multimeter", "drawer_cabinet", "gothiccabinet_01", "treasure_chest", "potted_plant_01", "potted_plant_02", "calathea_orbifolia_01", "anthurium_botany_01"]
+
+static var weld := false              ## for tests; with OpenGL always
+static var _welded := {}
 static var _catalog := {}
 static var _shapes := {}
 
@@ -15,9 +22,10 @@ static func bounds(id: String) -> AABB:
 	return AABB(Vector3(b[0], b[1], b[2]), Vector3(b[3], b[4], b[5]))
 
 ## collide: "" none, "box" one box around it, "convex" one hull for each mesh.
+## whole: nobody will look for its pieces.
 ## The origin is the model's own; most stand on y = 0. Pass ground = true to put the lowest point there.
-static func make(id: String, collide := "", ground := false) -> Node3D:
-	var root: Node3D = (load("res://assets/props/%s/%s.gltf" % [id, id]) as PackedScene).instantiate()
+static func make(id: String, collide := "", ground := false, whole := true) -> Node3D:
+	var root := _one_piece(id) if whole and (weld or Moods.plain()) and id in LOOSE else _model(id)
 	root.name = id
 	if ground:
 		var holder := Node3D.new()
@@ -40,6 +48,23 @@ static func make(id: String, collide := "", ground := false) -> Node3D:
 			shape.position = b.get_center() + (Vector3(0, -b.position.y, 0) if ground else Vector3.ZERO)
 		body.add_child(shape)
 		root.add_child(body)
+	return root
+
+static func _model(id: String) -> Node3D:
+	return (load("res://assets/props/%s/%s.gltf" % [id, id]) as PackedScene).instantiate()
+
+static func _one_piece(id: String) -> Node3D:
+	if not _welded.has(id):
+		var loose := _model(id)
+		var pack := StationPack.new()
+		pack.add_node(loose, Transform3D.IDENTITY)
+		loose.free()
+		_welded[id] = pack.commit()
+	var root := Node3D.new()
+	var mi := MeshInstance3D.new()
+	mi.name = "All"
+	mi.mesh = _welded[id]
+	root.add_child(mi)
 	return root
 
 static func _hull(id: String, root: Node3D) -> Shape3D:

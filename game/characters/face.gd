@@ -74,7 +74,8 @@ func advance(delta: float, eye_pitch: float, fine: bool) -> void:
 		mouth = 0.45
 		_clock += delta
 		if is_instance_valid(_voice) and _voice.playing:
-			var heard := _voice.get_playback_position() + AudioServer.get_time_since_last_mix()
+			# A movie is mixed once for each frame, however long the drawing takes.
+			var heard := _voice.get_playback_position() + (0.0 if OS.has_feature("movie") else AudioServer.get_time_since_last_mix())
 			if absf(heard - _clock) > 0.12:
 				_clock = heard
 		while _cue + 1 < _cues.size() and float(_cues[_cue + 1][0]) * 0.001 <= _clock + LEAD:

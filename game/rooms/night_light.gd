@@ -24,6 +24,6 @@ func _ready() -> void:
 
 ## 0 off … 1 on.
 func glow(level: float) -> void:
-	_skin.emission_energy_multiplier = 2.4 * level
+	_skin.emission_energy_multiplier = Mats.energy(2.4 * level)
 	_lamp.light_energy = 0.9 * level
 	_lamp.visible = level > 0.0

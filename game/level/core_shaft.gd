@@ -30,16 +30,11 @@ var _surge_color := Palette.ORANGE
 
 func build(count: int) -> void:
 	name = "Core"
-	_atrium()
-	_emitter()
-	_sculpture()
-	_beams()
-	add_child(_crown)
-	_build_crown()
-	_lights()
-	_particles()
-	set_storeys(count, false)
-	refresh_pulses()
+	set_process(false)
+	for part: Callable in [_atrium, _emitter, _sculpture, _beams, add_child.bind(_crown), _build_crown, _lights, _particles, set_storeys.bind(count, false), refresh_pulses]:
+		part.call()
+		await Breath.take()
+	set_process(true)
 
 # --- floor of the well ------------------------------------------------------------------------------------------------
 
@@ -189,7 +184,7 @@ func _beams() -> void:
 	var glow := StandardMaterial3D.new()
 	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	glow.vertex_color_use_as_albedo = true
-	glow.albedo_color = Color(3.2, 3.2, 3.2)
+	glow.albedo_color = Moods.added(Color(3.2, 3.2, 3.2))
 	glow.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 	glow.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	torus.torus(glow, 1.42, 0.03, 40, 6)
@@ -241,6 +236,7 @@ func _add_ring(i: int) -> void:
 		l.basis = Basis(Vector3.UP, a) * Basis(Vector3.RIGHT, -PI * 0.5)
 		l.position = Basis(Vector3.UP, a) * Vector3(0, 0.108, 2.84)
 		ring.add_child(l)
+	StationPack.weld(ring)
 	# Chains up to the frieze of this storey.
 	for c in 4:
 		var a := PI * 0.25 + PI * 0.5 * c
@@ -261,10 +257,11 @@ func _add_ring(i: int) -> void:
 static func chain(from: Vector3, to: Vector3, sag: float) -> MultiMeshInstance3D:
 	var link := KeepParts.shared("chain_link", func(k: MeshKit) -> void:
 		var path := PackedVector3Array()
-		for i in 13:
-			var a := TAU * i / 12.0
+		var turns := 8 if Moods.plain() else 12
+		for i in turns + 1:
+			var a := TAU * i / turns
 			path.append(Vector3(cos(a) * 0.052, sin(a) * 0.052 + signf(sin(a)) * 0.045 * absf(sin(a)), 0))
-		k.tube(LevelMats.iron(true), path, 0.017, 6, 0.0, false))
+		k.tube(LevelMats.iron(true), path, 0.017, 4 if Moods.plain() else 6, 0.0, false))
 	var steps := int(from.distance_to(to) * 1.08 / 0.145)
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -342,7 +339,7 @@ func _build_crown() -> void:
 	_moon.spot_angle = 30.0
 	_moon.spot_attenuation = 0.6
 	_moon.light_volumetric_fog_energy = 2.2
-	_moon.shadow_enabled = Settings.quality >= 1
+	Shades.wish(_moon, 1)
 	_moon.shadow_caster_mask = 1
 	_moon.light_specular = 1.0
 	_crown.add_child(_moon)
@@ -354,7 +351,7 @@ func _lights() -> void:
 	_heart.omni_range = 19.0
 	_heart.omni_attenuation = 1.2
 	_heart.light_volumetric_fog_energy = 0.9
-	_heart.shadow_enabled = Settings.quality >= 2
+	Shades.wish(_heart, 2, Shades.NEVER)
 	add_child(_heart)
 	var low := OmniLight3D.new()
 	low.position.y = 0.9
@@ -452,6 +449,6 @@ func _process(delta: float) -> void:
 	_surge = move_toward(_surge, 0.0, delta * 0.45)
 	var breath := 0.9 + 0.1 * sin(_clock * 1.7)
 	_face.emission = Palette.ORANGE.lerp(_surge_color, _surge)
-	_face.emission_energy_multiplier = 2.6 * breath + _surge * 5.0
+	_face.emission_energy_multiplier = Mats.energy(2.6 * breath + _surge * 5.0)
 	_heart.light_energy = 5.0 * breath + _surge * 6.0
 	_heart.light_color = Color("#FF9A45").lerp(_surge_color, _surge)

@@ -1,6 +1,7 @@
 shader_type spatial;
 // The containment beam: soft at the edge, with threads that climb. Only its far half is drawn, so that it stays behind what turns in it.
 render_mode unshaded, blend_add, cull_front, depth_draw_never, shadows_disabled, fog_disabled;
+#include "res://core/plain.gdshaderinc"
 
 uniform vec3 color : source_color = vec3(0.35, 0.8, 1.0);
 uniform float energy = 1.0;
@@ -28,5 +29,5 @@ void fragment() {
 	float fade = smoothstep(top, top * 0.55, pos.y) * smoothstep(-0.2, 0.6, pos.y);
 	// Stands back when the camera is inside or right next to it.
 	float near = smoothstep(0.6, 3.0, length(wpos - CAMERA_POSITION_WORLD));
-	ALBEDO = color * energy * body * (0.35 + threads) * fade * near;
+	ALBEDO = added(to_light(color) * energy * body * (0.35 + threads) * fade * near, FRAGCOORD.xy);
 }

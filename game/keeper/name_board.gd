@@ -208,6 +208,6 @@ static func _tab(state: String) -> Material:
 		m.roughness = 0.25
 		m.emission_enabled = true
 		m.emission = c
-		m.emission_energy_multiplier = 0.55 if state == "needs_input" else 0.22
+		m.emission_energy_multiplier = Mats.energy(0.55 if state == "needs_input" else 0.22)
 		_tabs[state] = m
 	return _tabs[state]

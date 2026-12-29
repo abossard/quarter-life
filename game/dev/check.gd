@@ -2,6 +2,7 @@ extends SceneTree
 ## Loads every script and scene, then runs every res://**/tests/test_*.gd: a RefCounted or Node with test_* methods
 ## that return "" when good, or what is wrong. Methods may be coroutines.
 ## After --: --only=ui,level runs the tests of these folders alone and loads nothing else, --only=none only loads.
+## --plain=1 tests what is built for the renderer of browsers.
 ## --test=sleep runs only tests with "sleep" in the name of the file or the method.
 
 func _initialize() -> void:
@@ -17,6 +18,8 @@ func _go() -> void:
 			only = a.trim_prefix("--only=").split(",")
 		elif a.begins_with("--test="):
 			part = a.trim_prefix("--test=")
+		elif a == "--plain=1":
+			(load("res://core/moods.gd") as GDScript).call("pretend")
 	for f in _files("res://"):
 		if not only.is_empty() and only[0] != "none":
 			break

@@ -1,0 +1,134 @@
+# Shoots the films of the readme: a job for each scene, and one that joins them. The clips lie in the artifacts of the run.
+# Everything runs on game time, so a scene is the same however long a frame takes here. See tools/film/README.md.
+name: Films
+
+on:
+  push:
+    branches: [main]
+    paths: [game/dev/film/**, game/dev/fixtures/show.json, tools/film.sh, tools/film/**, .github/workflows/film.yml]
+  workflow_dispatch:
+    inputs:
+      scenes:
+        description: Only these scenes, like "call talk" (all when empty)
+        default: ""
+      size:
+        description: Size of the picture
+        default: 1280x720
+      fps:
+        description: Pictures for each second
+        default: "24"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: film
+  cancel-in-progress: true
+
+env:
+  RENDERER: gl_compatibility
+  SIZE: ${{ inputs.size || '1280x720' }}
+  FPS: ${{ inputs.fps || '24' }}
+  QUALITY: high
+
+jobs:
+  # Fetches the engine and prepares the pictures of the game, once for all scenes.
+  ready:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    outputs:
+      scenes: ${{ steps.scenes.outputs.list }}
+      key: ${{ steps.key.outputs.key }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: scenes
+        env:
+          ONLY: ${{ inputs.scenes }}
+        run: echo "list=$(tools/film.sh -l $ONLY | jq -Rnc '[inputs]')" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - id: key
+        run: echo "key=game-${{ runner.os }}-${{ hashFiles('game/**', 'internal/engine/godot.go') }}" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/quarterlife
+            game/.godot
+          key: ${{ steps.key.outputs.key }}
+          restore-keys: game-${{ runner.os }}-
+      - run: echo "GODOT=$(go run ./tools/godot)" >> "$GITHUB_ENV"
+      - run: '"$GODOT" --headless --path game --import 2>&1 | grep -E "ERROR|SCRIPT" | head -40 || true'
+
+  scene:
+    needs: ready
+    strategy:
+      fail-fast: false
+      matrix:
+        scene: ${{ fromJSON(needs.ready.outputs.scenes) }}
+    name: ${{ matrix.scene }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      SCENE: ${{ matrix.scene }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cache/quarterlife
+            game/.godot
+          key: ${{ needs.ready.outputs.key }}
+      - name: Tools for pictures without a screen
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends ffmpeg xvfb xauth libgl1 libglx-mesa0 libgl1-mesa-dri libfontconfig1 libasound2t64 \
+            libx11-6 libxcursor1 libxext6 libxi6 libxinerama1 libxkbcommon0 libxkbcommon-x11-0 libxrandr2 libxrender1
+      - run: echo "GODOT=$(go run ./tools/godot)" >> "$GITHUB_ENV"
+      - run: '"$GODOT" --headless --path game --import 2>&1 | grep -E "ERROR|SCRIPT" | head -40 || true'
+      - name: Shoot
+        run: tools/film.sh "$SCENE"
+      - name: Is every line there, and loud enough?
+        run: python3 tools/film/listen.py films "$SCENE" | tee "films/$SCENE.sound.txt" || true
+      - if: always()
+        run: grep "^FILM" "films/raw/$SCENE.log"; tail -40 "films/raw/$SCENE.log" || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: film-${{ matrix.scene }}
+          path: |
+            films/${{ matrix.scene }}.*
+            films/raw/${{ matrix.scene }}.log
+          if-no-files-found: warn
+      # With hardly any loss, for the showcase.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cut-${{ matrix.scene }}
+          path: |
+            films/raw/${{ matrix.scene }}.mkv
+            films/raw/${{ matrix.scene }}.txt
+          retention-days: 5
+
+  showcase:
+    needs: scene
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: cut-*
+          path: films/raw
+          merge-multiple: true
+      - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends ffmpeg
+      - run: tools/film.sh -j
+        env:
+          GODOT: "true"   # nothing is played here
+      - uses: actions/upload-artifact@v4
+        with:
+          name: showcase
+          path: films/showcase.*

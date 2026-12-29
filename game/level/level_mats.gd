@@ -72,7 +72,7 @@ static func gilt() -> StandardMaterial3D:
 		m.roughness = 0.38
 		m.emission_enabled = true
 		m.emission = Color(1.0, 0.58, 0.18)
-		m.emission_energy_multiplier = 0.5
+		m.emission_energy_multiplier = Mats.energy(0.5)
 		_cache["gilt"] = m
 	return _cache["gilt"]
 
@@ -106,5 +106,5 @@ static func neon(color: Color, energy := 3.0) -> StandardMaterial3D:
 	m.albedo_color = color * 0.25
 	m.emission_enabled = true
 	m.emission = color
-	m.emission_energy_multiplier = energy
+	m.emission_energy_multiplier = Mats.energy(energy)
 	return m

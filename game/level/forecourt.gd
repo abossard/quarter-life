@@ -24,11 +24,15 @@ func build(storeys: int) -> void:
 	name = "Forecourt"
 	_moonlight()
 	_bridge()
+	await Breath.take()
 	_square()
+	await Breath.take()
 	_land()
+	await Breath.take()
 	_mist()
+	await Breath.take()
 	add_child(_front)
-	set_storeys(storeys)
+	await set_storeys(storeys)
 
 ## The front is as high as the keep.
 func set_storeys(count: int) -> void:
@@ -40,9 +44,12 @@ func set_storeys(count: int) -> void:
 	_windows.clear()
 	_flames = _flames.filter(func(f: Array) -> bool: return f[3] == "square")
 	_facade()
+	await Breath.take()
 	_towers()
+	await Breath.take()
 	_sign()
 	_gate_dressing()
+	await Breath.take()
 	_paint_outdoors(self)
 	var wall := BoxMesh.new()
 	wall.size = Vector3(28.4, _storeys * S + 13.8, 47.4)
@@ -88,7 +95,7 @@ func _moonlight() -> void:
 	moon.basis = Basis.looking_at(-moon_direction())
 	moon.light_cull_mask = OUTDOORS
 	moon.shadow_caster_mask = OUTDOORS | KEEP_OUT
-	moon.shadow_enabled = Settings.quality >= 1
+	Shades.wish(moon, 1, 1)
 	moon.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	moon.directional_shadow_max_distance = 90.0
 	moon.light_volumetric_fog_energy = 0.6
@@ -735,7 +742,7 @@ func set_window(storey: int, slot: String, color: Color, lit: bool) -> void:
 	var m: StandardMaterial3D = _windows.get("%d_%s" % [storey, slot])
 	if m:
 		m.emission = color.lerp(Color("#FFC27A"), 0.35) if lit else Color(0.05, 0.07, 0.1)
-		m.emission_energy_multiplier = 1.5 if lit else 0.35
+		m.emission_energy_multiplier = Mats.energy(1.5 if lit else 0.35)
 
 func _process(delta: float) -> void:
 	if not visible:
@@ -745,4 +752,4 @@ func _process(delta: float) -> void:
 		var n := sin(_clock * 11.0 + f[2]) * 0.5 + sin(_clock * 17.3 + f[2] * 2.0) * 0.3 + sin(_clock * 5.1 + f[2]) * 0.4
 		(f[0] as OmniLight3D).light_energy = float(f[1]) * (1.0 + 0.16 * n)
 	if _blink:
-		_blink.emission_energy_multiplier = 7.0 if fmod(_clock, 1.8) < 0.35 else 0.2
+		_blink.emission_energy_multiplier = Mats.energy(7.0 if fmod(_clock, 1.8) < 0.35 else 0.2)

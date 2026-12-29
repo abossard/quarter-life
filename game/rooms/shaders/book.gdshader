@@ -1,6 +1,7 @@
 shader_type spatial;
 // Books in a MultiMesh of unit boxes, spine to +Z. INSTANCE_CUSTOM: rgb = leather, a = seed. Bands, title and pages are drawn here.
 render_mode diffuse_burley;
+#include "res://core/plain.gdshaderinc"
 
 varying vec3 local;
 varying vec3 face;
@@ -55,7 +56,7 @@ void fragment() {
 		float leaves = 0.85 + 0.15 * hash(floor(local.x * dims.x * 900.0));
 		col = mix(vec3(0.62, 0.53, 0.38) * leaves, leather, step(0.0, board));
 	}
-	ALBEDO = col;
+	ALBEDO = to_screen(col);
 	ROUGHNESS = rough;
 	METALLIC = metal;
 	SPECULAR = 0.35;

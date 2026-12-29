@@ -111,7 +111,7 @@ func _process(delta: float) -> void:
 	_lag = _lag.lerp(turn.limit_length(5.0), 1.0 - exp(-11.0 * delta))
 	var phase := player.stride * PI
 	var step := Vector3(cos(phase) * 0.013, -absf(cos(phase)) * 0.016, 0) * player.bob
-	var breath := 0.0 if Settings.calm else sin(Time.get_ticks_msec() * 0.0014) * 0.0025
+	var breath := 0.0 if Settings.calm else sin(Store.played * 1.4) * 0.0025
 	var where: Vector3 = pose[0]
 	var turned: Vector3 = pose[1]
 	_hand.position = where + step + Vector3(_lag.x * 0.011, -_lag.y * 0.011 + breath, 0)

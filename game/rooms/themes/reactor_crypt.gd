@@ -58,16 +58,26 @@ func dress(focal: AABB, strips: Array[AABB]) -> void:
 	_core = Vector3(0, 0, focal.end.z - 2.55)
 	var b := Kit.Build.new()
 	_back_wall(b, focal)
+	await Breath.take()
 	_pool(b)
+	await Breath.take()
 	_cage(b, focal.size.y)
+	await Breath.take()
 	_trench(b, strips)
+	await Breath.take()
 	_plumbing(b, focal, strips)
+	await Breath.take()
 	_left(b, Kit.Strip.new(strips[0]))
+	await Breath.take()
 	_right(b, Kit.Strip.new(strips[1]))
+	await Breath.take()
 	_lights(b, focal, strips)
+	await Breath.take()
 	Kit.light_box(b, self, Transform3D(Basis(Vector3.UP, PI), Vector3(0, 3.54, strips[0].end.z + 1.18)), 1.3, 0.36, "EXIT 137", Color("#FF5A2A"))
 	b.commit(self, "Works")
+	await Breath.take()
 	_sun(focal.size.y)
+	await Breath.take()
 	_screens.commit(self, "Screens")
 	_dials.commit(self, "Dials")
 	_lamps.commit(self, "Lamps")
@@ -530,6 +540,7 @@ func _process(delta: float) -> void:
 const ORB := """
 shader_type spatial;
 render_mode unshaded;
+#include "res://core/plain.gdshaderinc"
 uniform vec3 hot : source_color;
 uniform vec3 cool : source_color;
 uniform vec3 deep : source_color;
@@ -547,16 +558,17 @@ void fragment() {
 	float cells = smoothstep(0.30, 0.72, n);
 	float veins = pow(1.0 - abs(fbm3(w * 1.6 + 5.0) * 2.0 - 1.0), 7.0);
 	float rim = pow(1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0), 2.0);
-	vec3 c = mix(deep * 0.28, cool * 0.95, cells);
-	c = mix(c, hot * 1.9, clamp(smoothstep(0.60, 0.92, n + act * 0.16) + veins * 0.7, 0.0, 1.0));
-	c += cool * rim * 0.8;
-	ALBEDO = c * mix(0.20, 1.35, act);
+	vec3 c = mix(to_light(deep) * 0.28, to_light(cool) * 0.95, cells);
+	c = mix(c, to_light(hot) * 1.9, clamp(smoothstep(0.60, 0.92, n + act * 0.16) + veins * 0.7, 0.0, 1.0));
+	c += to_light(cool) * rim * 0.8;
+	ALBEDO = to_screen(c * mix(0.20, 1.35, act));
 }
 """
 
 const CORONA := """
 shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, shadows_disabled, cull_disabled, fog_disabled;
+#include "res://core/plain.gdshaderinc"
 uniform vec3 cool : source_color;
 uniform vec3 deep : source_color;
 uniform float act = 0.5;
@@ -578,7 +590,7 @@ void fragment() {
 	float fade = smoothstep(2.1, 1.0, r);
 	// Little in front of the ball itself, or its surface drowns.
 	float open = mix(0.12, 1.0, smoothstep(0.42, 0.56, r));
-	ALBEDO = (mix(deep, cool, body) * body * mix(0.18, 1.0, act) + cool * tight * 0.8) * fade * open;
+	ALBEDO = added((mix(to_light(deep), to_light(cool), body) * body * mix(0.18, 1.0, act) + to_light(cool) * tight * 0.8) * fade * open, FRAGCOORD.xy);
 	ALPHA = 1.0;
 }
 """
@@ -586,6 +598,7 @@ void fragment() {
 const BOLT := """
 shader_type spatial;
 render_mode unshaded, blend_add, depth_draw_never, shadows_disabled, cull_disabled;
+#include "res://core/plain.gdshaderinc"
 uniform vec3 cool : source_color;
 uniform float act = 0.5;
 uniform float phase = 0.0;
@@ -602,12 +615,13 @@ void vertex() {
 	shine = step(hash1(step_ * 1.31 + id * 9.7), smoothstep(0.25, 1.1, act)) * (1.0 - t * 0.6);
 }
 void fragment() {
-	ALBEDO = (cool * 2.0 + vec3(0.8)) * shine * 2.6;
+	ALBEDO = added((to_light(cool) * 2.0 + vec3(0.8)) * shine * 2.6, FRAGCOORD.xy);
 }
 """
 
 const POOL := """
 shader_type spatial;
+#include "res://core/plain.gdshaderinc"
 uniform float act = 0.5;
 uniform float phase = 0.0;
 varying vec3 lp;
@@ -668,8 +682,8 @@ void fragment() {
 	float near = length(cross(orb, up));
 	float mirror = 0.04 + 0.96 * pow(1.0 - clamp(dot(-d, n), 0.0, 1.0), 5.0);
 	col += vec3(0.55, 0.95, 1.0) * (exp(-near * 4.0) * 5.0 + exp(-near * 1.2) * 0.5) * (mirror + 0.06) * power;
-	ALBEDO = vec3(0.004, 0.02, 0.03);
-	EMISSION = col;
+	ALBEDO = to_screen(vec3(0.004, 0.02, 0.03));
+	EMISSION = to_screen(col);
 	NORMAL = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(n, 0.0)).xyz);
 	ROUGHNESS = 0.05;
 	SPECULAR = 0.6;
@@ -678,6 +692,7 @@ void fragment() {
 
 const GRATE := """
 shader_type spatial;
+#include "res://core/plain.gdshaderinc"
 uniform float act = 0.5;
 uniform float phase = 0.0;
 uniform float half_width = 0.42;
@@ -717,16 +732,17 @@ void fragment() {
 		col = vec3(0.01, 0.16, 0.26) * exp(y * -2.4) * 0.35 * power;
 	}
 	vec3 below = mix(col, vec3(0.0, 0.03, 0.05) * power, side * 0.85);
-	ALBEDO = mix(vec3(0.004), vec3(0.075, 0.072, 0.07), top);
+	ALBEDO = to_screen(mix(vec3(0.004), vec3(0.075, 0.072, 0.07), top));
 	METALLIC = top * 0.7;
 	ROUGHNESS = 0.42;
-	EMISSION = below * (1.0 - top) * 1.05;
+	EMISSION = to_screen(below * (1.0 - top) * 1.05);
 }
 """
 
 const VENT := """
 shader_type spatial;
 render_mode unshaded;
+#include "res://core/plain.gdshaderinc"
 uniform vec3 tint : source_color;
 uniform vec3 centre;
 uniform float act = 0.5;
@@ -739,6 +755,6 @@ void fragment() {
 	float ribs = 0.6 + 0.4 * step(0.35, fract(1.6 / max(r, 0.12)));
 	float well = mix(0.10, 1.0, pow(r, 1.6)) * ribs;
 	float side = 0.55 + 0.45 * dot(normalize(lp.xy - centre.xy), vec2(0.5, 0.85));
-	ALBEDO = tint * mix(0.25, 1.0, act) * well * side * (0.93 + 0.07 * sin(phase * 40.0));
+	ALBEDO = to_screen(to_light(tint) * mix(0.25, 1.0, act) * well * side * (0.93 + 0.07 * sin(phase * 40.0)));
 }
 """

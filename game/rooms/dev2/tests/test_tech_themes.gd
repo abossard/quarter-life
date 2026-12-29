@@ -10,12 +10,12 @@ const KEYS: Array[String] = ["wall", "floor", "ceiling", "trim", "ceiling_kind",
 func _with(id: String) -> Node3D:
 	var shell: Node3D = STAND_IN.new()
 	add_child(shell)
-	shell.build(id)
+	await shell.build(id)
 	return shell
 
 func test_build_and_budget() -> String:
 	for id in THEMES:
-		var shell := _with(id)
+		var shell := await _with(id)
 		var theme: RoomTheme = shell.theme
 		var given := theme.shell()
 		for k in KEYS:
@@ -41,7 +41,7 @@ func test_build_and_budget() -> String:
 
 func test_activity_changes_the_light() -> String:
 	for id in THEMES:
-		var shell := _with(id)
+		var shell := await _with(id)
 		var theme: RoomTheme = shell.theme
 		var sums: Array[float] = []
 		for level: float in [0.05, 1.0]:
@@ -60,7 +60,7 @@ func test_activity_changes_the_light() -> String:
 
 ## The ladle passes over people's heads, never through them, and never jumps.
 func test_crane_keeps_clear() -> String:
-	var shell := _with("foundry")
+	var shell := await _with("foundry")
 	var theme: RoomTheme = shell.theme
 	theme.set_activity(1.0)
 	var ladle := theme.get_node("Bridge/Trolley/Hook/Ladle") as Node3D

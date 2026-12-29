@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode specular_schlick_ggx;
+#include "res://core/plain.gdshaderinc"
 // A flap behind the window of the name plate: the shape of the state over a coloured rule, lit from behind like a sign.
 #include "state_glyph.gdshaderinc"
 
@@ -15,7 +16,7 @@ void fragment() {
 	float line = smoothstep(-w, w, inside);
 	float split = smoothstep(0.0009, 0.0003, abs(at.y - 0.0145));
 	float edge = smoothstep(0.0405, 0.0425, abs(at.y));
-	ALBEDO = mix(vec3(0.016, 0.015, 0.014), colour * 0.5, max(line, edge)) * (1.0 - split * 0.8);
+	ALBEDO = to_screen(mix(vec3(0.016, 0.015, 0.014), to_light(colour) * 0.5, max(line, edge)) * (1.0 - split * 0.8));
 	ROUGHNESS = 0.55;
-	EMISSION = colour * (line * 1.25 + edge * 0.6 + 0.018) * dim * (1.0 - split);
+	EMISSION = to_screen(to_light(colour) * (line * 1.25 + edge * 0.6 + 0.018) * dim * (1.0 - split));
 }

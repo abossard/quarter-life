@@ -3,9 +3,15 @@ extends Node
 ##   func ready_for_shot() -> bool        wait for an async build
 ##   func shots() -> Array[Dictionary]    {name, from: Vector3, look: Vector3, fov, wait: frames, do: Callable}
 ## Without shots() it takes one picture with the scene's own camera, called "shot".
+## --cost=1 prints what every view costs to draw, --cost=only does that without pictures, --parts=1 what it is made of:
+## see dev/cost.gd. --quality=0|1|2 is LOW, MEDIUM (as usual) or HIGH. --plain=1 counts without a display what the renderer of browsers would get.
 
 var _args := {}
 var _ear := Ear.new()
+var _stage := ""
+var _frames: Array = []          ## [milliseconds, stage, number] of the longest ones
+var _last := 0
+var _slow := RenderingServer.get_video_adapter_name().contains("llvmpipe") and Moods.plain()
 
 ## Hears script errors. A scene that stops half way through its build never says that it is ready.
 class Ear extends Logger:
@@ -16,11 +22,16 @@ class Ear extends Logger:
 
 func _ready() -> void:
 	OS.add_logger(_ear)
-	if DisplayServer.get_name() == "headless":
-		return _give_up("there are no pictures without a display")
 	for a in OS.get_cmdline_user_args():
 		var kv := a.trim_prefix("--").split("=", true, 1)
 		_args[kv[0]] = kv[1] if kv.size() > 1 else "1"
+	if _args.has("plain"):
+		Moods.pretend()
+	# Never what somebody chose in the game: two pictures of the same place must be the same.
+	Settings.auto_quality = false
+	Settings.quality = clampi(int(_args.get("quality", "1")), 0, 2)
+	if DisplayServer.get_name() == "headless" and _args.get("cost") != "only":
+		return _give_up("there are no pictures without a display")
 	var path: String = _args.get("scene", "")
 	var node: Node
 	var res := load(path)
@@ -30,6 +41,7 @@ func _ready() -> void:
 		node = (res as PackedScene).instantiate()
 	if node == null:
 		return _give_up("%s does not load" % path)
+	Bus.build_progress.connect(func(stage: String, _f: float, detail: String) -> void: _stage = "%s (%s)" % [stage, detail])
 	add_child(node)
 	if not await _run(node):
 		return _give_up("the scene is not ready, %d script errors" % _ear.errors)
@@ -40,6 +52,27 @@ func _ready() -> void:
 		OS.kill(OS.get_process_id())
 	else:
 		Leave.game(get_tree())
+
+## --frames=1: which frames took the longest, and what was going on, for the promise that nothing blocks.
+func _process(_delta: float) -> void:
+	if not _args.has("frames"):
+		return
+	var now := _worked()
+	if _last > 0:
+		_frames.append([(now - _last) / 1000.0, _stage, Engine.get_process_frames()])
+	_last = now
+
+## Microseconds that the first thread has worked. On Linux without those in which other programs had the machine.
+func _worked() -> int:
+	var f := FileAccess.open("/proc/self/task/%d/schedstat" % OS.get_process_id(), FileAccess.READ)
+	return Time.get_ticks_usec() if f == null else f.get_line().get_slice(" ", 0).to_int() / 1000
+
+func _longest() -> String:
+	_frames.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	var out := "FRAMES over 30 ms: %d of %d\n" % [_frames.filter(func(f: Array) -> bool: return f[0] > 30.0).size(), _frames.size()]
+	for f: Array in _frames.slice(0, 24):
+		out += "  %7.1f ms  frame %4d  %s\n" % [f[0], f[2], f[1]]
+	return out
 
 ## An empty scene would hold a place in the queue until its time is up.
 func _give_up(why: String) -> void:
@@ -62,6 +95,12 @@ func _run(node: Node) -> bool:
 			if patience < 0:
 				return false
 		await get_tree().process_frame
+	if Moods.plain():
+		# The engine for browsers is made without occlusion culling, so what it would hide here is drawn there.
+		get_viewport().use_occlusion_culling = false
+	if _args.has("frames"):
+		print(_longest())
+		_frames.clear()
 	var only: PackedStringArray = _args["only"].split(",") if _args.has("only") else PackedStringArray()
 	var list: Array = node.call("shots") if node.has_method("shots") else [{"name": "shot"}]
 	var cam: Camera3D = null
@@ -80,10 +119,22 @@ func _run(node: Node) -> bool:
 			var dir: Vector3 = (s["look"] - s["from"]).normalized()
 			cam.look_at(s["look"], Vector3.FORWARD if absf(dir.y) > 0.99 else Vector3.UP)
 			cam.make_current()
-		for i in int(s.get("wait", _args.get("wait", "10"))):
+		var wait := int(s.get("wait", _args.get("wait", "10")))
+		for i in wait:
+			# OpenGL without a GPU: seconds for every frame that nobody sees. The first ones ask for the reflections, the last
+			# ones are the picture, and between them only time goes by.
+			get_viewport().disable_3d = _slow and i >= 2 and i < wait - 3
 			await get_tree().process_frame
+		if _args.has("cost"):
+			print(await ViewCost.row(get_tree(), str(s["name"]), _args["cost"] == "only"))
+			if _args.has("parts"):
+				print(ViewCost.parts(get_tree(), maxi(40, int(_args["parts"]))))
+			if _args["cost"] == "only":
+				continue
 		await RenderingServer.frame_post_draw
 		var file := out.path_join(str(s["name"]) + ".png")
 		get_viewport().get_texture().get_image().save_png(file)
 		print("SHOT ", file)
+	if _args.has("frames"):
+		print("While looking round: ", _longest())
 	return true

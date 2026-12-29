@@ -24,6 +24,7 @@ const HELD: Array[String] = ["talk", "call_manager", "sprint", "crouch", "interr
 const FIXED: Array[String] = ["menu"]
 
 var quality := 1          ## 0 low, 1 medium, 2 high
+var auto_quality := OS.has_feature("web")   ## Pace chooses the quality by the time that pictures take. Only with OpenGL
 var mouse_sensitivity := 0.0022
 var look_speed := 1.9     ## radians a second with the keys that look
 var fov := 78.0
@@ -47,7 +48,7 @@ var calm := false         ## no flashing, bob or shake
 var welcomed := false     ## the manager has shown the person around
 var consent_asked := false   ## the manager has asked whom to hire
 
-const SAVED: Array[String] = ["quality", "mouse_sensitivity", "look_speed", "fov", "volume_master", "volume_voice", "volume_music", "volume_ambience", "subtitles", "voices", "announcer", "auto_send_voice", "mic_device", "head_bob",
+const SAVED: Array[String] = ["quality", "auto_quality", "mouse_sensitivity", "look_speed", "fov", "volume_master", "volume_voice", "volume_music", "volume_ambience", "subtitles", "voices", "announcer", "auto_send_voice", "mic_device", "head_bob",
 	"hands_free", "aging", "sleep_after", "text_scale", "hold_keys", "press_once", "calm", "welcomed", "consent_asked"]
 
 ## (physical key) -> the key that the person's layout prints there. A test puts its own here.

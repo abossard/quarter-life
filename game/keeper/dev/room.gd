@@ -19,13 +19,13 @@ func _ready() -> void:
 	add_child(we)
 	if Net.user_arg("hall") != "0":
 		add_child(hall)
-		hall.build()
+		await hall.build()
 	else:
 		var walls := Shell.new()
 		add_child(walls)
 		walls.build()
 	add_child(office)
-	office.build(FloorPlan.of(Store.sessions.values()))
+	await office.build(FloorPlan.of(Store.sessions.values()))
 	for w: Array in [["w-builder", "w-reviewer"], ["w-deploy", "w-builder"], ["w-reviewer", "w-deploy"]]:
 		Bus.mail_received.emit({"from": {"window": w[0]}, "to": {"window": w[1]}})
 	if ManagerOffice.is_manned():
@@ -81,6 +81,7 @@ func shots() -> Array[Dictionary]:
 	var list: Array[Dictionary] = []
 	for s: Array in [
 		["hall", Vector3(1.4, 1.65, 7.6), Vector3(0.0, 1.7, 0.0), 70.0],
+		["away", Vector3(-1.0, 1.65, 2.3), Vector3(-1.25, 1.6, 0.0), 50.0],
 		["door", Vector3(0.0, 1.65, 0.7), Vector3(0.15, 1.35, -5.0), 78.0],
 		["inside", Vector3(2.9, 1.65, -0.9), Vector3(-1.6, 1.25, -5.6), 78.0],
 		["other", Vector3(-3.4, 1.65, -1.4), Vector3(3.0, 1.35, -5.0), 78.0],

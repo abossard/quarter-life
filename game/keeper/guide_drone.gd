@@ -109,5 +109,5 @@ func _process(delta: float) -> void:
 	var on := 1.0
 	if waits:
 		on = 0.55 if Settings.calm else 0.6 + 0.4 * signf(sin(_time * 5.0))
-	_glass.emission_energy_multiplier = 5.0 * on
+	_glass.emission_energy_multiplier = Mats.energy(5.0 * on)
 	_lamp.light_energy = 2.2 * on

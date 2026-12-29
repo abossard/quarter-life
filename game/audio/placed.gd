@@ -38,7 +38,7 @@ func begin(node: Node3D, sound: AudioStream, db: float, rise := 0.0, from := 0.0
 	busy = true
 	stream = sound
 	level_db = db
-	started = Time.get_ticks_msec()
+	started = int(Store.played * 1000.0)
 	stream_paused = false
 	behind_wall = false
 	_dull = 0.0

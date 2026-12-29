@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"net"
+	"os"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -28,7 +29,7 @@ type fakeCall struct {
 
 func startFake(t *testing.T, answer func(string, map[string]any) (any, *Error)) *fakeDaemon {
 	t.Helper()
-	d := &fakeDaemon{path: filepath.Join(t.TempDir(), "t.sock"), answer: answer, conns: map[net.Conn]bool{}}
+	d := &fakeDaemon{path: filepath.Join(shortDir(t), "t.sock"), answer: answer, conns: map[net.Conn]bool{}}
 	d.listen(t)
 	t.Cleanup(d.stop)
 	return d
@@ -115,4 +116,15 @@ func (d *fakeDaemon) of(verb string) []map[string]any {
 		}
 	}
 	return out
+}
+
+// shortDir is for sockets: their path may have 104 bytes on a Mac, and a test's own folder there is longer than that.
+func shortDir(t *testing.T) string {
+	t.Helper()
+	dir, err := os.MkdirTemp("/tmp", "ql")
+	if err != nil {
+		return t.TempDir()
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	return dir
 }

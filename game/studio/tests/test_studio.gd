@@ -54,7 +54,8 @@ func _key(code: Key, down := true, ctrl := false, shift := false) -> void:
 	e.keycode = code
 	e.physical_keycode = code
 	e.pressed = down
-	e.ctrl_pressed = ctrl
+	e.ctrl_pressed = ctrl and not Settings.mac
+	e.meta_pressed = ctrl and Settings.mac
 	e.shift_pressed = shift
 	if down and code < KEY_SPECIAL and not ctrl:
 		e.unicode = code if shift or code < KEY_A or code > KEY_Z else code + 32

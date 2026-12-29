@@ -1,6 +1,7 @@
 shader_type spatial;
 // A small sign for each agent state, drawn from distances so that it stays sharp.
 render_mode unshaded, cull_disabled, shadows_disabled, depth_draw_never, fog_disabled;
+#include "res://core/plain.gdshaderinc"
 
 uniform int kind = 2;
 uniform vec4 color : source_color = vec4(1.0);
@@ -61,6 +62,6 @@ void fragment() {
 	float ring_mask = 1.0 - smoothstep(-aa, aa, ring);
 	float back = 1.0 - smoothstep(-aa, aa, length(p) - 0.95);
 	float lit = max(sign_mask, ring_mask);
-	ALBEDO = mix(vec3(0.015, 0.02, 0.03), color.rgb * 1.5, lit);
+	ALBEDO = to_screen(mix(vec3(0.015, 0.02, 0.03), to_light(color).rgb * 1.5, lit));
 	ALPHA = max(lit, back * 0.62) * alpha;
 }

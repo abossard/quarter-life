@@ -276,7 +276,7 @@ func checkPack(_ context.Context, o options) finding {
 	g, err := findGate(o)
 	if err != nil {
 		first, rest, _ := strings.Cut(err.Error(), "\n")
-		return remark("quarterlife --browser does not work yet: "+first, rest)
+		return remark("quarterlife --browser does not work yet: "+first, strings.Split(rest, "\n")...)
 	}
 	return good("quarterlife --browser can use %s, version %s", g.pack.Dir, g.pack.Version)
 }

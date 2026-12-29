@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode specular_schlick_ggx;
+#include "res://core/plain.gdshaderinc"
 // One used surface. Everything is in object space, so a part can move without its dirt swimming.
 #include "aged.gdshaderinc"
 
@@ -27,11 +28,11 @@ void fragment() {
 	vec3 colour;
 	float metal;
 	float rough;
-	age(local, axis, COLOR.rg, base, worn, roughness, worn_roughness, metallic, worn_metallic, wear, grime, colour, metal, rough);
-	ALBEDO = colour;
+	age(local, axis, COLOR.rg, to_light(base), to_light(worn), roughness, worn_roughness, metallic, worn_metallic, wear, grime, colour, metal, rough);
+	ALBEDO = to_screen(colour);
 	METALLIC = metal;
 	ROUGHNESS = rough;
 	AO = mix(1.0, COLOR.r, 0.85);
 	AO_LIGHT_AFFECT = 0.35;
-	EMISSION = base * shine;
+	EMISSION = to_screen(to_light(base) * shine);
 }

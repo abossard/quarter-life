@@ -315,9 +315,9 @@ func height() -> float:
 
 func _light_buttons() -> void:
 	for i in _lamps.size():
-		_lamps[i].emission_energy_multiplier = 4.5 if _queue.has(i) or (moving and storey == i) else (1.6 if storey == i else 0.35)
+		_lamps[i].emission_energy_multiplier = Mats.energy(4.5 if _queue.has(i) or (moving and storey == i) else (1.6 if storey == i else 0.35))
 	for i in _call_lamps.size():
-		_call_lamps[i].emission_energy_multiplier = 4.5 if _queue.has(i) or (moving and storey == i) else 0.6
+		_call_lamps[i].emission_energy_multiplier = Mats.energy(4.5 if _queue.has(i) or (moving and storey == i) else 0.6)
 
 func _physics_process(delta: float) -> void:
 	var shut := true

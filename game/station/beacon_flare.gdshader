@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode unshaded, blend_premul_alpha, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
+#include "res://core/plain.gdshaderinc"
 // The bloom that an eye sees round a lamp, and above it the shape of the state, as if the lens had a figure cut into it.
 // Both shrink less than the lamp does, so a state reads from across a hall, and by its shape alone.
 #include "state_glyph.gdshaderinc"
@@ -37,7 +38,8 @@ void fragment() {
 	float w = max(fwidth(q.y), 0.02);
 	float line = smoothstep(-w, w, inside);
 	float back = smoothstep(-0.30, 0.02, inside);
-	vec3 bright = mix(colour, vec3(1.0), 0.12) * (1.1 + 0.6 * smoothstep(0.0, 0.12, inside));
-	ALBEDO = colour * colour * (soft * 0.55 + streak * 0.35) * energy + (bright * line + colour * 0.20 * back) * ink;
+	vec3 bright = mix(to_light(colour), vec3(1.0), 0.12) * (1.1 + 0.6 * smoothstep(0.0, 0.12, inside));
+	vec3 flare = to_light(colour) * to_light(colour) * (soft * 0.55 + streak * 0.35) * energy;
+	ALBEDO = added(flare, FRAGCOORD.xy) + to_screen((bright * line + to_light(colour) * 0.20 * back) * ink);
 	ALPHA = clamp(max(line * 0.9, back * 0.55) * min(ink * 2.0, 1.0), 0.0, 1.0);
 }

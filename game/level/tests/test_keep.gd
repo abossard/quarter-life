@@ -100,6 +100,21 @@ func _until(what: Callable, seconds: float) -> bool:
 		await get_tree().physics_frame
 	return false
 
+func test_every_place_is_seen_once_while_loading() -> String:
+	var level: Level = await _alone(3)
+	var stages: Array[float] = []
+	var note := func(_s: String, f: float, _d: String) -> void: stages.append(f)
+	Bus.build_progress.connect(note)
+	await level.warm_up()
+	Bus.build_progress.disconnect(note)
+	for thing: GeometryInstance3D in level.find_children("*", "GeometryInstance3D", true, false):
+		if thing.layers == Level.LATER:
+			return "%s was forgotten" % level.get_path_to(thing)
+	for i in range(1, stages.size()):
+		if stages[i] < stages[i - 1]:
+			return "progress goes back: %s" % [stages]
+	return "" if stages.size() > 10 and stages[-1] == 1.0 else "progress was %s" % [stages]
+
 func test_every_session_has_a_room() -> String:
 	for c: Array in [[0, 1, 2], [1, 1, 2], [6, 1, 2], [9, 1, 2], [30, 4, 5]]:
 		var stages: Array[float] = []
@@ -112,7 +127,7 @@ func test_every_session_has_a_room() -> String:
 			wrong = "%d rooms for %d sessions" % [level.rooms().size(), c[0]]
 		elif level.floors.size() < c[2]:
 			wrong = "%d floors for %d sessions" % [level.floors.size(), c[0]]
-		elif stages[-1] != 1.0 or stages.size() < 8:
+		elif stages[-1] != (0.6 if Moods.plain() else 1.0) or stages.size() < 8:
 			wrong = "progress was %s" % [stages]
 		for i in range(1, stages.size()):
 			if stages[i] < stages[i - 1]:
@@ -324,6 +339,7 @@ func test_a_look_shows_outside() -> String:
 	for m: MeshInstance3D in p.find_children("*", "MeshInstance3D", true, false):
 		if m.mesh is TextMesh and not m.is_queued_for_deletion():
 			words.append((m.mesh as TextMesh).text)
+		words.append_array(m.get_meta(&"words", PackedStringArray()))
 	for part: String in ["Last Resort", "Name 1", "Try turning it off"]:
 		if not "\n".join(words).to_lower().contains(part.to_lower()):
 			wrong = "the door says %s" % [words]

@@ -19,6 +19,9 @@ func Open(address string) error {
 	if runtime.GOOS == "linux" && os.Getenv("DISPLAY") == "" && os.Getenv("WAYLAND_DISPLAY") == "" {
 		return errors.New("there is no display here")
 	}
+	if runtime.GOOS == "linux" && !canTell() {
+		return errors.New("this Linux does not tell who asks for the page, and everybody could read the address on a command line")
+	}
 	if os.Getenv("SSH_CONNECTION") != "" {
 		return errors.New("you are on this machine from another one")
 	}

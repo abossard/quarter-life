@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode specular_schlick_ggx;
+#include "res://core/plain.gdshaderinc"
 // The same as aged.gdshader for a mesh of many surfaces: UV.x names the row of the table that holds the values of each.
 #include "aged.gdshaderinc"
 
@@ -29,10 +30,10 @@ void fragment() {
 	float metal;
 	float rough;
 	age(local, axis, COLOR.rg, base.rgb, worn.rgb, base.a, worn.a, rest.x, rest.y, rest.z, rest.w, colour, metal, rough);
-	ALBEDO = colour;
+	ALBEDO = to_screen(colour);
 	METALLIC = metal;
 	ROUGHNESS = rough;
 	AO = mix(1.0, COLOR.r, 0.85);
 	AO_LIGHT_AFFECT = 0.35;
-	EMISSION = base.rgb * shine;
+	EMISSION = to_screen(base.rgb * shine);
 }

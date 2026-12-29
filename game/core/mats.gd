@@ -26,6 +26,11 @@ static func get_mat(id: String, metres := 2.0, tint := Color.WHITE, roughness :=
 	_cache[key] = m
 	return m
 
+## For emission_energy_multiplier. The renderer of browsers multiplies in the curve of a screen, where 4 times is 20 times the
+## light: see plain.gdshaderinc.
+static func energy(times: float) -> float:
+	return pow(maxf(times, 0.0), 1.0 / 2.3) if Moods.plain() else times
+
 static func glow(color: Color, energy := 2.0) -> StandardMaterial3D:
 	var key := "glow|%s|%.2f" % [color.to_html(), energy]
 	if _cache.has(key):
@@ -34,7 +39,7 @@ static func glow(color: Color, energy := 2.0) -> StandardMaterial3D:
 	m.albedo_color = color * 0.2
 	m.emission_enabled = true
 	m.emission = color
-	m.emission_energy_multiplier = energy
+	m.emission_energy_multiplier = Mats.energy(energy)
 	_cache[key] = m
 	return m
 

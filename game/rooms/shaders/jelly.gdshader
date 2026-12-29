@@ -1,6 +1,7 @@
 shader_type spatial;
 // The thing in the big tank. UV.y runs from the crown (0) to the ends of the arms (1); `arm` is 1 on the arms.
 render_mode blend_mix, cull_disabled, depth_draw_opaque, shadows_disabled;
+#include "res://core/plain.gdshaderinc"
 
 uniform float phase = 0.0;
 uniform vec3 color : source_color = vec3(0.75, 1.0, 0.45);
@@ -26,9 +27,9 @@ void vertex() {
 void fragment() {
 	float edge = pow(1.0 - abs(dot(NORMAL, VIEW)), 1.5);
 	float pulse = 0.5 + 0.5 * sin(along * 14.0 - phase * 4.0);
-	vec3 c = mix(inner, color, clamp(edge + along * 0.6, 0.0, 1.0));
-	ALBEDO = c * 0.25;
-	EMISSION = c * glow * (0.35 + edge * 1.3 + arm * pulse * 0.8);
+	vec3 c = mix(to_light(inner), to_light(color), clamp(edge + along * 0.6, 0.0, 1.0));
+	ALBEDO = to_screen(c * 0.25);
+	EMISSION = to_screen(c * glow * (0.35 + edge * 1.3 + arm * pulse * 0.8));
 	ALPHA = clamp(0.38 + edge * 0.6 + arm * 0.3, 0.0, 0.95);
 	ROUGHNESS = 0.2;
 }

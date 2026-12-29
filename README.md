@@ -6,6 +6,11 @@ Quarter-Life turns your running [TUIOS](https://github.com/Gaurav-Gosain/tuios) 
 first person. Every session is a room, every agent is a person at a desk, and when agents write to each other, they pick up
 the phone and you hear them talk. Walk up to anybody and speak: your words go to that agent as a real prompt.
 
+<!-- When the page is online (Settings, Pages, Source: GitHub Actions):
+**[Play the demo in your browser](https://abossard.github.io/quarter-life/)**: a recorded evening with made-up sessions, nothing to install.
+It needs a computer with a graphics card, Chrome, Edge or Firefox, and loads about 200 MB the first time. With your own TUIOS: [start it on your machine](#start-it-on-a-mac).
+-->
+
 ![The keep at night](docs/images/castle.webp)
 ![Four of the eight kinds of rooms](docs/images/rooms_a.webp)
 
@@ -56,13 +61,17 @@ bin/quarterlife
 - **To move or copy it**, use `tools/dist.sh`. It fills `dist/quarterlife` with the program, the voice libraries and the game. What `go build` makes
   finds those libraries only in Go's module cache, and does not start without them.
 
-**In your browser instead of Godot**, still with your own TUIOS: make the page once, then start with `--browser`. It looks a little plainer, and needs Chrome,
-Edge or Firefox on a computer.
+### In the browser instead
 
 ```sh
-tools/web.sh                    # a few minutes, the first time only
-bin/quarterlife --browser
+tools/web.sh                    # once: makes the web pack in build/web, for this step alone it needs Godot
+bin/quarterlife demo --browser  # or without demo, for your own TUIOS
 ```
+
+The castle then opens as a page in your browser, and nobody needs Godot who has a finished pack (`--pack FOLDER`, or a folder `web` beside the program).
+Leave the terminal open: `Ctrl+C` there ends it, closing the tab does not, and `Enter` gives a new address when you closed the tab or want another browser.
+The newest tab plays, an older one steps back. The address works once and only on this computer, so there is no use in sending it to anybody.
+Tried in Chromium on Linux only. Whether Safari and Firefox can do it, and whether macOS opens the page by itself, nobody has seen yet.
 
 Linux works the same way with a C compiler in place of Apple's tools. Windows is prepared but was never tried.
 
@@ -95,7 +104,8 @@ Everything about it is in [docs/MANAGER.md](docs/MANAGER.md).
 ## What leaves your computer
 
 Nothing that you say or that your agents write goes anywhere but to your own TUIOS. Speech and speech recognition run on your
-computer. The bridge listens on 127.0.0.1 only, with a new password for every start. The only connections to the
+computer. The bridge listens on 127.0.0.1 only, with a new password for every start. With `--browser` other users of the machine and other web pages
+stay out, but programs that run as you, and extensions of your browser that may read every page, could get in. The only connections to the
 outside are the first downloads, from GitHub and Hugging Face. What your agents send to their providers is up to them, as always.
 
 ## Work on it

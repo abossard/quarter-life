@@ -1,0 +1,17 @@
+Spoken lines of the films and of the demo
+
+Made for this project with tools/film/voices. The words are ours. The voices are synthetic: they come from two models, and
+nobody whose recordings they learned from has said any of this.
+
+Voices up to 903, and the announcer: Piper "en_US-libritts_r-medium"
+  Source   https://huggingface.co/rhasspy/piper-voices (Michael Hansen, Rhasspy)
+  Data     LibriTTS-R, Koizumi et al., Google, 2023, https://www.openslr.org/141/
+  Licence  CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
+
+Voices from 1000 on: Piper "en_GB-vctk-medium"
+  Source   https://huggingface.co/rhasspy/piper-voices (Michael Hansen, Rhasspy)
+  Data     CSTR VCTK Corpus 0.92, Yamagishi, Veaux, MacDonald, University of Edinburgh, 2019, https://doi.org/10.7488/ds/2645
+  Licence  CC BY 4.0, https://creativecommons.org/licenses/by/4.0/
+
+Changes: the announcer's pitch is flattened, pauses are shortened, and some lines are a little slower or faster.
+More about the models: game/voice/CREDITS.txt

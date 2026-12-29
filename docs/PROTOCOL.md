@@ -220,15 +220,15 @@ Only with `--browser`. It listens on `127.0.0.1` alone, and every answer except 
 
 **Coming in**
 
-- `quarterlife` opens `http://127.0.0.1:PORT/#KEY`. A fragment never leaves the browser, so neither a server nor a log sees it. The page removes
-  it from the address at once and trades it at `/enter`. It keeps the token in `sessionStorage`, so a reload of the tab works.
+- `quarterlife` opens `http://127.0.0.1:PORT/?NEW#KEY`. A fragment never leaves the browser, so neither a server nor a log sees it. `NEW` means nothing and is another one each time: when only the fragment changes, in a tab
+  that has the page open, a browser loads nothing. The page removes both from the address at once and trades it at `/enter`. It keeps the token in `sessionStorage`, so a reload of the tab works.
 - The key works once and for two minutes. A used key says so on the page, and `quarterlife` prints a new address when the person presses Enter in its terminal.
 - **Every** load of the page asks `/enter` before it loads the large files: with the key if the address has one, else with the token that it kept.
   The token in the answer replaces the one that it kept. The token of the load before ends when the new one opens its first line, not earlier, so a reload in the middle of a reload locks nobody out.
 - When `/enter` refuses, `message` is what the page shows, and it forgets its token. `error` is `used` (410, somebody brought this key before), `late` (410, the key is older than two minutes),
   `moved` (410, the game goes on in another tab) or `unknown` (401, for example a page of an earlier start of the bridge).
-- A key that is brought a second time within its two minutes was read by somebody else, or clicked twice. Nobody can tell which, so everybody is out: all tokens end, the game that runs is closed with 4003,
-  and the terminal says so. A new address helps the person, and nobody else.
+- A key that is brought a second time within its two minutes was read by somebody else, or clicked twice. Nobody can tell which, so everybody is out: all tokens end, the game that runs is closed with 4003 and nothing
+  that it sends from then on counts, and the terminal says so. A new address helps the person, and nobody else.
 - The page gets `--bridge=ws://HOST/ws` and `--token=…` as arguments of the game. `hello` carries the same token once more, because here it opens every line until a newer load takes its place.
 
 **One game at a time.** The newest tab gets the seat. The old one is closed with 4001 at the moment when the new one opens its line, and its token ends with that, so the two cannot fight for it.
@@ -246,16 +246,17 @@ Stopping matters: after the bridge has ended, another program can listen on its 
 
 **Who is refused, for every request**
 
-- `Host` must be `127.0.0.1:PORT` or `localhost:PORT`. That keeps out a foreign page whose name points here. `quarterlife` itself only ever gives out `127.0.0.1`, because `localhost` can also mean `::1`, where somebody else may listen.
+- `Host` must be `127.0.0.1:PORT`. That keeps out a foreign page whose name points here. `localhost:PORT` is refused with a sentence that names the right address: a browser also looks for it at `::1`, where another user of the
+  machine may listen, and then takes their page and ours for one.
 - `Origin` must be `http://` and that same `Host`, for `/enter` and `/ws`, and a request without one is refused there. Elsewhere it may be missing, but not be another one. Without `--browser` the
   old rule holds: any `Origin` is refused.
 - What a browser marks as asked for by another site or another port (`Sec-Fetch-Site`) is refused, except for a link that opens the page. So are pages that are loaded ahead (`Sec-Purpose`), which would use the key up, and
   scripts that want to become a service worker (`Service-Worker`), which would outlive the bridge.
-- On Linux the bridge asks the system to whom the other end of a connection belongs, and hangs up on every other user of the machine except root. This is why the key may stand on a command line there, which everybody can read. On macOS the
-  address goes to the browser through the stdin of `osascript`, and on Windows other people cannot read a command line.
+- On Linux the bridge asks the system to whom the other end of a connection belongs, and hangs up on every other user of the machine except root, and on whoever has gone before it could ask. This is why the key may stand on a command line there, which everybody can read. If the system does
+  not tell, the address is only printed. On macOS it goes to the browser through the stdin of `osascript`, and on Windows other people cannot read a command line.
 - Connections that send their request slowly are closed after a few seconds, and with more than 64 at once the one that was quiet the longest goes.
 
-**Headers.** Every answer has `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy: require-corp`, `Cross-Origin-Resource-Policy: same-origin`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`,
+**Headers.** Every answer has `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy: require-corp`, `Cross-Origin-Resource-Policy: same-origin`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`, a `Permissions-Policy` that leaves only the microphone,
 no header that lets another origin read anything (no CORS), no cookie (those go to every port of the machine), and this policy, so the page has **no inline script or style**:
 
 ```
@@ -275,7 +276,9 @@ its settings and its microphone. The address in the terminal is the only true on
 **What this does not protect from**
 
 - Programs of the same person. They can read the key on the command line and be faster (then the page says that the key was used, and the terminal too), and they can read the files of the browser, where the token of a tab lies.
-- A program that sat on the port between two starts, while the person opened the page there. It can leave a service worker behind, which the browser then trusts as part of our page. The random port makes that unlikely, not impossible.
+- A program, also one of another user, that sat on the port between two starts while the browser looked there once. Any web page can make a browser look there, with one click of the person. The program can leave a service worker
+  behind, which the browser then trusts as part of our page, and which gets the next key. Whoever uses the machine can see which port it is. If the program still sits there at the next start, the bridge notices and moves.
+- A bridge that is killed or crashes says no goodbye, so the page goes on calling, and tells the next program on that port what the person says.
 - Extensions of the browser that may read every page.
 
 What a browser cannot do, the game leaves away: it does not end the bridge, and it has no other way to TUIOS than the socket.
@@ -300,3 +303,8 @@ bridge has just looked itself, and `human_nonce` never is. Every other refusal i
 
 `game/dev/fixtures/*.json` replays a session without a bridge: `{"timeline":[{"t":0.0,"msg":{…}}, …], "audio":{"exact spoken text":"res://…wav"}}`.
 `t` is in game seconds, so a movie render is deterministic. The fixture client answers `tts` from `audio`, or with synthetic babble and matching visemes.
+A film needs a tape that follows its scenes, so a fixture may also carry: `acts`, more timelines by name, which `Net.tape().cue("name")` plays from then on;
+`replies`, what comes of a sentence of the person: `{"exact sentence":{"text":"the answer","after":5.0,"message":"","now":"","screens":[{"t":0.8,"msg":{…}}]}}`;
+`voices`, a JSON file with more of `audio`; and `still:true`, which keeps the fixture from going on by itself after its end.
+In a timeline `{"t":…,"window":"id","change":{…}}` changes some keys of an agent. A key of `audio` may be `"voice|text"`, for a line that several people say,
+and its value `{"file":"res://…wav","visemes":[…]}`, with the shapes of the mouth as in a speech frame. How films are made: [tools/film/README.md](../tools/film/README.md).

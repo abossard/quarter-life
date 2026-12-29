@@ -1,4 +1,5 @@
 shader_type spatial;
+#include "res://core/plain.gdshaderinc"
 // A bed of coals: dark crust, glowing cracks that breathe.
 uniform float heat = 0.8;
 
@@ -31,7 +32,7 @@ void fragment() {
 	float crack = 1.0 - smoothstep(0.0, 0.2, sqrt(d2) - sqrt(d1));
 	float breathe = 0.6 + 0.4 * sin(TIME * (0.7 + id) + id * 40.0);
 	float glow = (crack * 0.75 + step(0.62, id) * 0.4 * breathe) * heat;
-	ALBEDO = mix(vec3(0.03, 0.022, 0.018), vec3(0.14, 0.12, 0.11), step(0.8, id) * 0.5);
-	EMISSION = mix(vec3(0.8, 0.04, 0.0), vec3(1.0, 0.33, 0.05), min(glow, 1.0)) * glow * 0.95;
+	ALBEDO = to_screen(mix(vec3(0.03, 0.022, 0.018), vec3(0.14, 0.12, 0.11), step(0.8, id) * 0.5));
+	EMISSION = to_screen(mix(vec3(0.8, 0.04, 0.0), vec3(1.0, 0.33, 0.05), min(glow, 1.0)) * glow * 0.95);
 	ROUGHNESS = 0.95;
 }

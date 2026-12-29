@@ -15,6 +15,7 @@ var region := NavigationRegion3D.new()
 var _far := Node3D.new()           ## a few cheap lights for those who look from another storey; the flames and tubes that go with them always show
 var _titles := Node3D.new()
 var _guides := Node3D.new()
+var _low := Node3D.new()           ## outer walls, floor and doors: what cannot be seen from below
 var _banners := Node3D.new()
 var _top := false
 var _turrets: Array[StairTurret] = []
@@ -36,18 +37,24 @@ func build(floor_title: String, top: bool) -> void:
 	add_child(near)
 	add_child(_far)
 	add_child(_banners)
-	_stones()
+	add_child(_low)
+	await _stones()
 	_occlude()
 	_collide()
+	await Breath.take()
 	_build_turrets()
+	await Breath.take()
 	for slot in FloorPlan.slots_of(index):
 		var p := RoomPortal.new(index, slot)
 		p.transform = slot_transform(slot)
-		add_child(p)
+		p.framed = true
+		_low.add_child(p)
 		portals[slot] = p
+		await Breath.take()
 	_lamps()
+	await Breath.take()
 	_probe()
-	_furnish()
+	await _furnish()
 	near.add_child(_titles)
 	near.add_child(_guides)
 	set_title(floor_title)
@@ -71,10 +78,13 @@ func _stones() -> void:
 	for side in 4:
 		var b := KeepParts.side_basis(side)
 		var rail := "none" if index == 0 else ("lift" if side == 3 else "full")
-		for m: Mesh in [KeepParts.arcade(rail), KeepParts.wall(_centre_of(side)), KeepParts.vaults(), KeepParts.corner("stair" if side % 2 == 0 else "vault")]:
-			_put(self, m, b)
+		var doors: Array = FloorPlan.slots_of(index).filter(func(slot: String) -> bool: return slot[0] == "NESW"[side]).map(func(slot: String) -> float: return -KeepParts.SLOT_X if slot[1] == "1" else KeepParts.SLOT_X)
+		# In few pieces, but one for each side: a renderer that gives a mesh only its best lamps then finds the right ones.
+		_put(self, KeepParts.upper(rail, side % 2 == 0), b)
+		await Breath.take()
+		_put(_low, KeepParts.lower(_centre_of(side), doors, index > 0 and side % 2 == 0), b)
 		_put(near, KeepParts.tech(), b)
-	_put(self, KeepParts.paving(index > 0), Basis.IDENTITY)
+		await Breath.take()
 
 func _put(to: Node3D, mesh: Mesh, b: Basis) -> MeshInstance3D:
 	var mi := MeshInstance3D.new()
@@ -246,7 +256,7 @@ func _moonlight(b: Basis) -> void:
 	s.light_specular = 0.3
 	s.position = b * Vector3(0.0, 6.6, -16.2)
 	s.basis = b * Basis.looking_at(Vector3(0.0, -5.0, 7.0))
-	s.shadow_enabled = Settings.quality >= 1
+	Shades.wish(s, 1)
 	s.shadow_caster_mask = 1
 	s.light_projector = _window_cookie()
 	near.add_child(s)
@@ -283,7 +293,7 @@ func _process(delta: float) -> void:
 	var on := 1.0 if n > -0.55 else 0.12
 	for l in _tubes:
 		l.light_energy = 1.1 * on
-	_flicker_mat.emission_energy_multiplier = 4.0 * on + 0.05
+	_flicker_mat.emission_energy_multiplier = Mats.energy(4.0 * on + 0.05)
 
 # --- signs --------------------------------------------------------------------------------------------------------------
 
@@ -429,6 +439,7 @@ func _furnish() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 4096 + index * 17
 	_west_wall()
+	await Breath.take()
 	for side in 4:
 		var b := KeepParts.side_basis(side)
 		match _centre_of(side):
@@ -438,9 +449,12 @@ func _furnish() -> void:
 					_notices(b, rng)
 		if not (side == 2 and index == 0):
 			_wall_kit(b, side)
+		await Breath.take()
 	var sets: Array[Callable] = [_coffee, _stores, _machine, _library]
 	sets[index % 4].call(KeepParts.side_basis(3))
+	await Breath.take()
 	sets[(index + 2) % 4].call(KeepParts.side_basis(1))
+	await Breath.take()
 	for side: int in [0, 2]:
 		_stair_signs(KeepParts.side_basis(side))
 	_say_where_stairs_go()
@@ -721,8 +735,10 @@ func _steam(at: Vector3) -> void:
 # --- what is drawn ----------------------------------------------------------------------------------------------------------
 
 ## here: the person is on this storey. seen: some of it shows across the well.
-func show_as(here: bool, seen: bool) -> void:
+## below: the eye is lower than this floor. Its own edge hides the outer walls with their doors then, and all that stands there.
+func show_as(here: bool, seen: bool, below := false) -> void:
 	visible = here or seen
+	_low.visible = here or not below
 	_far.visible = seen and not here
 	if near.visible != here:
 		near.visible = here

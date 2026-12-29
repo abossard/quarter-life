@@ -67,7 +67,7 @@ func _process(delta: float) -> void:
 	_lag = _lag.lerp(turn.limit_length(5.0), 1.0 - exp(-11.0 * delta))
 	var flicker := 0.0 if Settings.calm else sin(_time * 11.0) * 0.04 + sin(_time * 27.0) * 0.03
 	_glow.light_energy = (0.62 + flicker * 2.0) * _raise
-	_flame.emission_energy_multiplier = (5.0 + flicker * 14.0) * _raise
+	_flame.emission_energy_multiplier = Mats.energy((5.0 + flicker * 14.0) * _raise)
 	_place()
 
 func _place() -> void:
@@ -169,7 +169,7 @@ static func _brass() -> StandardMaterial3D:
 	# There is no sky in this hand's light to mirror.
 	m.emission_enabled = true
 	m.emission = Color("#5A3A12")
-	m.emission_energy_multiplier = 0.35
+	m.emission_energy_multiplier = Mats.energy(0.35)
 	return m
 
 ## The person's own arm, as with the crowbar, but the left one.

@@ -27,11 +27,9 @@ static func place() -> Transform3D:
 func build() -> void:
 	name = "OfficeShell"
 	transform = place()
-	_floor_and_ceiling()
-	_walls()
-	_screen()
-	_window()
-	_collide()
+	for part: Callable in [_floor_and_ceiling, _walls, _screen, _window, _collide]:
+		part.call()
+		await Breath.take()
 
 ## Walls of the room, for whoever hangs something on them: +Z into the room, X to the right as one looks at the wall.
 static func wall_frame(which: String) -> Transform3D:
@@ -269,7 +267,7 @@ static func lit_glass() -> StandardMaterial3D:
 	m.albedo_color = Color(0.86, 0.60, 0.28, 0.20)
 	m.emission_enabled = true
 	m.emission = Color(1.0, 0.62, 0.24)
-	m.emission_energy_multiplier = 0.16
+	m.emission_energy_multiplier = Mats.energy(0.16)
 	m.roughness = 0.12
 	m.metallic = 0.2
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED

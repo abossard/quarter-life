@@ -22,7 +22,7 @@ func _ready() -> void:
 
 ## Coming back within two minutes needs no introduction.
 func _is_news(id: String) -> bool:
-	var now := Time.get_ticks_msec()
+	var now := int(Store.played * 1000.0)
 	var news: bool = now - int(_seen.get(id, -999999)) > 120000
 	_seen[id] = now
 	return news

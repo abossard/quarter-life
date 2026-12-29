@@ -97,7 +97,7 @@ func _match_lights(halo: bool, beam: bool) -> void:
 		_beam.spot_angle_attenuation = 1.9
 		_beam.light_volumetric_fog_energy = 3.5
 		# Without shadows the beam would sweep through the wall into the next room.
-		_beam.shadow_enabled = Settings.quality >= 1
+		Shades.wish(_beam, 1)
 		_beam.shadow_bias = 0.06
 		_beam.distance_fade_enabled = true
 		_beam.distance_fade_begin = 22.0

@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode unshaded;
+#include "res://core/plain.gdshaderinc"
 // What one sees through the leaded window of the office: the sky of the keep, the edge of the moor, and a few lamps far
 // below. It is found by the direction of the look, so that it moves behind the panes like something that is far away.
 uniform sampler2D panorama : source_color, filter_linear, repeat_enable;
@@ -30,14 +31,14 @@ void fragment() {
 	d = normalize(d);
 	float az = atan(d.z, d.x);
 	float up = d.y;
-	vec3 photo = texture(panorama, vec2(az / 6.28318 + 0.5, acos(clamp(up, -1.0, 1.0)) / 3.14159)).rgb;
+	vec3 photo = to_light(texture(panorama, vec2(az / 6.28318 + 0.5, acos(clamp(up, -1.0, 1.0)) / 3.14159))).rgb;
 	float light = dot(photo, vec3(0.3, 0.55, 0.15));
-	vec3 sky = mix(horizon, zenith, pow(clamp(up, 0.0, 1.0), 0.45)) * clamp(0.5 + light * 3.4, 0.5, 1.6);
+	vec3 sky = mix(to_light(horizon), to_light(zenith), pow(clamp(up, 0.0, 1.0), 0.45)) * clamp(0.5 + light * 3.4, 0.5, 1.6);
 	sky += max(photo - vec3(0.24), vec3(0.0)) * 3.0;
 	float ridge = -0.035 + 0.055 * soft(az * 7.0 + 2.0) + 0.018 * soft(az * 31.0);
 	float far_ridge = 0.02 + 0.07 * soft(az * 4.0 + 9.0);
-	vec3 c = mix(sky, mix(horizon, moor, 0.55), smoothstep(far_ridge + 0.004, far_ridge - 0.004, up));
-	vec3 ground = mix(moor, horizon * 0.42, smoothstep(-0.30, -0.02, up) * 0.5);
+	vec3 c = mix(sky, mix(to_light(horizon), to_light(moor), 0.55), smoothstep(far_ridge + 0.004, far_ridge - 0.004, up));
+	vec3 ground = mix(to_light(moor), to_light(horizon) * 0.42, smoothstep(-0.30, -0.02, up) * 0.5);
 	c = mix(c, ground, smoothstep(ridge + 0.004, ridge - 0.004, up));
 	// Lamps of a village under the ridge.
 	vec2 g = vec2(az * 46.0, up * 60.0);
@@ -52,5 +53,5 @@ void fragment() {
 	c *= tint * (0.90 + 0.18 * hash(id + 1.7));
 	// Cold air stands in the corners of the panes.
 	c += vec3(0.05, 0.06, 0.08) * smoothstep(0.30, 0.48, max(in_cell.x, in_cell.y));
-	ALBEDO = mix(c * 1.15, vec3(0.012, 0.013, 0.016), lead);
+	ALBEDO = to_screen(mix(c * 1.15, vec3(0.012, 0.013, 0.016), lead));
 }

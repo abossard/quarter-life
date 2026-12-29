@@ -89,7 +89,7 @@ func _show(id: String, act: float) -> void:
 		else:
 			_shown = STAND_IN.new()
 			add_child(_shown)
-			_shown.build(id)
+			await _shown.build(id)
 			_theme = _shown.theme
 			_depth = STAND_IN.D
 		_id = id

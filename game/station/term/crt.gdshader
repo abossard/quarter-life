@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode specular_schlick_ggx;
+#include "res://core/plain.gdshaderinc"
 // The glass of a CRT. Reads a pane as cells (see TermGrid) and draws it at any size: glyphs near, a thumbnail far away.
 
 uniform sampler2D cells : filter_nearest, repeat_disable;
@@ -81,14 +82,14 @@ vec3 pane(vec2 uv, out float ink_level) {
 		float on = smoothstep(0.42, 0.48, abs(fract(TIME * 0.55 + seed) - 0.5) + 0.22) * (1.0 - reading * 0.15);
 		on = max(on, calm);
 		fg = mix(fg, bg, on);
-		bg = mix(bg, phosphor, on);
+		bg = mix(bg, to_light(phosphor), on);
 	}
 	vec3 near = mix(bg, fg, ink);
-	vec3 far = textureLod(thumb, p, max(0.0, log2(per_px * 1.2))).rgb;
+	vec3 far = to_light(textureLod(thumb, p, max(0.0, log2(per_px * 1.2)))).rgb;
 	if (here) { far = mix(far, bg, 0.8); }
 	vec3 col = mix(far, near, smoothstep(1.5, 3.4, 1.0 / per_px));
 	// Light that the phosphor spreads into the glass around the letters.
-	vec3 haze = textureLod(thumb, p, 0.6).rgb * 0.16 + textureLod(thumb, p, 2.6).rgb * 0.13;
+	vec3 haze = to_light(textureLod(thumb, p, 0.6)).rgb * 0.16 + to_light(textureLod(thumb, p, 2.6)).rgb * 0.13;
 	return (col + haze * (1.0 - reading * 0.45)) * mask;
 }
 
@@ -131,12 +132,12 @@ void fragment() {
 			if (mode == 2) {
 				vec3 snow = static_noise(raster);
 				// The snow keeps away from the letters.
-				vec3 near = textureLod(thumb, (raster - 0.5) / fit + 0.5, 1.7).rgb;
+				vec3 near = to_light(textureLod(thumb, (raster - 0.5) / fit + 0.5, 1.7)).rgb;
 				float words = smoothstep(0.012, 0.07, max(near.r, max(near.g, near.b)));
 				col = max(col * 1.5, snow * 0.8 * (1.0 - 0.93 * words));
 			}
 		}
-		col += phosphor * mix(0.011, 0.0035, smoothstep(0.6, 1.0, level));   // black level of a tube that is on
+		col += to_light(phosphor) * mix(0.011, 0.0035, smoothstep(0.6, 1.0, level));   // black level of a tube that is on
 	}
 	float lines = 230.0;
 	float per_line = 1.0 / max(fwidth(uv.y) * lines, 1e-4);
@@ -167,8 +168,8 @@ void fragment() {
 	float rim = 0.045 + 0.95 * pow(1.0 - clamp(dot(view, NORMAL), 0.0, 1.0), 5.0);
 	vec3 room = vec3(0.16, 0.24, 0.4) * arch * bars * 0.9 + vec3(1.0, 0.55, 0.22) * lamp * 1.4 + vec3(0.02, 0.028, 0.045);
 
-	ALBEDO = vec3(0.012, 0.014, 0.015);
+	ALBEDO = to_screen(vec3(0.012, 0.014, 0.015));
 	ROUGHNESS = 0.14;
 	SPECULAR = 0.55 * (1.0 - reading * 0.85);
-	EMISSION = col * level * mix(1.75, 1.3, reading) + room * rim * (1.0 - reading * 0.85);
+	EMISSION = to_screen(col * level * mix(1.75, 1.3, reading) + room * rim * (1.0 - reading * 0.85));
 }

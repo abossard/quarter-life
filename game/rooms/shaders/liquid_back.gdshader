@@ -1,6 +1,7 @@
 shader_type spatial;
 // The far wall of a lit tank. Opaque and bright, so that whatever floats in front of it is a silhouette.
 render_mode unshaded, cull_front, shadows_disabled, fog_disabled;
+#include "res://core/plain.gdshaderinc"
 
 uniform vec3 color : source_color = vec3(0.45, 1.0, 0.2);
 uniform float glow = 1.0;
@@ -33,7 +34,7 @@ void fragment() {
 	float swirl = noise(p + noise(p * 1.7 + phase * 0.06) * 1.6);
 	float veil = smoothstep(0.35, 0.8, swirl);
 	float lamp = 0.35 + 0.9 * exp(-(1.0 - v) * 3.2) + 0.35 * exp(-v * 5.0);
-	vec3 deep = color * vec3(0.18, 0.42, 0.55);
-	vec3 c = mix(deep, color, clamp(lamp * 0.7 + veil * 0.35, 0.0, 1.0));
-	ALBEDO = c * glow * thick * (lamp + veil * 0.45);
+	vec3 deep = to_light(color) * vec3(0.18, 0.42, 0.55);
+	vec3 c = mix(deep, to_light(color), clamp(lamp * 0.7 + veil * 0.35, 0.0, 1.0));
+	ALBEDO = to_screen(c * glow * thick * (lamp + veil * 0.45));
 }

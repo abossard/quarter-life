@@ -241,7 +241,7 @@ func _draw_beam() -> void:
 	_beam.draw_polygon(PackedVector2Array([lens, top, low]), PackedColorArray([c, out, out]))
 	for i in 5:
 		var t := (i + 0.5) / 5.0
-		var wave := 0.0 if Settings.calm else sin(Time.get_ticks_msec() * 0.0011 + i * 2.1) * 0.03
+		var wave := 0.0 if Settings.calm else sin(Store.played * 1.1 + i * 2.1) * 0.03
 		var a := top.lerp(low, clampf(t + wave - 0.03, 0.0, 1.0))
 		var b := top.lerp(low, clampf(t + wave + 0.03, 0.0, 1.0))
 		_beam.draw_polygon(PackedVector2Array([lens, a, b]), PackedColorArray([Glass.fade(c, 0.8), out, out]))

@@ -28,7 +28,7 @@ static func surface(name: String, paint: Color) -> Material:
 			glass.clearcoat_enabled = true
 			glass.emission_enabled = true
 			glass.emission = Color("#0E3B28")
-			glass.emission_energy_multiplier = 0.35
+			glass.emission_energy_multiplier = Mats.energy(0.35)
 			m = glass
 		"lamp": m = Mats.glow(Color("#FFE2B0"), 3.2)
 		"brim":

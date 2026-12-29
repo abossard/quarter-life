@@ -1,4 +1,5 @@
 shader_type spatial;
+#include "res://core/plain.gdshaderinc"
 // The painted strip over the columns of the task board, with a mark for each: an empty box, a ring that runs, an eye glass, a tick.
 #include "res://station/state_glyph.gdshaderinc"
 
@@ -23,7 +24,7 @@ void fragment() {
 	vec3 mark = column == 0 ? vec3(0.80, 0.62, 0.36) : (column == 1 ? vec3(0.10, 0.75, 0.32) : (column == 2 ? vec3(1.0, 0.42, 0.06) : vec3(0.25, 0.62, 0.95)));
 	vec3 paint = vec3(0.030, 0.045, 0.038) * (0.85 + 0.15 * sin(UV.x * 160.0) * sin(UV.y * 9.0));
 	float line = step(abs(fract(x + 0.5) - 0.5), 0.006);
-	ALBEDO = mix(mix(paint, vec3(0.35, 0.20, 0.06), line), mark, ink);
+	ALBEDO = to_screen(mix(mix(paint, vec3(0.35, 0.20, 0.06), line), mark, ink));
 	ROUGHNESS = mix(0.55, 0.4, ink);
-	EMISSION = mark * ink * 0.35;
+	EMISSION = to_screen(mark * ink * 0.35);
 }

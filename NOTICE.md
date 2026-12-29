@@ -9,6 +9,7 @@ Each folder with outside parts has a `CREDITS.txt` with addresses, versions and 
 | Fonts Cinzel, Rajdhani, VT323, JetBrains Mono Nerd Font | their authors | SIL OFL 1.1 | `game/assets/fonts`, `game/level/fonts` |
 | Outline of the continents | Natural Earth, through world-atlas | public domain, ISC | `game/rooms/themes/signals_room.gd` |
 | Sounds and music | made for this project by the recipes in `tools/audio` | MIT, as the project | `game/audio` |
+| Spoken lines of the films and of the demo | made for this project with the voices below: Piper, trained on LibriTTS-R and on the CSTR VCTK Corpus | CC BY 4.0 | `game/dev/film/voices` |
 
 Linked into the program:
 

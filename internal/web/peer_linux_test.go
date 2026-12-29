@@ -1,32 +1,44 @@
 package web
 
 import (
+	"net"
 	"net/http"
 	"net/netip"
 	"os"
 	"os/exec"
+	"runtime"
 	"strings"
 	"syscall"
 	"testing"
 )
 
 func TestOwnerOf(t *testing.T) {
-	const list = `  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode
-   0: 0100007F:5BA0 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1000        0 1 1 0 100 0 0 10 0
-   1: 0100007F:5BA0 0100007F:C350 01 00000000:00000000 00:00000000 00000000  1000        0 2 1 0 20 4 30 10 -1
-   2: 0100007F:C350 0100007F:5BA0 01 00000000:00000000 00:00000000 00000000  1001        0 3 1 0 20 4 30 10 -1
-   3: 0100007F:C351 0100007F:5BA0 06 00000000:00000000 03:00000000 00000000     0        0 0 3 0
-   4: 0000000000000000FFFF00000100007F:C352 0000000000000000FFFF00000100007F:5BA0 01 00000000:00000000 00:00000000 00000000  1002        0 4 1 0
-   junk
-`
-	ours := netip.MustParseAddrPort("127.0.0.1:23456")
-	for end, want := range map[string][3]int{
-		"127.0.0.1:50000": {1001, 1, 1}, "127.0.0.1:50001": {0, 0, 1}, "127.0.0.1:50002": {1002, 1, 1}, "[::ffff:127.0.0.1]:50000": {1001, 1, 1}, "127.0.0.1:50003": {0, 0, 0},
-	} {
-		uid, open, found := ownerOf(list, netip.MustParseAddrPort(end), ours)
-		if uid != want[0] || open != (want[1] == 1) || found != (want[2] == 1) {
-			t.Errorf("%s: %d %v %v", end, uid, open, found)
+	if !canTell() {
+		t.Skip("this kernel does not tell")
+	}
+	l, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	for _, network := range []string{"tcp4", "tcp"} {
+		c, err := net.Dial(network, l.Addr().String())
+		if err != nil {
+			t.Fatal(err)
 		}
+		here, err := l.Accept()
+		if err != nil {
+			t.Fatal(err)
+		}
+		theirs, ours := addrOf(here.RemoteAddr()), addrOf(here.LocalAddr())
+		if uid, open, err := ownerOf(theirs, ours); uid != os.Getuid() || !open || err != nil {
+			t.Errorf("my own end belongs to %d, %v, %v", uid, open, err)
+		}
+		_ = c.Close()
+		if uid, open, err := ownerOf(theirs, ours); uid != 0 || open || err != nil {
+			t.Errorf("an end that was closed belongs to %d, %v, %v", uid, open, err)
+		}
+		_ = here.Close()
 	}
 }
 
@@ -60,5 +72,51 @@ func TestAnotherUserOfTheMachine(t *testing.T) {
 	}
 	if a := r.ask("GET", "/", ""); a.status != http.StatusOK {
 		t.Errorf("the page: %d", a.status)
+	}
+}
+
+// Another user who does not wait for an answer. What they sent can be read when they have gone, and it would use the key up
+// and put the person out.
+func TestAnotherUserWhoHangsUpAtOnce(t *testing.T) {
+	if os.Getuid() != 0 {
+		t.Skip("only root can become somebody else")
+	}
+	r := newRig(t, nil)
+	key := r.key()
+	ask := "POST /enter HTTP/1.1\r\nHost: " + r.host + "\r\nOrigin: http://" + r.host + "\r\nContent-Length: 26\r\n\r\n" + key
+	for _, linger := range []int{0, 1} { // With 0 the connection is cut off, else it ends as usual.
+		var failed error
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			runtime.LockOSThread() // And never unlocked, so this thread ends with its user.
+			if _, _, no := syscall.RawSyscall(syscall.SYS_SETRESUID, 65534, 65534, 65534); no != 0 {
+				failed = no
+				return
+			}
+			for range 100 {
+				fd, err := syscall.Socket(syscall.AF_INET, syscall.SOCK_STREAM|syscall.SOCK_CLOEXEC, 0)
+				if err != nil {
+					failed = err
+					return
+				}
+				to := netip.MustParseAddrPort(r.host)
+				_ = syscall.SetsockoptLinger(fd, syscall.SOL_SOCKET, syscall.SO_LINGER, &syscall.Linger{Onoff: int32(1 - linger)})
+				if failed = syscall.Connect(fd, &syscall.SockaddrInet4{Port: int(to.Port()), Addr: to.Addr().As4()}); failed == nil {
+					_, _ = syscall.Write(fd, []byte(ask))
+				}
+				_ = syscall.Close(fd)
+				if failed != nil {
+					return
+				}
+			}
+		}()
+		<-done
+		if failed != nil {
+			t.Fatal(failed)
+		}
+	}
+	if token, why := r.enter(key); token == "" {
+		t.Errorf("the key of the person is %s", why)
 	}
 }

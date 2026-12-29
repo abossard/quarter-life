@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley;
+#include "res://core/plain.gdshaderinc"
 // The banner of a guild: a field of one or two colours, a gold hem and an emblem, all from the name of the group.
 #include "res://station/state_glyph.gdshaderinc"
 
@@ -80,16 +81,16 @@ void fragment() {
 	if (division == 2) { part = smoothstep(w, -w, abs(at.y - 1.18 - (abs(at.x) - 0.2) * 0.7) - 0.10); }
 	if (division == 3) { part = smoothstep(w, -w, abs(at.y - 0.95 - at.x * 1.5) - 0.17); }
 	if (division == 4) { part = smoothstep(w, -w, abs(at.y - 1.36) - 0.10); }
-	vec3 other = division == 1 ? field * 0.42 : mix(field * 0.4, second, 0.72);
-	vec3 col = mix(field, other, part);
+	vec3 other = division == 1 ? to_light(field) * 0.42 : mix(to_light(field) * 0.4, to_light(second), 0.72);
+	vec3 col = mix(to_light(field), other, part);
 	// The emblem lies on a round shield, so that it is clear on every field.
 	vec2 p = vec2(at.x, 0.72 - at.y) / 0.27;
 	float disc = smoothstep(-w * 4.0, w * 4.0, 1.16 - length(p));
 	float ring = smoothstep(-w * 4.0, w * 4.0, 0.055 - abs(length(p) - 1.16));
 	vec3 gold = vec3(0.70, 0.42, 0.10);
-	col = mix(col, field * 0.30, disc);
+	col = mix(col, to_light(field) * 0.30, disc);
 	float ink = smoothstep(-w * 3.7, w * 3.7, device(p));
-	vec3 thread = mix(gold, second, 0.35);
+	vec3 thread = mix(gold, to_light(second), 0.35);
 	col = mix(col, max(thread, vec3(0.18)), max(ink * disc, ring));
 	float hem = smoothstep(w, -w, abs(to_edge - 0.040) - 0.010) + smoothstep(0.012 + w, 0.012 - w, to_edge) + smoothstep(w, -w, abs(at.y - 0.07) - 0.008);
 	hem = clamp(hem, 0.0, 1.0);
@@ -100,6 +101,7 @@ void fragment() {
 	float metal = max(max(hem, ring), ink * disc);
 	ROUGHNESS = mix(0.92, 0.5, metal);
 	METALLIC = metal * 0.35;
-	EMISSION = col * mix(0.05, 0.12, metal) * (1.0 - 0.55 * deep);
-	if (!FRONT_FACING) { NORMAL = -NORMAL; ALBEDO = field * 0.3; }
+	EMISSION = to_screen(col * mix(0.05, 0.12, metal) * (1.0 - 0.55 * deep));
+	if (!FRONT_FACING) { NORMAL = -NORMAL; ALBEDO = to_light(field) * 0.3; }
+	ALBEDO = to_screen(ALBEDO);
 }

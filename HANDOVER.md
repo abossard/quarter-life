@@ -39,8 +39,21 @@ So do this first, in this order, and write down what you see:
 people at their desks with a live terminal; phone calls, loudspeaker and announcer; speaking or typing to somebody and getting
 the answer read out; approving and denying; the manager in the bridge with names, looks and plain requests. More than 300 tests of the game and all Go tests pass.
 
-**In the browser** the same game runs with Godot's plainer renderer: as a demo on any web server (`tools/web.sh`, and `.github/workflows/pages.yml` puts it on the
-project's page) and live with `quarterlife --browser`. It was seen running in Chromium without a GPU only. Its speed on a real GPU, Safari and Firefox are open.
+**In the browser** the same game runs with Godot's plainer renderer. As a demo on any web server: `tools/web.sh` makes it, and
+`.github/workflows/pages.yml` puts it on the project's page. The castle itself was seen running in Chromium on a processor only, so its speed on a real GPU is open.
+Live with your own TUIOS: `quarterlife --browser`, also with `demo` or `--fixture NAME`, serves the web pack and opens it. The code is in `internal/web` and `cmd/quarterlife/browser.go`, the contract in
+[docs/PROTOCOL.md](docs/PROTOCOL.md#in-a-browser). Proven on Linux: 33 checks in a real Chromium with a stand-in page, attacks of foreign pages included (`go test -run Chromium ./internal/web`, needs Playwright);
+a real other user of the machine who has read the key; and a tiny Godot game with the real `net.gd` against the demo (reload, a second tab, the end of the bridge, sound made, a pretend microphone heard).
+All that was Chromium without a window. The page of the tiny game had a `play.js` that asks `/enter` on every load, as the contract says.
+The whole game ran there once: it came in, got the rooms of the demo and drew the board where the keep is built, up to 40 %. After 50 seconds the page gave no sign of life any more, for more than four minutes.
+Whether that is only a machine without a graphics card or a real hang, nobody knows yet. **Look at this first.**
+**Not proven**, please look at it on the Mac:
+
+- That macOS opens the page by itself. The address goes to `osascript` over stdin, so that nobody sees it in `ps`. If nothing opens, press Enter in the terminal and open the address yourself.
+- Safari: whether it takes `http://127.0.0.1` for safe enough for the microphone, keeps files of 20 MB for a reload, and lets WebAssembly run under our policy. Firefox: the same.
+- Windows, and a Linux inside of Windows.
+- That settings and the permission for the microphone survive a new start of the bridge. The port stays the same for that, and the test sees it do so.
+- On macOS the bridge cannot ask the system who knocks, as it does on Linux. There only the key keeps other users out. That is enough as long as it is on no command line.
 
 **Still being worked on** in the cloud session that wrote this, so please do not start on it: the look and the speed in the browser, small things in the manager's
 office and in build mode, films for the README.
@@ -53,8 +66,8 @@ when a program in a plain shell starts.
 
 - Approving, denying and answering were only tried with scripted agents. With 0.13.3 a dialog whose beginning the bridge does not find on the screen can only be denied
   from the game: that holds for one that is higher than its pane, and for agents other than Claude Code, Codex and those that draw a frame around it.
-- Two ways in which the game could hang, at its end and before its first picture, are found and mended on Linux. If it hangs on the Mac, `sample Godot` in a
-  terminal shows where.
+- Two ways in which the game could hang, at its end and before its first picture, are found and out of the way (docs/DESIGN.md, Performance). If it hangs on the
+  Mac, `sample Godot` in a terminal shows where.
 - Some people in the recorded world (`--fixture keep`) do not fit their pronouns. The live game does not have this.
 - A room without a look of its own takes its kind and its colour from the name of the session, so both change when the session is renamed.
 - A door's sound is longer than its movement. The hair of the people looks blocky from very near.

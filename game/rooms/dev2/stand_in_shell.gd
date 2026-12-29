@@ -24,7 +24,9 @@ func build(id: String, desks := true, size := Vector3(W, 0, D)) -> void:
 	var strips: Array[AABB] = [
 		AABB(Vector3(-w / 2, 0, -d + FOCAL), Vector3(1, h, d - FOCAL - 1.5)),
 		AABB(Vector3(w / 2 - 1, 0, -d + FOCAL), Vector3(1, h, d - FOCAL - 1.5))]
-	theme.dress(AABB(Vector3(-w / 2, 0, -d), Vector3(w, h, FOCAL)), strips)
+	theme.set_process(false)   # as Room does: it is not complete yet
+	await theme.dress(AABB(Vector3(-w / 2, 0, -d), Vector3(w, h, FOCAL)), strips)
+	theme.set_process(true)
 	if desks:
 		for x: float in [-3.4, 0.0, 3.4]:
 			for z: float in [-4.6, -8.6]:

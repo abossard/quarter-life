@@ -130,7 +130,7 @@ func footstep(surface: String, node: Node3D, strength := 1.0) -> void:
 ## A step of your own.
 func step(surface: String, strength := 1.0) -> void:
 	# Whoever wires the player twice hears it once.
-	var now := Time.get_ticks_msec()
+	var now := int(Store.played * 1000.0)
 	if now - _last_step < 60:
 		return
 	_last_step = now

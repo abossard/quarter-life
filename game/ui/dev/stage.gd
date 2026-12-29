@@ -146,7 +146,7 @@ func _stand_in_desk(ws: Workstation, window: String) -> void:
 	m.emission_enabled = true
 	m.albedo_color = Color.BLACK
 	m.emission_texture = view.get_texture()
-	m.emission_energy_multiplier = 1.4
+	m.emission_energy_multiplier = Mats.energy(1.4)
 	quad.material_override = m
 	ws.screen.add_child(quad)
 	ws.screen.position = Vector3(-0.1, 1.12, -0.1)

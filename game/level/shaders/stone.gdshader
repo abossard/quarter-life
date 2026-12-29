@@ -1,4 +1,5 @@
 shader_type spatial;
+#include "res://core/plain.gdshaderinc"
 // Large masonry and metal of the keep. Triplanar in the world (or in the object, for things that move), with what a plain
 // PBR material lacks at this size: patches of tone and damp so that tiles do not repeat, soot under vaults and grime at the
 // foot of every wall (storeys are a fixed height, so the shader knows where feet are), and painted hazard stripes.
@@ -48,25 +49,25 @@ void fragment() {
 	vec3 nw = vec3(0.0);
 	// Most surfaces face one axis, so most pixels take one set of samples.
 	if (w.x > 0.02) {
-		col += textureGrad(albedo_tex, ux, dxx, dyx).rgb * w.x;
+		col += to_light(textureGrad(albedo_tex, ux, dxx, dyx)).rgb * w.x;
 		orm += textureGrad(orm_tex, ux, dxx, dyx).rgb * w.x;
 		vec2 t = textureGrad(normal_tex, ux, dxx, dyx).xy * 2.0 - 1.0;
 		nw += vec3(n.x, n.y + t.y * bump, n.z + t.x * bump * sign(n.x)) * w.x;
 	}
 	if (w.y > 0.02) {
-		col += textureGrad(albedo_tex, uy, dxy, dyy).rgb * w.y;
+		col += to_light(textureGrad(albedo_tex, uy, dxy, dyy)).rgb * w.y;
 		orm += textureGrad(orm_tex, uy, dxy, dyy).rgb * w.y;
 		vec2 t = textureGrad(normal_tex, uy, dxy, dyy).xy * 2.0 - 1.0;
 		nw += vec3(n.x + t.x * bump, n.y, n.z - t.y * bump * sign(n.y)) * w.y;
 	}
 	if (w.z > 0.02) {
-		col += textureGrad(albedo_tex, uz, dxz, dyz).rgb * w.z;
+		col += to_light(textureGrad(albedo_tex, uz, dxz, dyz)).rgb * w.z;
 		orm += textureGrad(orm_tex, uz, dxz, dyz).rgb * w.z;
 		vec2 t = textureGrad(normal_tex, uz, dxz, dyz).xy * 2.0 - 1.0;
 		nw += vec3(n.x - t.x * bump * sign(n.z), n.y + t.y * bump, n.z) * w.z;
 	}
 	float lum = dot(col, vec3(0.3, 0.55, 0.15));
-	col = mix(col * tint, clamp(lum * 1.7, 0.25, 1.35) * tint, recolor);
+	col = mix(col * to_light(tint), clamp(lum * 1.7, 0.25, 1.35) * to_light(tint), recolor);
 
 	vec2 mu = w.y > 0.5 ? pos.xz : (w.x > w.z ? pos.zy : pos.xy);
 	float m1 = texture(macro_tex, mu * 0.071).r;
@@ -98,7 +99,7 @@ void fragment() {
 		col *= 1.0 - 0.45 * wet;
 		nw = mix(nw, n, wet * 0.8);
 	}
-	ALBEDO = col;
+	ALBEDO = to_screen(col);
 	AO = orm.r;
 	AO_LIGHT_AFFECT = 0.3;
 	ROUGHNESS = clamp(r, 0.05, 1.0);

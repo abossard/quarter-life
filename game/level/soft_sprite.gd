@@ -36,7 +36,7 @@ static func quad(size: float, glow := 0.0) -> QuadMesh:
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
 		m.disable_fog = true
-		m.albedo_color = Color(glow, glow, glow, 1)
+		m.albedo_color = Moods.added(Color(glow, glow, glow, 1))
 	else:
 		m.proximity_fade_enabled = true
 		m.proximity_fade_distance = 0.5

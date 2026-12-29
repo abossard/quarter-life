@@ -25,7 +25,7 @@ const (
 const howToGet = "Make one with tools/web.sh in a checkout of Quarter-Life, or name the folder of a finished one with --pack."
 
 // FindPack returns the folder of the web pack. It looks at explicit, $QUARTERLIFE_WEB, a folder "web" beside the program,
-// and build/web of the checkout that the program or the current folder is in.
+// and build/web of the checkout that the program or the current folder is in, if that belongs to the person.
 func FindPack(explicit string) (string, error) {
 	for _, from := range []struct{ what, dir string }{{"--pack", explicit}, {"QUARTERLIFE_WEB", os.Getenv("QUARTERLIFE_WEB")}} {
 		if from.dir == "" {
@@ -45,15 +45,24 @@ func FindPack(explicit string) (string, error) {
 		places = append(places, filepath.Join(bin, "web"), filepath.Join(bin, "..", "share", "quarterlife", "web"))
 		places = append(places, checkout(bin)...)
 	}
+	var theirs string
 	if dir, err := os.Getwd(); err == nil {
-		places = append(places, checkout(dir)...)
+		for _, dir := range checkout(dir) {
+			// Everybody can put a checkout into a folder above the current one, such as /tmp.
+			build := filepath.Dir(dir)
+			if mine(filepath.Join(filepath.Dir(build), "go.mod")) && mine(build) && mine(dir) {
+				places = append(places, dir)
+			} else if isPack(dir) {
+				theirs = "\nThe one in " + dir + " belongs to another user of this machine. Name it with --pack if you trust them."
+			}
+		}
 	}
 	for _, dir := range places {
 		if isPack(dir) {
 			return filepath.Abs(dir)
 		}
 	}
-	return "", errors.New("the game for the browser, the web pack, was not found.\n" + howToGet)
+	return "", errors.New("the game for the browser, the web pack, was not found.\n" + howToGet + theirs)
 }
 
 func isPack(dir string) bool {

@@ -37,15 +37,25 @@ func dress(focal: AABB, strips: Array[AABB]) -> void:
 	_centre = Vector3(0, 0, focal.position.z + 2.45)
 	var b := MeshBatch.new()
 	_orrery(b)
+	await Breath.take()
 	_constellations()
+	await Breath.take()
 	_floor()
+	await Breath.take()
 	_telescope(b, focal)
+	await Breath.take()
 	_walls(b, strips)
+	await Breath.take()
 	_front(b)
+	await Breath.take()
 	_moonlight()
+	await Breath.take()
 	_lanterns(b)
+	await Breath.take()
 	_moons(b)
+	await Breath.take()
 	b.commit(self, "Joinery")
+	await Breath.take()
 	RoomKit.dust(self, AABB(Vector3(-4, 0.4, room.size.z * -0.92), Vector3(8, 4.2, room.size.z * 0.85)), 120, Color(0.75, 0.85, 1.0, 0.5))
 	set_activity(_level)
 
@@ -54,7 +64,7 @@ func set_activity(level: float) -> void:
 	_sky.set_shader_parameter("activity", level)
 	_sun_mat.set_shader_parameter("heat", 0.6 + 0.8 * level)
 	_sun.light_energy = 4.5 + 4.0 * level
-	_links.emission_energy_multiplier = 0.5 + 1.8 * level
+	_links.emission_energy_multiplier = Mats.energy(0.5 + 1.8 * level)
 	_inlay.set_shader_parameter("glow", maxf(0.0, level - 0.4) * 1.2)
 
 func idle_spots() -> Array:

@@ -35,7 +35,11 @@ var held := false             ## see Net.hold_tape
 
 var _net: Node
 var _timeline: Array = []
-var _audio := {}
+var _audio := {}                     ## "voice|text" or "text" -> a file, or {file, visemes}
+var _acts := {}                      ## name -> a timeline of its own, for cue()
+var _replies := {}                   ## what the person says -> what comes of it, for a play with a script
+var _dictation: Array[String] = []   ## what the next recordings say
+var _missing := ""                   ## a file that lists the lines for which there was no recording
 var _clock := 0.0
 var _tape := 0.0                     ## the place in the file
 var _next := 0
@@ -47,7 +51,7 @@ var _waiting := {}                   ## window -> [{req_id, text}] said to someo
 var _before := {}                    ## session -> looks before the present one
 var _typed := {}                     ## window -> the line at the prompt
 var _heard := 0
-var _listener := ""                    ## whom the open recording is for
+var _listener := {}                    ## whom the open recording is for: {window, here}
 var _mail_id := 9000
 var _life_at := INF
 var _dice := RandomNumberGenerator.new()
@@ -56,21 +60,78 @@ func _init(net: Node) -> void:
 	_net = net
 	_dice.seed = 14
 
-func open(path: String) -> bool:
+## rooms: ids of the sessions to keep of the file; all when it is empty.
+func open(path: String, rooms: Array = []) -> bool:
 	var f: Variant = JSON.parse_string(FileAccess.get_file_as_string(path))
 	if not f is Dictionary:
 		return false
 	_timeline = f.get("timeline", [])
 	_audio = f.get("audio", {})
-	_life_at = (float(_timeline[-1]["t"]) if not _timeline.is_empty() else 0.0) + LIFE_AFTER
+	_acts = f.get("acts", {})
+	_replies = f.get("replies", {})
+	var index := str(f.get("voices", ""))
+	if index != "" and FileAccess.file_exists(index):
+		_audio.merge(JSON.parse_string(FileAccess.get_file_as_string(index)), true)
+	_missing = _net.user_arg("missing")
+	_life_at = INF if f.get("still", false) else (float(_timeline[-1]["t"]) if not _timeline.is_empty() else 0.0) + LIFE_AFTER
+	if not rooms.is_empty():
+		for entry: Dictionary in _timeline:
+			if entry.has("msg") and entry["msg"]["type"] == "world":
+				entry["msg"]["sessions"] = entry["msg"]["sessions"].filter(func(s: Dictionary) -> bool: return s["id"] in rooms)
 	return true
+
+# --- a play with a script: films ------------------------------------------------------------------------------------------
+
+## Plays an act of the file from now on, on top of what runs.
+func cue(act: String) -> void:
+	for entry: Dictionary in _acts.get(act, []):
+		var late := entry.duplicate()
+		late["t"] = _tape + float(entry["t"])
+		var i := _timeline.size()
+		while i > _next and float(_timeline[i - 1]["t"]) > late["t"]:
+			i -= 1
+		_timeline.insert(i, late)
+
+## What the next recording of the person will turn out to say.
+func dictate(text: String) -> void:
+	_dictation.append(text)
+
+## The recording of a line: {stream, visemes}, or an empty one when there is none.
+func recording(voice: int, text: String) -> Dictionary:
+	var found: Variant = _audio.get("%d|%s" % [voice, text], _audio.get(text))
+	var file: String = found["file"] if found is Dictionary else (found if found is String else "")
+	if file == "":
+		return {}
+	var stream: AudioStream = null
+	if file.ends_with(".wav") and FileAccess.file_exists(file):
+		stream = AudioStreamWAV.load_from_file(file)   # as it was spoken; perhaps a minute ago, and not imported yet
+	elif ResourceLoader.exists(file):
+		stream = load(file)                            # an exported game has only this
+	if stream == null:
+		return {}
+	var marks: Array = found["visemes"] if found is Dictionary and found.has("visemes") else _fit(Babble.visemes(text), stream.get_length())
+	return {"stream": stream, "visemes": marks}
+
+## A line that a film still needs: tools/film/voices speaks what is in this file.
+func note_missing(voice: int, text: String) -> void:
+	if _missing == "":
+		return
+	print("no recording of ", voice, ": ", text)
+	var f := FileAccess.open(_missing, FileAccess.READ_WRITE if FileAccess.file_exists(_missing) else FileAccess.WRITE)
+	if f:
+		f.seek_end()
+		f.store_line(JSON.stringify({"voice": voice, "text": text}))
 
 func advance(delta: float) -> void:
 	_clock += delta
 	_tape = maxf(_tape, minf(_tape + delta, LEADER)) if held else _tape + delta
 	while _next < _timeline.size() and float(_timeline[_next]["t"]) <= _tape:
 		_next += 1
-		_send(_timeline[_next - 1]["msg"])
+		var entry: Dictionary = _timeline[_next - 1]
+		if entry.has("change"):
+			_change(entry["window"], entry["change"])
+		else:
+			_send(entry["msg"])
 	while not _later.is_empty() and float(_later[0]["at"]) <= _clock:
 		var due: Dictionary = _later.pop_front()
 		(due["what"] as Callable).call()
@@ -116,7 +177,7 @@ func request(msg: Dictionary) -> void:
 			_in(0.05, _hear_words.bind(msg))
 		"voice_begin":
 			_heard = 0
-			_listener = window
+			_listener = {"window": window, "here": msg.get("here", {})}
 		"voice_end":
 			_end_recording(msg)
 		"tts":
@@ -149,14 +210,16 @@ func _end_recording(msg: Dictionary) -> void:
 		return
 	# There is no ear here. Long recordings give long sentences, so that it feels like one.
 	var said := "How is it going?"
-	if _heard > 16000 * 5:
+	if not _dictation.is_empty():
+		said = _dictation.pop_front()
+	elif _heard > 16000 * 5:
 		said = "Please run the tests again, and tell me what fails and why."
 	elif _heard > 16000 * 2:
 		said = "Can you check the tests, please?"
 	_in(0.9, func() -> void:
 		_send({"type": "transcript", "req_id": msg["req_id"], "text": said, "error": ""})
 		if msg["action"] == "say":
-			_hear_words(msg.merged({"text": said, "window": _listener}, true))
+			_hear_words(msg.merged({"text": said}).merged(_listener, true))
 		else:
 			_result(msg))
 
@@ -191,10 +254,13 @@ func _take(msg: Dictionary) -> void:
 		return
 	var question: String = msg["text"]
 	var report := str(Store.agent(window).get("message", ""))
+	var script: Dictionary = _replies.get(question, {})
 	_status(msg, "taken")
-	_change(window, {"state": "working", "message": question.left(60), "now": "Read"})
+	_change(window, {"state": "working", "message": script.get("message", question.left(60)), "now": script.get("now", "Read")})
 	_in(0.6, _status.bind(msg, "working"))
-	_in(_dice.randf_range(4.0, 7.0), func() -> void: _answer(msg, _reply(window, question, report)))
+	for s: Dictionary in script.get("screens", []):
+		_in(float(s["t"]), _send.bind(s["msg"]))
+	_in(float(script.get("after", _dice.randf_range(4.0, 7.0))), func() -> void: _answer(msg, str(script.get("text", _reply(window, question, report)))))
 
 func _answer(msg: Dictionary, text: String) -> void:
 	var window: String = msg["window"]
@@ -303,6 +369,7 @@ func _ask_manager(msg: Dictionary) -> void:
 		else:
 			_set_look({"session": room, "look": look}, "manager")
 			say = "Done. Mind the paint." if look.has("theme") else "Better?"
+	say = str(_replies.get(msg["text"], {}).get("text", say))
 	_in(1.2, func() -> void:
 		_send({"type": "manager_says", "id": "m%d" % int(_clock * 1000), "text": say, "spoken": say, "reply_to": msg["req_id"], "urgency": "normal", "at": Store.now_ms()}))
 
@@ -358,19 +425,26 @@ func _speak(msg: Dictionary) -> void:
 		_in(0.02, _result.bind(msg, "empty", "There is nothing in it to read out."))
 		return
 	var box := {"spoken": text, "visemes": [], "stream": null}
-	var file: String = _audio.get(text, _audio.get(msg["text"], ""))
+	var voice := _voice_of(msg)
+	var found := recording(voice, text)
+	if found.is_empty():
+		found = recording(voice, msg["text"])
 	var task := -1
-	if file != "" and ResourceLoader.exists(file):
-		box["stream"] = load(file)
-		box["visemes"] = _fit(Babble.visemes(text), (box["stream"] as AudioStream).get_length())
+	if not found.is_empty():
+		box.merge(found, true)
 	else:
+		note_missing(voice, text)
 		task = WorkerThreadPool.add_task(_make_voice.bind(box, _throat_of(msg)))
 	_voices.append({"task": task, "at": _clock + SPEECH_LAG, "msg": msg, "box": box})
 
-func _throat_of(msg: Dictionary) -> Array:
-	var voice := int(msg["voice"])
+## The speaker that the bridge would take.
+func _voice_of(msg: Dictionary) -> int:
 	var a := Store.manager if msg["window"] == "manager" else Store.agent(msg["window"])
-	return Babble.throat(int(a.get("voice", 0)) if voice == -1 else voice, str(a.get("pronouns", "")) if voice == -1 else "")
+	return int(a.get("voice", 0)) if int(msg["voice"]) == -1 else int(msg["voice"])
+
+func _throat_of(msg: Dictionary) -> Array:
+	var a := Store.manager if msg["window"] == "manager" else Store.agent(msg["window"])
+	return Babble.throat(_voice_of(msg), str(a.get("pronouns", "")) if int(msg["voice"]) == -1 else "")
 
 static func _make_voice(box: Dictionary, throat: Array) -> void:
 	var marks := Babble.visemes(box["spoken"])

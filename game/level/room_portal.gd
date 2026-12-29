@@ -24,12 +24,15 @@ var theme := ""
 var open_amount := 0.0
 ## Set by the level for a camera without a body.
 var hailed := false
+## The storey has the stones of the frame in its own wall.
+var framed := false
 ## Keeps the door open, whatever else happens: during the ceremony, and while a room is being cleared.
 var held_open := false
 var link := NavigationLink3D.new()
 
 var _seal: Node3D
 var _leaves: Array[Node3D] = []
+var _veil: MeshInstance3D
 var _style := "lift"
 var _blocker := CollisionShape3D.new()
 var _sensor := Area3D.new()
@@ -55,10 +58,11 @@ static func _slot_index(s: String) -> int:
 	return ["N1", "N2", "E1", "E2", "S1", "S2", "W1", "W2"].find(s)
 
 func _ready() -> void:
-	var frame := MeshInstance3D.new()
-	frame.name = "Frame"
-	frame.mesh = KeepParts.shared("portal_frame", _frame)
-	add_child(frame)
+	if not framed:
+		var stones := MeshInstance3D.new()
+		stones.name = "Frame"
+		stones.mesh = KeepParts.shared("portal_frame", frame)
+		add_child(stones)
 	_colliders()
 	add_child(_signs)
 	_glow.position = Vector3(0, 3.35, 1.5)
@@ -79,7 +83,7 @@ func _ready() -> void:
 
 # --- what stays -------------------------------------------------------------------------------------------------------
 
-static func _frame(k: MeshKit) -> void:
+static func frame(k: MeshKit) -> void:
 	var trim := LevelMats.trim()
 	var ashlar := LevelMats.ashlar()
 	var iron := LevelMats.steel()
@@ -273,6 +277,29 @@ func _oak_leaf(k: MeshKit, side: float) -> void:
 	k.pop()
 	k.box(LevelMats.brass(true), Vector3(side * 0.61, 2.05, 0.2), Vector3(0.34, 0.34, 0.02), 0.01)
 
+## 0: one sees into the room, 1: only that there is light in it. The level draws no room behind that.
+func veil(thick: float, shine := Color.BLACK) -> void:
+	if thick <= 0.0:
+		if _veil:
+			_veil.hide()
+		return
+	if _veil == null:
+		var quad := QuadMesh.new()
+		quad.size = Vector2(HALF * 2.0, HEIGHT)
+		_veil = MeshInstance3D.new()
+		_veil.name = "Veil"
+		_veil.mesh = quad
+		_veil.position = Vector3(0, HEIGHT * 0.5, -0.12)
+		_veil.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		var m := ShaderMaterial.new()
+		m.shader = preload("res://level/shaders/veil.gdshader")
+		_veil.material_override = m
+		add_child(_veil)
+	_veil.show()
+	var cloth := _veil.material_override as ShaderMaterial
+	cloth.set_shader_parameter("thick", thick)
+	cloth.set_shader_parameter("shine", shine)
+
 func _place_leaves() -> void:
 	var e := open_amount * open_amount * (3.0 - 2.0 * open_amount)
 	if _style == "lift":
@@ -366,6 +393,7 @@ func _build_signs(session: Dictionary) -> void:
 		_signs.add_child(count)
 		_counts[state] = count
 		i += 1
+	StationPack.weld(_signs)
 
 ## Lamps: how many people in there work, wait for you, or failed.
 func refresh(session: Dictionary) -> void:
@@ -376,7 +404,7 @@ func refresh(session: Dictionary) -> void:
 			n[a["state"]] += 1
 	for state: String in _lamps:
 		var on: bool = n[state] > 0
-		(_lamps[state] as StandardMaterial3D).emission_energy_multiplier = 4.0 if on else 0.03
+		(_lamps[state] as StandardMaterial3D).emission_energy_multiplier = Mats.energy(4.0 if on else 0.03)
 		var label: Label3D = _counts[state]
 		label.text = str(n[state])
 		label.modulate.a = 1.0 if on else 0.25
@@ -389,7 +417,7 @@ func counts() -> Dictionary:
 
 func _power(level: float) -> void:
 	if _neon:
-		_neon.emission_energy_multiplier = 3.2 * level + 0.05
+		_neon.emission_energy_multiplier = Mats.energy(3.2 * level + 0.05)
 	_glow.light_color = accent
 	_glow.light_energy = 1.5 * level
 

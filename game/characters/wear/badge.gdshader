@@ -1,6 +1,7 @@
 shader_type spatial;
 // The printed card on the lanyard. The words on it are labels; bands, team sign, border and gloss are drawn here.
 render_mode specular_schlick_ggx;
+#include "res://core/plain.gdshaderinc"
 
 uniform vec3 paint : source_color = vec3(0.85, 0.47, 0.34);
 uniform vec3 team : source_color = vec3(0.1);
@@ -37,11 +38,11 @@ float cover(float d) {
 
 void fragment() {
 	vec2 p = vec2(UV.x * aspect, UV.y);          // top left is 0,0
-	vec3 c = paint * (1.0 - 0.10 * UV.y);
+	vec3 c = to_light(paint) * (1.0 - 0.10 * UV.y);
 	// Fine guilloche lines, as on a pass that somebody was proud of.
 	float wave = sin((p.y + 0.02 * sin(p.x * 17.0)) * 190.0);
 	c *= 1.0 - 0.07 * smoothstep(0.2, 0.9, wave) * (1.0 - smoothstep(0.6, 1.8, fwidth(p.y * 190.0)));
-	vec3 foot = sign < 0 ? DARK : team;
+	vec3 foot = sign < 0 ? DARK : to_light(team);
 	c = mix(c, DARK, cover(p.y - 0.215));
 	c = mix(c, foot, cover(0.755 - p.y));
 	if (sign >= 0) {
@@ -57,10 +58,10 @@ void fragment() {
 	vec2 e = min(p, vec2(aspect, 1.0) - p);
 	c = mix(c, BONE, cover(min(e.x, e.y) - 0.017));
 	float front = step(0.5, local_normal.z);
-	ALBEDO = mix(mix(BONE * 0.8, DARK, step(0.12, UV.y) * step(UV.y, 0.30)), c, front);
+	ALBEDO = to_screen(mix(mix(BONE * 0.8, DARK, step(0.12, UV.y) * step(UV.y, 0.30)), c, front));
 	ROUGHNESS = 0.30;
 	SPECULAR = 0.5;
 	CLEARCOAT = 0.4;
 	CLEARCOAT_ROUGHNESS = 0.12;
-	EMISSION = c * 0.05 * front;                 // the print is a little brighter than the dark around it
+	EMISSION = to_screen(c * 0.05 * front);                 // the print is a little brighter than the dark around it
 }

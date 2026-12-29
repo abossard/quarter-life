@@ -1,6 +1,7 @@
 shader_type spatial;
 // Fire on an upright card that turns to the camera.
 render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled, fog_disabled;
+#include "res://core/plain.gdshaderinc"
 
 uniform sampler2D macro_tex : hint_default_white, filter_linear_mipmap, repeat_enable;
 uniform float energy = 3.0;
@@ -25,5 +26,5 @@ void fragment() {
 	float d = abs(uv.x) / max(width, 0.001);
 	float body = smoothstep(1.0, 0.15, d) * smoothstep(1.0, 0.55, uv.y + n1 * 0.5 + n2 * 0.35);
 	vec3 c = mix(vec3(1.0, 0.16, 0.02), vec3(1.0, 0.72, 0.28), smoothstep(0.25, 0.95, body));
-	ALBEDO = c * body * energy;
+	ALBEDO = added(c * body * energy, FRAGCOORD.xy);
 }

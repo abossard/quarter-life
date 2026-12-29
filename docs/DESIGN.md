@@ -111,6 +111,7 @@ Godot 4.8, GDScript with static types, Forward+. Go 1.27 for the bridge.
 | Path | What |
 | --- | --- |
 | `cmd/quarterlife`, `internal/tuios`, `internal/world`, `internal/hub`, `internal/engine` | launcher and bridge (Go) |
+| `internal/web` | the web server for the game in a browser: pack, keys, tabs, port (Go) |
 | `internal/voice` | speech out and speech in, offline (Go) |
 | `internal/manager` | the manager: config, names, looks, built-in manager, `quarterlife ctl` and `quarterlife mcp` (Go) |
 | `demo/` | a crew of scripted agents that drive a real, private TUIOS daemon |
@@ -139,3 +140,26 @@ Two things can hang Godot 4.8 for good. `game/boot/tests/test_engine_traps.gd` l
 - No subsurface scattering or transmittance, lightmaps, VoxelGI, SDFGI, TAA, FSR 2, MetalFX temporal or compositor effects. Each of them switches a second group of
   shaders on in the first frame that needs it, and when all worker threads wait for the same shader then, that frame never ends.
 - The game ends only through `Leave.game()`, never with `get_tree().quit()`: that hangs as long as low-priority tasks (pipelines, threaded loads, our own voices) are queued.
+
+### The renderer of browsers
+
+A browser has only the Compatibility renderer (OpenGL). The same castle is drawn with it, and `Moods.plain()` says so. Ask that
+one function; ask nothing else. What everybody who adds something has to know:
+
+- **Colours.** There a shader works with colours as the screen has them, and Godot turns ALBEDO and EMISSION into light at the
+  end. So every `spatial` shader includes `res://core/plain.gdshaderinc`, puts `to_light()` around each colour that comes in and
+  `to_screen()` around what goes to ALBEDO and EMISSION. With `blend_add` it writes `added(light, FRAGCOORD.xy)`. A material with
+  `emission_energy_multiplier` gets `Mats.energy(times)`. With the other renderers all of these change nothing.
+- **Misty light.** There is no fog that light can hang in. `Haze` draws a thin cone or ball for each lamp with
+  `light_volumetric_fog_energy`. Nobody has to do anything for it.
+- **Shadows.** Every lamp with a shadow draws the room once more. Say `Shades.wish(lamp)` and never `shadow_enabled = true`.
+  `Contact.under()` puts a soft dark spot under things that would seem to float.
+- **Draw calls.** Each lamp, letter and small thing costs one for each of its materials. `Thrift` leaves out what is too small to
+  be made out. `Props.make()` and `KitTech.Build` weld what stands still into one mesh. Look at the table before and after:
+  `RENDERER=gl_compatibility tools/shot.sh res://boot/main.tscn OUT --cost=1 --shots=tour --only=hall --fixture=…`, or in seconds and
+  without pictures `$GODOT --headless … --plain=1 --cost=only --parts=1`. Aim at 700 calls and 700 000 triangles.
+- **Building.** One thread does everything, so whatever builds the castle calls `await Breath.take()` between two pieces.
+- **Quality.** `Pace` picks it by the time that frames take, from sharp with shadows down to 0.4 megapixels, and the settings say
+  what it picked.
+
+`PLAIN=1 tools/check.sh level rooms` runs the tests with what is built for this renderer.

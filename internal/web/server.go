@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -17,14 +18,13 @@ import (
 )
 
 const (
-	// A request comes from the same machine, so it is short and quick.
-	headerTime = 5 * time.Second
-	readTime   = 10 * time.Second
+	// readTime is for a request. It comes from the same machine, so it is quick.
+	readTime = 6 * time.Second
 	// writeTime is for a file of the pack. A page that is busy with unpacking reads slowly.
 	writeTime = 5 * time.Minute
 	idleTime  = 2 * time.Minute
 	// mostTurnedAway is how many are told at the same time why they do not get in. That waits for them to hang up.
-	mostTurnedAway = 8
+	mostTurnedAway = 32
 )
 
 // Options says what a Server serves.
@@ -41,7 +41,6 @@ type Options struct {
 type Server struct {
 	o       Options
 	host    string // 127.0.0.1:PORT
-	local   string // localhost:PORT
 	list    []byte // instead of the pack.json of the pack, when it is not nil
 	door    *door
 	turned  chan struct{}       // a semaphore
@@ -51,8 +50,7 @@ type Server struct {
 // New returns a server for the port that l listens on.
 func New(o Options, l net.Listener) (*Server, error) {
 	port := l.Addr().(*net.TCPAddr).Port
-	s := &Server{o: o, host: fmt.Sprintf("127.0.0.1:%d", port), local: fmt.Sprintf("localhost:%d", port),
-		door: &door{now: time.Now}, turned: make(chan struct{}, mostTurnedAway)}
+	s := &Server{o: o, host: fmt.Sprintf("127.0.0.1:%d", port), door: &door{now: time.Now}, turned: make(chan struct{}, mostTurnedAway)}
 	if s.o.Say == nil {
 		s.o.Say = func(string) {}
 	}
@@ -68,24 +66,26 @@ func New(o Options, l net.Listener) (*Server, error) {
 // URL is where the page is. Without a key it only helps a tab that was in before.
 func (s *Server) URL() string { return "http://" + s.host + "/" }
 
-// Address is a URL that lets one page in, once and soon.
+// Address is a URL that lets one page in, once and soon. The part before the key is another one each time: a browser loads
+// nothing when only the key changes, for example when the person puts a new address into the tab that they have.
 func (s *Server) Address() string {
 	if s.o.Hub == nil {
 		return s.URL()
 	}
-	return s.URL() + "#" + s.door.newKey()
+	return s.URL() + "?" + strings.ToLower(rand.Text()[:4]) + "#" + s.door.newKey()
 }
 
 // Serve answers on l until ctx ends and the game has been told so.
 func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 	srv := &http.Server{
-		Handler:           s,
-		ReadHeaderTimeout: headerTime,
-		ReadTimeout:       readTime,
-		WriteTimeout:      writeTime,
-		IdleTimeout:       idleTime,
-		ConnState:         new(crowd).follow,
-		BaseContext:       func(net.Listener) context.Context { return ctx },
+		Handler:      s,
+		ReadTimeout:  readTime,
+		WriteTimeout: writeTime,
+		IdleTimeout:  idleTime,
+		ConnState:    new(crowd).follow,
+		BaseContext:  func(net.Listener) context.Context { return ctx },
+		// Every answer comes from ServeHTTP, also the one to OPTIONS *.
+		DisableGeneralOptionsHandler: true,
 	}
 	defer context.AfterFunc(ctx, func() { _ = srv.Close() })()
 	if err := srv.Serve(&guard{Listener: l, say: s.o.Say}); !errors.Is(err, http.ErrServerClosed) {
@@ -98,8 +98,13 @@ func (s *Server) Serve(ctx context.Context, l net.Listener) error {
 }
 
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	protect(w.Header(), s.known(r.Host))
-	if !loopback(r.RemoteAddr) || s.known(r.Host) == "" || !fromHere(r, true) || foreign(r) {
+	protect(w.Header(), s.host)
+	if name, _, _ := strings.Cut(r.Host, ":"); name == "localhost" {
+		refuse(w, http.StatusForbidden, "Open "+s.URL()+" instead. The name localhost can also lead to a program of somebody else.")
+		return
+	}
+	// Any other Host is a name that somebody lets point here.
+	if !loopback(r.RemoteAddr) || r.Host != s.host || !fromHere(r, true) || foreign(r) {
 		refuse(w, http.StatusForbidden, "Only the page itself may ask here.")
 		return
 	}
@@ -126,22 +131,10 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// known gives a Host back if it is one of ours. Another one is a name that somebody lets point here.
-func (s *Server) known(host string) string {
-	if host == s.host || host == s.local {
-		return host
-	}
-	return ""
-}
-
 // protect sets what every answer has, also a refusal.
 func protect(h http.Header, host string) {
-	line := ""
-	if host != "" {
-		line = " ws://" + host // Not every browser takes 'self' for that.
-	}
 	h.Set("Content-Security-Policy", "default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; "+
-		"connect-src 'self'"+line+"; style-src 'self'; font-src 'self'; "+
+		"connect-src 'self' ws://"+host+"; style-src 'self'; font-src 'self'; "+ // Not every browser takes 'self' for that.
 		"img-src 'self' data: blob:; media-src 'self' blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
 	h.Set("Cross-Origin-Opener-Policy", "same-origin")
 	h.Set("Cross-Origin-Embedder-Policy", "require-corp")

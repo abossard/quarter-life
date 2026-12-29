@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -311,6 +312,9 @@ func TestDemo(t *testing.T) {
 	tmp := t.TempDir()
 	t.Setenv("TMPDIR", tmp)
 	t.Setenv("TUIOS_SOCKET", "/nowhere") // As in a pane of the user's own TUIOS.
+	if runtime.GOOS == "darwin" {
+		t.Setenv("SHELL", "/bin/zsh") // What a Mac's terminal runs. Its bash is from 2007 and does not tell which command runs.
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	var out output
 	ended := make(chan error, 1)

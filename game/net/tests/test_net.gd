@@ -141,13 +141,13 @@ func _drive_bridge(bridge: Bridge, net: Node) -> String:
 	if bridge.last("say").get("here", {}).get("session") != "s-1":
 		return "the manager does not know the place: %s" % bridge.last("say")
 
-	# The bridge goes away. Requests fail, and the line comes back with what was watched.
+	# The line breaks. Requests fail, and it comes back with what was watched.
 	net.watch(["a", "b", "a", ""])
 	var lost: String = net.interrupt("a")
 	bridge.poll()
-	bridge.peer.close(1001, "the bridge is closing")
+	bridge.peer.close(1011, "something broke")
 	if not _until(net, bridge, func() -> bool: return _got("disconnected").size() == 1):
-		return "nobody noticed that the bridge went"
+		return "nobody noticed that the line broke"
 	if not _got("request_done").any(func(h: Array) -> bool: return h[1] == lost and not h[2] and h[3]["code"] == "offline"):
 		return "a request hangs: %s" % [_got("request_done")]
 	bridge.texts.clear()
@@ -160,6 +160,33 @@ func _drive_bridge(bridge: Bridge, net: Node) -> String:
 	if Store.hello.has("token") or _got("connected").any(func(h: Array) -> bool: return (h[1] as Dictionary).has("token")):
 		return "the whole game gets to see the token"
 	return ""
+
+## Whoever was told to go does not call again: another program may listen there by then.
+func test_told_to_go() -> String:
+	var port := 21950 + randi() % 5000
+	var wrong := ""
+	for code: int in [1001, 4001, 4003]:
+		var bridge := Bridge.new(port + code % 50)
+		var net: Node = NetScript.new()
+		add_child(net)
+		_listen(["connected", "disconnected"])
+		net.connect_to_bridge("ws://127.0.0.1:%d/ws" % (port + code % 50), "t")
+		if not _until(net, bridge, func() -> bool: return bridge.ready()):
+			wrong = "no connection"
+		bridge.peer.close(code, "Off you go.")
+		if not _until(net, bridge, func() -> bool: return _got("disconnected").size() == 1 and net.mode == "none"):
+			wrong = "%d: the game goes on, %s" % [code, net.mode]
+		elif _got("disconnected")[0][1] != "Off you go.":
+			wrong = "%d: the person hears %s" % [code, _got("disconnected")[0][1]]
+		for i in 60:
+			net._process(0.1)
+			OS.delay_msec(2)
+		if bridge.tcp.is_connection_available():
+			wrong = "%d: the game calls again" % code
+		_deaf()
+		net.free()
+		bridge.tcp.stop()
+	return wrong
 
 ## The bridge hands the token over on stdin, so this starts a game with a pipe there.
 func test_the_token_comes_on_stdin() -> String:
@@ -303,6 +330,37 @@ func test_fixture_prompt() -> String:
 	_run(80.0)
 	if wrong == "" and (Store.look("s-docs").get("warmth") != 0.5 or Store.name_of("w-gemini") != "Zed"):
 		wrong = "undo %s, name %s" % [Store.look("s-docs"), Store.name_of("w-gemini")]
+	_deaf()
+	Net.set_process(true)
+	Net.mode = "none"
+	return wrong
+
+## What a film asks of the tape: only some rooms, acts on cue, answers by the script, and words put into the visitor's mouth.
+func test_fixture_with_a_script() -> String:
+	Net.fixture_rooms = ["s-infra", "s-times"]
+	Net.start_fixture("res://dev/fixtures/show.json")
+	Net.fixture_rooms = []
+	Net.set_process(false)
+	_run(0.5)
+	var wrong := "" if Store.sessions.size() == 2 else "rooms %s" % [Store.sessions.keys()]
+	_listen(["mail_received", "transcript_ready", "answer_ready"])
+	Net.tape().cue("approve")
+	Net.tape().cue("hall")
+	_run(0.3)
+	if Store.agent("w-ship")["state"] != "needs_input" or not Store.prompts.has("w-ship") or _got("mail_received").size() != 1:
+		wrong = "the acts did not play: %s %s" % [Store.agent("w-ship")["state"], _heard]
+	Net.tape().dictate("Zuri, are the ferry times right?")
+	Net.voice_end(Net.voice_begin("w-planner"), "transcribe")
+	_run(1.2)
+	if _got("transcript_ready").is_empty() or _got("transcript_ready")[0][2] != "Zuri, are the ferry times right?":
+		wrong = "heard something else: %s" % [_heard]
+	Net.say("w-planner", "Zuri, are the ferry times right?")
+	_run(6.5)
+	if _got("answer_ready").is_empty() or not str(_got("answer_ready")[0][2]["text"]).begins_with("They are now."):
+		wrong = "another answer: %s" % [_heard]
+	_run(60.0)
+	if _got("mail_received").size() != 1:
+		wrong = "the tape went on by itself"
 	_deaf()
 	Net.set_process(true)
 	Net.mode = "none"

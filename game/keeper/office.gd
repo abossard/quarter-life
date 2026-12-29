@@ -42,25 +42,38 @@ var _on := 1.0
 func build(plan: FloorPlan = null) -> void:
 	name = "Office"
 	transform = Shell.place()
+	set_process(false)     # until all of it is there
 	monitors.plan = plan
 	model.plan = plan
 	_put(switchboard, Shell.wall_frame("back") * Transform3D(Basis.IDENTITY, Vector3(0.0, 0, 0)))
+	await Breath.take()
 	_put(monitors, Shell.wall_frame("back") * Transform3D(Basis.IDENTITY, Vector3(-3.0, 1.86, 0.05)))
+	await Breath.take()
 	_put(name_board, Shell.wall_frame("right") * Transform3D(Basis.IDENTITY, Vector3(1.15, 2.12, 0.02)))
+	await Breath.take()
 	_put(key_cabinet, Shell.wall_frame("right") * Transform3D(Basis.IDENTITY, Vector3(-2.15, 1.86, 0.02)))
+	await Breath.take()
 	_put(model, Transform3D(Basis(Vector3.UP, 0.5), Vector3(-2.35, 0, -3.55)))
+	await Breath.take()
 	_big_desk()
+	await Breath.take()
 	_workstation()
+	await Breath.take()
 	_furniture()
+	await Breath.take()
 	_kettle_corner()
+	await Breath.take()
 	_door_signs()
+	await Breath.take()
 	_lights()
+	await Breath.take()
 	_collide()
 	refresh()
 	for s: Signal in [Bus.world_changed, Bus.agent_changed, Bus.session_added, Bus.session_removed, Bus.session_changed, Bus.window_added, Bus.window_removed, Bus.window_changed]:
 		s.connect(_note_change.unbind(_arguments(s)))
 	Bus.manager_changed.connect(func(_m: Dictionary) -> void: _write_plate())
 	Bus.room_entered.connect(key_cabinet.swing)
+	set_process(true)
 
 static func _arguments(s: Signal) -> int:
 	for d: Dictionary in Bus.get_signal_list():
@@ -245,7 +258,7 @@ func _furniture() -> void:
 	_solids.append([books.position + Vector3(0, 1.2, Bookcase.DEEP * 0.5), Vector3(Bookcase.WIDE, 2.4, Bookcase.DEEP + 0.06), 0.0])
 	_prop("vintage_grandfather_clock_01", Vector3(4.18, 0, -0.42), -PI * 0.5 - 0.35)
 	_prop("greenchair_01", Vector3(1.55, 0, -1.95), PI + 0.45)
-	_prop("potted_plant_02", Vector3(-4.02, 0, -5.75), 0.6, 1.0)
+	_prop("potted_plant_01", Vector3(-4.02, 0, -5.75), 0.6, 1.0)
 	_prop("potted_plant_04", Vector3(-4.72, 0.63, -4.36), 0.4, 1.0, false)
 	_prop("vintage_binocular", Vector3(-4.60, 0.655, -3.12), 1.2, 1.0, false)
 	_prop("fancy_picture_frame_01", Vector3(-3.2, 2.35, -0.03), PI, 1.0, false)
@@ -341,14 +354,15 @@ func _door_signs() -> void:
 	add_child(_away)
 	_away.position = Vector3(-1.42, 1.62, 0.29)
 	var k := MeshKit.new()
-	k.box(Mats.plain(Color("#E6DDC4"), 0.9), Vector3.ZERO, Vector3(0.62, 0.36, 0.006), 0.0)
-	k.tube(StationKit.surface("cable_grey"), PackedVector3Array([Vector3(-0.24, 0.17, 0), Vector3(0, 0.34, 0.0), Vector3(0.24, 0.17, 0)]), 0.003, 5, 0.0)
+	k.box(Mats.plain(Color("#E6DDC4"), 0.9), Vector3.ZERO, Vector3(0.68, 0.52, 0.006), 0.0)
+	k.tube(StationKit.surface("cable_grey"), PackedVector3Array([Vector3(-0.27, 0.25, 0), Vector3(0, 0.42, 0.0), Vector3(0.27, 0.25, 0)]), 0.003, 5, 0.0)
 	_away.add_child(k.instance("Card"))
-	var card := KeepSigns.label("BACK IN 5 MINUTES", "crt", 0.105, Color("#2A2620"), true, 0.56)
-	card.position = Vector3(0, 0.045, 0.005)
+	# Two short lines, because this has to be read from across the hall.
+	var card := KeepSigns.label("BACK IN\n5 MINUTES", "sign", 0.17, Color("#2A2620"), true, 0.60)
+	card.position = Vector3(0, 0.055, 0.005)
 	_away.add_child(card)
 	var since := KeepSigns.label("SINCE 05:00", "crt", 0.07, Color("#7A4A2A"), true, 0.4)
-	since.position = Vector3(0, -0.085, 0.005)
+	since.position = Vector3(0, -0.195, 0.005)
 	_away.add_child(since)
 
 func _write_plate() -> void:
@@ -357,7 +371,7 @@ func _write_plate() -> void:
 	_plate[1].text = "RUNS THE KEEP" if manned else "THE CAT IS IN CHARGE"
 	_plate[0].pixel_size = minf(0.026 / 64.0, 0.44 / maxf(_plate[0].font.get_string_size(_plate[0].text, HORIZONTAL_ALIGNMENT_LEFT, -1, 64).x, 1.0))
 	_away.visible = not manned
-	_open_sign.emission_energy_multiplier = 3.2 if manned else 0.0
+	_open_sign.emission_energy_multiplier = Mats.energy(3.2 if manned else 0.0)
 	if desk:
 		desk.apply(desk_window())
 	if _steam:
@@ -385,7 +399,7 @@ func _lights() -> void:
 	moon.light_specular = 0.25
 	moon.spot_range = 7.0
 	moon.spot_angle = 30.0
-	moon.shadow_enabled = true
+	Shades.wish(moon)
 	moon.transform = Transform3D(Basis.IDENTITY, Vector3(-5.2, 3.1, -3.5)).looking_at(Vector3(-1.6, 0.3, -3.9))
 	add_child(moon)
 
@@ -414,7 +428,8 @@ func _omni(at: Vector3, color: Color, energy: float, reach: float, shadow: bool)
 	l.light_energy = energy
 	l.omni_range = reach
 	l.omni_attenuation = 1.2
-	l.shadow_enabled = shadow and Settings.quality > 0
+	if shadow:
+		Shades.wish(l, 1)
 	_light(l)
 	return l
 

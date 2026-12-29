@@ -72,7 +72,7 @@ func refresh() -> void:
 		var on := {"needs_input": 3.6, "errored": 2.4, "working": 2.8, "process": 1.8, "done": 1.2}.get(state, 0.0) as float
 		var glow: StandardMaterial3D = _rooms[id]["glow"]
 		glow.emission = {"errored": Color("#FF5030"), "done": Color("#7FB8FF")}.get(state, Color("#FFB45A"))
-		glow.emission_energy_multiplier = on
+		glow.emission_energy_multiplier = Mats.energy(on)
 		(_rooms[id]["flag"] as Node3D).visible = state == "needs_input"
 		busy += 1 if on > 0.0 else 0
 	_halo.light_energy = minf(busy * 0.10, 0.6)
@@ -162,7 +162,7 @@ func _room(k: MeshKit, at: Transform3D, id: String, wall: Material, trim: Materi
 	glow.albedo_color = Color("#10151C")
 	glow.roughness = 0.15
 	glow.emission_enabled = true
-	glow.emission_energy_multiplier = 0.0
+	glow.emission_energy_multiplier = Mats.energy(0.0)
 	var g := MeshKit.new()
 	for n in 3:
 		g.prism(glow, _moved(MeshKit.opening(0.0105, 0.040, 0.012, 0.024), (n - 1) * 0.034), h.z, h.z + 0.0015)

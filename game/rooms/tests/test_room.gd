@@ -83,3 +83,27 @@ func test_windows_come_and_go() -> String:
 		return "the free place was not used again"
 	r.free()
 	return ""
+
+## The eye stands on the gallery, 6 m in front of the door.
+func test_what_shows_through_a_door() -> String:
+	for c: Array in [[Vector3(0, 1.6, 6), Vector3(0, 1, -10), true], [Vector3(0, 1.6, 6), Vector3(5.5, 1, -4), false], [Vector3(-6, 1.6, 4), Vector3(5.5, 1, -4), true],
+			[Vector3(-6, 1.6, 4), Vector3(-5.5, 1, -9), false], [Vector3(0, 1.6, 6), Vector3(5.5, 1, -0.5), true], [Vector3(3, 1.6, -4), Vector3(5.5, 1, -9), true], [Vector3(0, 9.0, 8), Vector3(0, 1, -14), false]]:
+		if Room.through_door(c[0], c[1], 1.7) != c[2]:
+			return "from %s a desk at %s: %s" % [c[0], c[1], not c[2]]
+	return ""
+
+## Behind a veil nothing of the room is drawn, and all of it comes back.
+func test_a_veil_hides_and_gives_back() -> String:
+	var r := await _build("great_hall", 8)
+	var before := _drawn_in(r)
+	r.peep(r.global_transform * Vector3(0, 1.6, 22), true)
+	var veiled := _drawn_in(r)
+	r.peep(r.global_transform * Vector3(-7, 1.6, 6))
+	var through := _drawn_in(r)
+	r.peep_no_more()
+	var after := _drawn_in(r)
+	r.queue_free()
+	return "" if veiled == 0 and through > 0 and through < before and after == before else "%d, veiled %d, through the door %d, then %d" % [before, veiled, through, after]
+
+func _drawn_in(r: Room) -> int:
+	return r.find_children("*", "MeshInstance3D", true, false).filter(func(n: MeshInstance3D) -> bool: return n.is_visible_in_tree()).size()

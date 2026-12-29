@@ -120,6 +120,8 @@ func setup(window: Dictionary, room_accent: Color) -> void:
 	_fx.sparked.connect(screen.stutter)
 	add_child(_fx)
 	_make_solid()
+	Contact.under(self, Vector2(2.3, 1.25), false, 0.62, 0.42)
+	Contact.under(_chair, Vector2(0.95, 0.95))
 	_things.name = "Things"
 	_things.window_id = window_id
 	_things.stirred.connect(_stir)
@@ -576,7 +578,7 @@ static func _enamel(colour: Color) -> StandardMaterial3D:
 	var m := Mats.plain(colour, 0.25).duplicate() as StandardMaterial3D
 	m.emission_enabled = true
 	m.emission = colour
-	m.emission_energy_multiplier = 0.45
+	m.emission_energy_multiplier = Mats.energy(0.45)
 	return m
 
 func _make_solid() -> void:

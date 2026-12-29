@@ -198,7 +198,7 @@ func view_from(fov: float, aspect := 16.0 / 9.0) -> Transform3D:
 
 func _process(_delta: float) -> void:
 	_pump()
-	var now := Time.get_ticks_msec() / 1000.0
+	var now := Store.played
 	if _latest.is_empty() or _parsing or _mode == CARRIER_LOST:
 		if not _parsing and not _grid.lacks:
 			set_process(false)
@@ -265,7 +265,7 @@ static func _pump() -> void:
 			return
 
 func _shown() -> void:
-	_again_at = Time.get_ticks_msec() / 1000.0 + AGAIN
+	_again_at = Store.played + AGAIN
 	_mat.set_shader_parameter("cells", _grid.cells)
 	_mat.set_shader_parameter("thumb", _grid.thumb)
 	_mat.set_shader_parameter("grid", Vector2(_grid.cols, _grid.rows))

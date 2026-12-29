@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled, diffuse_burley;
+#include "res://core/plain.gdshaderinc"
 // Cloth on a mast in a draught that never quite stops. UV.x: from the mast to the tip.
 uniform vec3 colour : source_color = vec3(0.6, 0.1, 0.1);
 uniform float leader = 0.0;
@@ -18,9 +19,10 @@ void fragment() {
 	float band = leader * smoothstep(0.02, 0.0, abs(UV.x - 0.16) - 0.035);
 	float weave = 0.93 + 0.07 * sin(UV.x * 900.0) * sin(UV.y * 420.0);
 	vec3 gold = vec3(0.72, 0.44, 0.10);
-	ALBEDO = mix(colour, gold, clamp(max(hem * 0.8, band), 0.0, 1.0)) * weave;
+	ALBEDO = mix(to_light(colour), gold, clamp(max(hem * 0.8, band), 0.0, 1.0)) * weave;
 	ROUGHNESS = 0.88;
 	// Thin cloth lets the light of the room through; without it a team could not be seen in the dark.
-	EMISSION = ALBEDO * 0.16;
+	EMISSION = to_screen(ALBEDO * 0.16);
 	if (!FRONT_FACING) { NORMAL = -NORMAL; }
+	ALBEDO = to_screen(ALBEDO);
 }

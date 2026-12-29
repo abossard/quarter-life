@@ -2,6 +2,7 @@ shader_type spatial;
 // One tongue of fire on a quad that turns round the vertical axis to the camera. Works in a MultiMesh:
 // INSTANCE_CUSTOM.x is a seed. Drive `heat` with the room's activity.
 render_mode unshaded, blend_add, depth_draw_never, cull_disabled, shadows_disabled, fog_disabled;
+#include "res://core/plain.gdshaderinc"
 
 uniform float heat : hint_range(0.0, 2.0) = 1.0;
 uniform float energy = 3.0;
@@ -44,7 +45,7 @@ void fragment() {
 	float edge = width - abs(p.x + sway) - (lick - 0.35) * 0.55 * h;
 	float a = smoothstep(0.0, 0.26, edge);
 	float hot = clamp(edge * 1.7 + (1.0 - h) * 0.25 - lick * 0.25, 0.0, 1.0);
-	vec3 c = mix(tip, body, smoothstep(0.02, 0.35, hot));
-	c = mix(c, core, smoothstep(0.38, 0.8, hot));
-	ALBEDO = c * energy * a * (0.55 + 0.6 * heat);
+	vec3 c = mix(to_light(tip), to_light(body), smoothstep(0.02, 0.35, hot));
+	c = mix(c, to_light(core), smoothstep(0.38, 0.8, hot));
+	ALBEDO = added(c * energy * a * (0.55 + 0.6 * heat), FRAGCOORD.xy);
 }

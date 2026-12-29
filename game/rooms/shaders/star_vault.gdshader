@@ -1,6 +1,7 @@
 shader_type spatial;
 // The painted sky of the observatory. The stars turn round a pole; `activity` wakes them and sends shooting stars.
 render_mode unshaded, cull_back, fog_disabled;
+#include "res://core/plain.gdshaderinc"
 
 uniform vec3 centre = vec3(0.0, 0.5, -10.0);   // world space, where the sky is seen from
 uniform float turn = 0.0;
@@ -60,13 +61,13 @@ void fragment() {
 	float s = sin(turn);
 	float c = cos(turn);
 	vec3 q = d * c + cross(pole, d) * s + pole * dot(pole, d) * (1.0 - c);
-	vec3 col = mix(low, high, smoothstep(0.05, 0.75, up));
+	vec3 col = mix(to_light(low), to_light(high), smoothstep(0.05, 0.75, up));
 	// The milky way, with a dark lane.
 	float band = dot(q, normalize(vec3(0.75, 0.2, 0.62)));
 	float cloud = fbm(q * 4.5 + 3.0);
 	float way = exp(-band * band * 14.0) * smoothstep(0.28, 0.75, cloud);
 	float lane = smoothstep(0.42, 0.62, fbm(q * 7.0 + 11.0)) * exp(-band * band * 60.0);
-	col += mist * way * (1.0 - 0.7 * lane) * 0.9;
+	col += to_light(mist) * way * (1.0 - 0.7 * lane) * 0.9;
 	col += vec3(0.5, 0.24, 0.42) * way * smoothstep(0.55, 0.8, fbm(q * 6.0 + 30.0)) * 0.6;
 	float lively = 0.8 + 0.9 * activity;
 	col += stars(q, 22.0, 0.07, 0.07) * 3.2 * lively;
@@ -87,5 +88,5 @@ void fragment() {
 			col += vec3(0.9, 0.95, 1.0) * smoothstep(0.007, 0.0, off) * smoothstep(-0.28, 0.0, along) * step(along, 0.0) * (1.0 - f) * 4.0;
 		}
 	}
-	ALBEDO = col;
+	ALBEDO = to_screen(col);
 }

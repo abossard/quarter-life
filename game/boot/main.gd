@@ -19,6 +19,7 @@ var hud := Hud.new()
 var director := Director.new()
 var keeper := Keeper.new()
 var studio := Studio.new()
+var pace := Pace.new()
 var tour: Tour
 var playing := false
 var greets := Net.user_arg("autoplay") == "" and Net.user_arg("shots") == ""   ## the title menu, and a welcome from the manager
@@ -33,12 +34,16 @@ func _ready() -> void:
 	add_child(player)
 	hud.name = "Hud"
 	add_child(hud)
+	if _is_photo():
+		hud.hide()   # nobody watches the drawing, and without a GPU it takes longer than the keep
 	hud.set_loading(true)
+	add_child(pace)
 	await get_tree().process_frame
 	await _meet_tuios()
 	await _build()
 	await _reveal()
 	playing = true
+	pace.awake = not _is_photo()
 	if Net.user_arg("autoplay") != "":
 		_start_tour()
 	elif greets:
@@ -88,7 +93,7 @@ func _build() -> void:
 	director.level = level
 	director.player = player
 	add_child(director)
-	director.start()
+	await director.start(true)
 	keeper.speech = greets
 	keeper.setup(level, director, hud)
 	add_child(keeper)
@@ -100,10 +105,13 @@ func _build() -> void:
 ## The first frames of a scene are slow, because shaders are made. They happen behind the loading screen.
 func _reveal() -> void:
 	get_viewport().disable_3d = false
+	if Moods.plain() and not _is_photo():
+		await level.warm_up()
+	Breath.budget = Breath.WALKING
 	for i in 4:
 		await get_tree().process_frame
 	hud.set_loading(false)
-	if hud.has_signal("entered"):
+	if hud.has_signal("entered") and not _is_photo():
 		var state := {"in": false}
 		hud.connect("entered", func() -> void: state["in"] = true, CONNECT_ONE_SHOT)
 		var left := REVEAL
@@ -128,6 +136,10 @@ func _start_tour() -> void:
 
 func ready_for_shot() -> bool:
 	return playing
+
+## Pictures of the keep alone, without the screen.
+func _is_photo() -> bool:
+	return Net.user_arg("shots") != "" and Net.user_arg("hud") == ""
 
 func shots() -> Array[Dictionary]:
 	hud.visible = Net.user_arg("hud") != ""

@@ -52,7 +52,8 @@ func _init() -> void:
 		add_child(n)
 
 ## Puts everybody at their station and begins to listen. Call it when the level stands and level and player are set.
-func start() -> void:
+## With `calmly` it takes some frames for it, and is awaited.
+func start(calmly := false) -> void:
 	ears.level = level
 	ears.player = player
 	dice.seed = Palette.hash_of(str(Store.world.get("sessions", []).size())) if Net.mode == "fixture" else randi()
@@ -62,6 +63,8 @@ func start() -> void:
 	Bus.look_changed.connect(func(session: String, _look: Dictionary, _by: String) -> void: _restyle(session))
 	for w in Store.agents():
 		_seat(w)
+		if calmly:
+			await Breath.take()
 	for id: String in Store.looks:
 		_restyle(id)
 	started = true

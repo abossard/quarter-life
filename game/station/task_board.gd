@@ -303,7 +303,7 @@ func _process(delta: float) -> void:
 
 ## Many cards at once sound like one hand, not like a hundred.
 func _play(id: String, card: Card, db: float) -> void:
-	var now := Time.get_ticks_msec() / 1000.0
+	var now := Store.played
 	if now >= _quiet_until:
 		_quiet_until = now + 0.09
 		Sfx.play_at(id, card.root, db)

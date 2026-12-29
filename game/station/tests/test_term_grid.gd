@@ -176,6 +176,10 @@ func test_clusters_are_as_wide_as_in_tuios() -> String:
 
 ## A full atlas takes nothing away from a pane that stands still, and gives its slots to whoever comes next.
 func test_a_full_atlas_keeps_what_is_shown() -> String:
+	# Letters like these come from the fonts of the system, and a bare one has none.
+	if GlyphAtlas.cluster("\u6f22", false, 2) & 0xffff == GlyphAtlas.box + 1:
+		print("  skipped: no font here has Chinese letters")
+		return ""
 	var still := _grid("\u6f22 still \u5b57", 20, 2)
 	var was := [_slot(still, 0, 0), _slot(still, 1, 0), _slot(still, 9, 0)]
 	var hans := func(from: int, count: int) -> String:

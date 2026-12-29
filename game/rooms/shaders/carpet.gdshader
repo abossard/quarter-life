@@ -1,6 +1,7 @@
 shader_type spatial;
 // Woven runner. UV is in metres (u along the runner); the border and the repeat follow from `size`.
 render_mode cull_disabled;
+#include "res://core/plain.gdshaderinc"
 
 uniform vec2 size = vec2(10.0, 1.8);
 uniform vec3 ground : source_color = vec3(0.25, 0.03, 0.04);
@@ -45,10 +46,10 @@ void fragment() {
 	pattern = max(pattern, field * step(0.3, rim));
 	float dirt = noise(m * 1.7) * 0.6 + noise(m * 6.0) * 0.4;
 	float path = smoothstep(0.55, 0.0, abs(m.y / size.y - 0.5)) * wear;
-	vec3 col = mix(ground, figure, pattern * (0.85 - 0.45 * path * dirt));
+	vec3 col = mix(to_light(ground), to_light(figure), pattern * (0.85 - 0.45 * path * dirt));
 	col *= mix(1.0, 0.55 + 0.5 * dirt, 0.55 + 0.45 * path);
 	col = mix(col, vec3(dot(col, vec3(0.33))), path * 0.25);
-	ALBEDO = col * (0.92 + 0.16 * hash(floor(m * 260.0)));
+	ALBEDO = to_screen(col * (0.92 + 0.16 * hash(floor(m * 260.0))));
 	NORMAL_MAP = texture(weave, m * 1.6).rgb;
 	NORMAL_MAP_DEPTH = 1.3;
 	ROUGHNESS = 0.96;

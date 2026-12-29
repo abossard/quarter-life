@@ -40,13 +40,21 @@ func dress(focal: AABB, strips: Array[AABB]) -> void:
 	_burner.set_shader_parameter("tip", Color("#5A2CD0"))
 	var b := MeshBatch.new()
 	_tanks(b, focal)
+	await Breath.take()
 	_cauldron(b, focal)
+	await Breath.take()
 	_still(b, focal)
+	await Breath.take()
 	_pipes(b, focal)
+	await Breath.take()
 	_walls(b, strips)
+	await Breath.take()
 	_lamps(b)
+	await Breath.take()
 	_front(b)
+	await Breath.take()
 	b.commit(self, "Joinery")
+	await Breath.take()
 	if Settings.quality >= 1:
 		_ground_mist(focal)
 	RoomKit.dust(self, AABB(Vector3(-5, 0.3, room.size.z * -0.92), Vector3(10, 4.0, room.size.z * 0.85)), 120, Color(0.7, 1.0, 0.6, 0.45))
@@ -279,6 +287,9 @@ func _spiral(at: Vector3) -> void:
 	b.commit(_helix, "Beads", false)
 
 func _ground_mist(focal: AABB) -> void:
+	if Moods.plain():
+		add_child(Haze.bank(Vector3(0, 0.3, focal.position.z + 2.8), Vector3(focal.size.x, 1.0, 6.5), Color("#4FB03F"), 0.3))
+		return
 	var v := FogVolume.new()
 	v.name = "Mist"
 	v.size = Vector3(focal.size.x, 1.0, 6.5)

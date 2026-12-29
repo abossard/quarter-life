@@ -1,4 +1,5 @@
 shader_type spatial;
+#include "res://core/plain.gdshaderinc"
 // Brass inlay in black marble: an astrolabe four metres wide. UV 0..1 over the square that holds the disc.
 uniform vec3 stone : source_color = vec3(0.035, 0.045, 0.075);
 uniform vec3 pale : source_color = vec3(0.30, 0.33, 0.40);
@@ -59,13 +60,13 @@ void fragment() {
 		m = max(m, line(length(p - o) - (0.24 + 0.11 * float(k)), 0.0022) * (1.0 - step(0.72, r)));
 	}
 	float vein = smoothstep(0.03, 0.0, abs(noise(p * 5.0 + noise(p * 11.0)) - 0.5)) * 0.5;
-	vec3 base = mix(stone, stone * 3.5 + 0.01, vein * noise(p * 3.0));
-	base = mix(base, pale * (0.7 + 0.4 * noise(p * 9.0)), point * 0.75);
+	vec3 base = mix(to_light(stone), to_light(stone) * 3.5 + 0.01, vein * noise(p * 3.0));
+	base = mix(base, to_light(pale) * (0.7 + 0.4 * noise(p * 9.0)), point * 0.75);
 	base = mix(base, base * 1.8 + 0.01, step(0.72, r) * step(r, 0.90) * step(0.5, fract(a * 6.0)) * 0.8);
 	float scuff = noise(p * 24.0) * 0.5 + noise(p * 60.0) * 0.5;
-	ALBEDO = mix(base, metal, m);
+	ALBEDO = to_screen(mix(base, to_light(metal), m));
 	METALLIC = m * 0.9;
 	ROUGHNESS = mix(0.16 + scuff * 0.16, 0.3 + scuff * 0.2, m);
 	SPECULAR = 0.55;
-	EMISSION = light * m * glow;
+	EMISSION = to_screen(to_light(light) * m * glow);
 }

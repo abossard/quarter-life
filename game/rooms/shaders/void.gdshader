@@ -2,6 +2,7 @@ shader_type spatial;
 // Laid over everything that belongs to a theme while the room changes: first it goes dark and only the surveyor's grid is
 // left, then a wave runs through the room, and behind it the new walls are real.
 render_mode unshaded, fog_disabled, shadows_disabled, depth_draw_never, cull_back;
+#include "res://core/plain.gdshaderinc"
 
 uniform float dark = 0.0;        // how much of the room is gone
 uniform float grid = 0.0;        // strength of the lines
@@ -34,6 +35,6 @@ void fragment() {
 	// Close to the wave the lines light up; far from it they fall off into the dark.
 	float near = exp(-max(ahead, 0.0) * 0.55) + 0.32 * exp(-length(VERTEX) * 0.09);
 	float front = exp(-abs(ahead) * 9.0) * step(0.0, wave);
-	ALBEDO = ink * (mesh * near * grid * 1.5 + front * 2.2);
+	ALBEDO = to_screen(to_light(ink) * (mesh * near * grid * 1.5 + front * 2.2));
 	ALPHA = clamp(max(gone, front * 0.8 * dark), 0.0, 1.0);
 }

@@ -1,5 +1,6 @@
 shader_type spatial;
 render_mode cull_disabled;
+#include "res://core/plain.gdshaderinc"
 // Index cards. INSTANCE_CUSTOM: rgb the colour of who has it, a: how old the paper is.
 varying flat vec4 who;
 
@@ -19,6 +20,7 @@ void fragment() {
 	ALBEDO = paper;
 	ROUGHNESS = 0.94;
 	SPECULAR = 0.2;
-	EMISSION = paper * 0.14;                 // to be read in a dark hall as well
+	EMISSION = to_screen(paper * 0.14);                 // to be read in a dark hall as well
 	if (!FRONT_FACING) { NORMAL = -NORMAL; ALBEDO = vec3(0.7, 0.65, 0.54); }
+	ALBEDO = to_screen(ALBEDO);
 }

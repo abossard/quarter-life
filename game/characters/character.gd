@@ -108,6 +108,7 @@ func setup(window: Dictionary) -> void:
 	_figure.rotation.y = PI      # the clips face +Z
 	_figure.scale = Vector3.ONE * size
 	add_child(_figure)
+	Contact.under(self, Vector2(1.0, 1.0), true, 0.5)
 	skeleton = Cast.instantiate(avatar)
 	skeleton.modifier_callback_mode_process = Skeleton3D.MODIFIER_CALLBACK_MODE_PROCESS_MANUAL
 	_figure.add_child(skeleton)

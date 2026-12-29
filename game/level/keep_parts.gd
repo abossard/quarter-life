@@ -38,25 +38,24 @@ static func clear() -> void:
 static func side_basis(side: int) -> Basis:
 	return Basis(Vector3.UP, -PI * 0.5 * side)
 
-## Arcade towards the well: piers, arches, frieze. rail: "full", "lift" (a gap on the axis) or "none".
-static func arcade(rail: String) -> ArrayMesh:
-	return shared("arcade_" + rail, func(k: MeshKit) -> void: _arcade(k, rail))
+## One side above the heads: the arcade towards the well, the vaults of its three bays, and the corner behind the north-east pier.
+## rail: "full", "lift" (a gap on the axis) or "none". stairs: the corner has a flat ceiling with a hole for the turret.
+static func upper(rail: String, stairs: bool) -> ArrayMesh:
+	return shared("upper_%s_%s" % [rail, stairs], func(k: MeshKit) -> void:
+		_arcade(k, rail)
+		_vaults(k)
+		_corner(k, "stair" if stairs else "vault"))
 
-## The outer wall with two portal openings. centre: "window", "niche", "plain" or "gate".
-static func wall(centre: String) -> ArrayMesh:
-	return shared("wall_" + centre, func(k: MeshKit) -> void: _wall(k, centre))
-
-## Vaults over the three bays of a side.
-static func vaults() -> ArrayMesh:
-	return shared("vaults", _vaults)
-
-## Corner behind the north-east pier. kind: "vault" or "stair" (a flat ceiling with a hole for the turret).
-static func corner(kind: String) -> ArrayMesh:
-	return shared("corner_" + kind, func(k: MeshKit) -> void: _corner(k, kind))
-
-## Paving of the gallery. holes: leaves the stairwells of the north-east and south-west turrets open.
-static func paving(holes: bool) -> ArrayMesh:
-	return shared("paving_%s" % holes, func(k: MeshKit) -> void: _paving(k, holes))
+## The outer wall of a side with two openings, and its floor with the corner. centre: "window", "niche", "plain" or "gate".
+## doors: which of the two openings have the frame of a portal. hole: leaves the stairwell of a turret open.
+static func lower(centre: String, doors: Array, hole: bool) -> ArrayMesh:
+	return shared("lower_%s_%s_%s" % [centre, doors, hole], func(k: MeshKit) -> void:
+		_wall(k, centre)
+		_paving(k, hole)
+		for x: float in doors:
+			k.push(Transform3D(Basis.IDENTITY, Vector3(x, 0, -OUTER)))
+			RoomPortal.frame(k)
+			k.pop())
 
 ## What the research programme bolted on along a side: a cable tray with tubes under it, conduit and boxes on the piers.
 static func tech() -> ArrayMesh:
@@ -441,20 +440,17 @@ static func _to_rim(rim: PackedVector2Array, c: Vector2, d: Vector2) -> Vector2:
 static func rect_rim(r: Rect2) -> PackedVector2Array:
 	return [r.position, Vector2(r.end.x, r.position.y), r.end, Vector2(r.position.x, r.end.y)]
 
-static func _paving(k: MeshKit, holes: bool) -> void:
+static func _paving(k: MeshKit, hole: bool) -> void:
 	var tile := LevelMats.paving()
 	var dark := LevelMats.paving_dark()
-	for side in 4:
-		k.push(Transform3D(side_basis(side), Vector3.ZERO))
-		floor_rect(k, dark, Rect2(-8.7, -8.9, 17.4, 0.95))
-		floor_rect(k, tile, Rect2(-8.7, -12.7, 17.4, 3.8))
-		floor_rect(k, dark, Rect2(-8.7, -OUTER, 17.4, 1.3))
-		var r := Rect2(8.7, -OUTER, OUTER - 8.7, OUTER - 8.7)
-		if holes and side % 2 == 0:
-			ring_plate(k, tile, rect_rim(r), Vector2(TURRET, -TURRET), TURRET_R - 0.1, 0.0, false)
-		else:
-			floor_rect(k, tile, r)
-		k.pop()
+	floor_rect(k, dark, Rect2(-8.7, -8.9, 17.4, 0.95))
+	floor_rect(k, tile, Rect2(-8.7, -12.7, 17.4, 3.8))
+	floor_rect(k, dark, Rect2(-8.7, -OUTER, 17.4, 1.3))
+	var r := Rect2(8.7, -OUTER, OUTER - 8.7, OUTER - 8.7)
+	if hole:
+		ring_plate(k, tile, rect_rim(r), Vector2(TURRET, -TURRET), TURRET_R - 0.1, 0.0, false)
+	else:
+		floor_rect(k, tile, r)
 
 static func floor_rect(k: MeshKit, mat: Material, r: Rect2) -> void:
 	k.quad(mat, Vector3(r.position.x, 0, r.end.y), Vector3(r.end.x, 0, r.end.y), Vector3(r.end.x, 0, r.position.y), Vector3(r.position.x, 0, r.position.y))
