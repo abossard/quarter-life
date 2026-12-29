@@ -1,15 +1,13 @@
 extends Node
 ## Behaviour of people, checked on the bones and without a screen.
 
-const StationMock := preload("res://characters/dev/mock_station.gd")
-
 func _person(id: String, state := "idle", at := Vector3.ZERO, seated := false) -> Character:
 	Character.always_animate = true
 	var c := CharacterFactory.create({"id": id, "agent": {"name": id, "state": state, "avatar": "medical_male_01", "harness": "claude-code"}})
 	add_child(c)
 	c.global_position = at
 	if seated:
-		var ws: Workstation = StationMock.new()
+		var ws: Workstation = Workstation.new()
 		add_child(ws)
 		ws.global_position = at
 		ws.setup({"id": id}, Color.ORANGE)
@@ -266,7 +264,7 @@ func test_hanging_up_at_once() -> String:
 
 func test_hand_reaches_the_phone() -> String:
 	for avatar: String in ["medical_male_01", "business_female_02"]:
-		var ws: Workstation = StationMock.new()
+		var ws: Workstation = Workstation.new()
 		add_child(ws)
 		ws.setup({"id": avatar}, Color.ORANGE)
 		var c := CharacterFactory.create({"id": avatar, "agent": {"name": "x", "state": "working", "avatar": avatar}})

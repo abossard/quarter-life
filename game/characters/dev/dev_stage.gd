@@ -1,8 +1,6 @@
 extends Node3D
 ## Base of the dev scenes: a dark room with a warm key, a cold rim and a floor, close to how the keep lights people.
 
-const Station := preload("mock_station.gd")
-
 var ready_now := false
 
 func _ready() -> void:
@@ -50,7 +48,7 @@ func person(avatar: String, state: String, at: Transform3D, named := "") -> Char
 	return c
 
 func seated(avatar: String, state: String, at: Transform3D, named := "") -> Character:
-	var ws: Workstation = Station.new()
+	var ws: Workstation = Workstation.new()
 	add_child(ws)
 	ws.global_transform = at
 	ws.setup({"id": avatar}, Palette.ORANGE)
