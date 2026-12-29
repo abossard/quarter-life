@@ -13,7 +13,7 @@ permissions:
 
 concurrency:
   group: check
-  cancel-in-progress: true
+  cancel-in-progress: false   # Macs are scarce: a run that has one ends in peace, and only the latest push waits behind it
 
 env:
   HOMEBREW_NO_AUTO_UPDATE: 1

@@ -385,6 +385,11 @@ func write(root, raw, out, version, fixture string) error {
 		if err != nil {
 			return err
 		}
+		if to == "engine.js" {
+			if b, err = mendSound(b); err != nil {
+				return err
+			}
+		}
 		if err := os.WriteFile(filepath.Join(out, to), b, 0o644); err != nil {
 			return err
 		}
@@ -412,6 +417,17 @@ func write(root, raw, out, version, fixture string) error {
 		return fmt.Errorf("that is more than the %d MB that we want people to load", budget>>20)
 	}
 	return nil
+}
+
+// mendSound makes Godot 4.8 send only new sound to the browser. It sends a view of its whole buffer, and the browser copies all that is
+// behind a view: 32 KB for every 128 samples, or 11 MB each second, faster than it is thrown away again.
+func mendSound(js []byte) ([]byte, error) {
+	const whole = `port.postMessage({cmd:"chunk",data:wbuf.subarray(0,tot_sent)})`
+	const piece = `{const piece=wbuf.slice(0,tot_sent);port.postMessage({cmd:"chunk",data:piece},[piece.buffer])}`
+	if n := bytes.Count(js, []byte(whole)); n != 1 {
+		return nil, fmt.Errorf("engine.js sends its sound in another way than Godot 4.8.0 (%d places): look whether mendSound is still needed", n)
+	}
+	return bytes.Replace(js, []byte(whole), []byte(piece), 1), nil
 }
 
 // split packs pieces of equal length, each for itself, so that the page can load and unpack them side by side.

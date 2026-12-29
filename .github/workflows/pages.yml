@@ -34,24 +34,45 @@ jobs:
           restore-keys: castle-
       - run: tools/web.sh build/web
       - run: du -sh build/web && ls -la build/web
-      # Nothing goes online that does not open. There is no graphics card here, so this takes minutes and says nothing about speed.
-      - name: Does the castle open in a browser?
+      # Does every script load? There is no graphics card here, so nobody waits until the castle is open.
+      - name: A quick look with Chrome
         run: |
           sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends xvfb libgl1-mesa-dri libglx-mesa0
           npm install --silent --no-save --prefix "$RUNNER_TEMP/visit" playwright-core@1.63.0
-          NODE_PATH="$RUNNER_TEMP/visit/node_modules" BROWSER=chrome xvfb-run -a -s "-screen 0 1280x800x24" node tools/web/visit.js build/web visit 12
+          export NODE_PATH="$RUNNER_TEMP/visit/node_modules" BROWSER=chrome LOADS=1 ARGS=--quality=0
+          xvfb-run -a -s "-screen 0 1280x800x24" node tools/web/visit.js build/web visit 2
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: visit
+          name: visit-linux
           path: visit
           if-no-files-found: warn
       - uses: actions/upload-pages-artifact@v4
         with:
           path: build/web
 
-  page:
+  # Nothing goes online that does not open on a Mac. This one is virtual, but it has a graphics chip.
+  visit:
     needs: build
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: github-pages
+      - run: mkdir pack && tar xf artifact.tar -C pack
+      - run: npm install --silent --no-save --prefix "$RUNNER_TEMP/visit" playwright-core@1.63.0
+      - run: NODE_PATH="$RUNNER_TEMP/visit/node_modules" BROWSER=chrome node tools/web/visit.js pack visit 15
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: visit-mac
+          path: visit
+          if-no-files-found: warn
+
+  page:
+    needs: [build, visit]
     runs-on: ubuntu-latest
     permissions:
       pages: write
