@@ -145,7 +145,8 @@ func _respond(action: String, value: String, ack: Array) -> void:
 	_req = net.respond(window, action, value, ack)
 	_status.text = "Your answer is on its way."
 	_set_state("sent")
-	Sfx.play("ui_approve" if action.begins_with("approve") else "ui_send")
+	var yes := action.begins_with("approve")
+	Sfx.play("ui_approve" if yes else "ui_send")
 
 # --- what comes back --------------------------------------------------------------------------------------------------
 

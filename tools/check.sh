@@ -5,14 +5,16 @@
 set -u
 . "$(dirname "$0")/env.sh"
 LIMIT="${LIMIT:-300}"; JOBS="${JOBS:-3}"
+REAL=" characters audio level boot rooms "   # sound, and pathfinding on its own threads, take real time; the rest runs on game time
 logs="$(mktemp -d)"
 trap 'rm -rf "$logs"' EXIT
 
 # One group in a process of its own. It gets its own home, because tests change the settings that Godot keeps there.
 group() {
-  local home="$logs/home-$1" status
+  local home="$logs/home-$1" clock=(--fixed-fps 60) m status
+  for m in ${1//,/ }; do case "$REAL" in *" $m "*) clock=() ;; esac; done
   mkdir -p "$home"
-  HOME="$home" XDG_DATA_HOME="$home/data" timeout -k 5 "$LIMIT" "$GODOT" --headless --path "$ROOT/game" --script res://dev/check.gd -- "--only=$1" >"$logs/$1.raw" 2>&1
+  HOME="$home" XDG_DATA_HOME="$home/data" timeout -k 5 "$LIMIT" "$GODOT" --headless ${clock[@]+"${clock[@]}"} --path "$ROOT/game" --script res://dev/check.gd -- "--only=$1" >"$logs/$1.raw" 2>&1
   status=$?
   { grep -vE "^$|Godot Engine|leaked at exit|at: cleanup" "$logs/$1.raw"
     [ "$status" -ne 124 ] || echo "FAIL $1: not done after $LIMIT s"; } >"$logs/$1.log"
@@ -24,7 +26,7 @@ if [ $# -gt 0 ]; then
   groups=("$(IFS=,; echo "$*")")
 else
   # Slow ones first. Every other folder with tests goes into the last group.
-  groups=(characters level,boot rooms station,director)
+  groups=(characters level,boot rooms audio station,director)
   known=",none,$(IFS=,; echo "${groups[*]}"),"
   rest=()
   for d in "$ROOT"/game/*/; do
