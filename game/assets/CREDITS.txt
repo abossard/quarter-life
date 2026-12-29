@@ -1,0 +1,8 @@
+Shared assets of the game
+
+props/*, materials/*, hdri/*   Poly Haven, https://polyhaven.com, CC0 1.0. The name of each folder is the name of the
+                               asset there: https://polyhaven.com/a/<name>. Fetched and packed by tools/assets.
+fonts/Cinzel.ttf               Copyright 2020 The Cinzel Project Authors, SIL OFL 1.1, Cinzel-OFL.txt
+fonts/Rajdhani-*.ttf           Copyright 2014 Indian Type Foundry, SIL OFL 1.1, Rajdhani-OFL.txt
+fonts/VT323.ttf                Copyright 2011 The VT323 Project Authors, SIL OFL 1.1, VT323-OFL.txt
+fonts/JetBrainsMonoNerdFontMono-*.ttf   The JetBrains Mono Project Authors and the Nerd Fonts contributors, SIL OFL 1.1, JetBrainsMono-OFL.txt
