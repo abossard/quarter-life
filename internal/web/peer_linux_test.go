@@ -35,7 +35,8 @@ func TestOwnerOf(t *testing.T) {
 			t.Errorf("my own end belongs to %d, %v, %v", uid, open, err)
 		}
 		_ = c.Close()
-		if uid, open, err := ownerOf(theirs, ours); uid != 0 || open || err != nil {
+		// Older kernels forget whose it was and say 0. Newer ones remember.
+		if uid, open, err := ownerOf(theirs, ours); uid != 0 && uid != os.Getuid() || open || err != nil {
 			t.Errorf("an end that was closed belongs to %d, %v, %v", uid, open, err)
 		}
 		_ = here.Close()

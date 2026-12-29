@@ -82,7 +82,9 @@ jobs:
       - run: system_profiler SPDisplaysDataType SPHardwareDataType | grep -v Serial
       - run: '"$GODOT" --headless --path game --import 2>&1 | grep -E "ERROR|SCRIPT" | head -40 || true'
       - name: Where letters come from that our fonts do not have
-        run: '"$GODOT" --headless --path game --script res://dev/letters.gd 2>&1 | grep -E "LETTER|FONT|ERROR"'
+        timeout-minutes: 3
+        continue-on-error: true
+        run: '"$GODOT" --headless --path game --script res://dev/letters.gd 2>&1 | grep --line-buffered -E "LETTER|FONT|ERROR|res://"'
       # The start as a person sees it: with a bridge, a TUIOS and scripted agents.
       - name: The demo, for five minutes
         run: |

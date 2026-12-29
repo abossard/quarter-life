@@ -158,6 +158,9 @@ one function; ask nothing else. What everybody who adds something has to know:
   be made out. `Props.make()` and `KitTech.Build` weld what stands still into one mesh. Look at the table before and after:
   `RENDERER=gl_compatibility tools/shot.sh res://boot/main.tscn OUT --cost=1 --shots=tour --only=hall --fixture=…`, or in seconds and
   without pictures `$GODOT --headless … --plain=1 --cost=only --parts=1`. Aim at 700 calls and 700 000 triangles.
+- **Classes.** The engine for browsers is smaller. `RenderingDevice` and all that belongs to it are not there, and one script that says
+  such a name keeps every script that needs it from loading. Use `ClassDB` and `call()`. `tools/web/visit.js` opens the finished page in a
+  browser and fails then; GitHub puts nothing online that did not pass it.
 - **Building.** One thread does everything, so whatever builds the castle calls `await Breath.take()` between two pieces.
 - **Quality.** `Pace` picks it by the time that frames take, from sharp with shadows down to 0.4 megapixels, and the settings say
   what it picked.

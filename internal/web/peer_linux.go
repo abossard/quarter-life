@@ -32,7 +32,7 @@ func stranger(c net.Conn) (uid int, yes bool) {
 	switch {
 	case errors.Is(err, syscall.ENOENT) && inWindows():
 		return 0, false // The browser of the Windows around this Linux.
-	case err != nil || uid == 0 && !open: // The kernel forgets who it was.
+	case err != nil || uid == 0 && !open: // An older kernel forgets who it was.
 		return -1, true
 	}
 	return uid, uid != 0 && uid != os.Geteuid()

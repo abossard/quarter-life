@@ -34,6 +34,18 @@ jobs:
           restore-keys: castle-
       - run: tools/web.sh build/web
       - run: du -sh build/web && ls -la build/web
+      # Nothing goes online that does not open. There is no graphics card here, so this takes minutes and says nothing about speed.
+      - name: Does the castle open in a browser?
+        run: |
+          sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends xvfb libgl1-mesa-dri libglx-mesa0
+          npm install --silent --no-save --prefix "$RUNNER_TEMP/visit" playwright-core@1.63.0
+          NODE_PATH="$RUNNER_TEMP/visit/node_modules" BROWSER=chrome xvfb-run -a -s "-screen 0 1280x800x24" node tools/web/visit.js build/web visit 12
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: visit
+          path: visit
+          if-no-files-found: warn
       - uses: actions/upload-pages-artifact@v4
         with:
           path: build/web

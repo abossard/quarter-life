@@ -111,6 +111,8 @@ func _reveal() -> void:
 	for i in 4:
 		await get_tree().process_frame
 	hud.set_loading(false)
+	if OS.has_feature("web"):
+		print("QUARTERLIFE OPEN")   # for tools/web/visit.js
 	if hud.has_signal("entered") and not _is_photo():
 		var state := {"in": false}
 		hud.connect("entered", func() -> void: state["in"] = true, CONNECT_ONE_SHOT)

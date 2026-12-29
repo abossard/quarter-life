@@ -13,12 +13,14 @@ func _look() -> void:
 	atlas.call("ensure")
 	for what: String in SAMPLES:
 		var text: String = SAMPLES[what]
+		print("LETTER %s?" % what)
 		var from := Time.get_ticks_usec()
 		var drawn: Image = atlas.call("_typeset", text, false, 2)
 		var took := Time.get_ticks_usec() - from
 		print("LETTER %s %s: %s in %d ms, the system names %s" % [what, text, "nothing" if drawn == null else "%d of ink" % _ink(drawn), took / 1000,
 			", ".join(OS.get_system_font_path_for_text("JetBrainsMono Nerd Font Mono", text).slice(0, 3))])
 	for font: String in SPARE:
+		print("FONT %s?" % font)
 		var path := OS.get_system_font_path(font)
 		if path == "":
 			print("FONT %s: not here" % font)

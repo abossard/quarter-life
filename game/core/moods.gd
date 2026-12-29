@@ -17,11 +17,18 @@ static var _plain := RenderingServer.get_current_rendering_method() == "gl_compa
 static func misty() -> bool:
 	return _misty
 
-static var _misty := _can_count(RenderingServer.get_rendering_device())
+static var _misty := _can_count()
 
-static func _can_count(rd: RenderingDevice) -> bool:
-	return rd == null or rd.texture_is_format_supported_for_usage(RenderingDevice.DATA_FORMAT_R32_UINT,
-		RenderingDevice.TEXTURE_USAGE_STORAGE_BIT | RenderingDevice.TEXTURE_USAGE_STORAGE_ATOMIC_BIT)
+## By name only: the engine for browsers does not know the class, and a script that says its name does not load there.
+static func _can_count() -> bool:
+	if not ClassDB.class_exists(&"RenderingDevice"):
+		return false
+	var chip: Object = RenderingServer.call(&"get_rendering_device")
+	if chip == null:
+		return false
+	var number := func(what: StringName) -> int: return ClassDB.class_get_integer_constant(&"RenderingDevice", what)
+	return chip.call(&"texture_is_format_supported_for_usage", number.call(&"DATA_FORMAT_R32_UINT"),
+		number.call(&"TEXTURE_USAGE_STORAGE_BIT") | number.call(&"TEXTURE_USAGE_STORAGE_ATOMIC_BIT"))
 
 ## For counting without a display, before anything is built.
 static func pretend() -> void:
