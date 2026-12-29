@@ -3,6 +3,9 @@ Station module: where its parts come from
 models/*.glb           Made for Quarter-Life. Built by source/models.py with Blender's Python module; no outside meshes.
 textures/*.png         Made for Quarter-Life. Drawn by source/textures.py; no outside images.
 *.gdshader             Made for Quarter-Life.
+fonts/Kalam-Bold.ttf   Handwriting on cards and slates. Indian Type Foundry (Lipi Raval, Jonny Pinhorn), https://github.com/google/fonts,
+                       SIL OFL 1.1, text in fonts/Kalam-OFL.txt
+fonts/*.tres           Settings of the shared fonts below; no font data.
 
 Used from the shared assets of the game, not copied here:
 assets/props/*         Poly Haven, https://polyhaven.com, CC0 1.0
@@ -13,4 +16,4 @@ assets/fonts:
   Cinzel                     Natanael Gama, SIL OFL 1.1
   Rajdhani                   Indian Type Foundry, SIL OFL 1.1
 
-"listing.png" and "memo.png" are printed with VT323, "mark.png" with Rajdhani.
+"listing.png" and "memo.png" are printed with VT323, "mark.png", "order.png" and "hands_off.png" with Rajdhani.

@@ -15,6 +15,7 @@ var number := "4017"                ## shown while nobody calls
 var desk_edge := 0.3                ## how far the desk reaches in front of the phone; past that the cord hangs
 var lifted := false
 var ringing := false
+var waiting := 0                    ## messages that nobody has read: the lamp says so, and the little window
 
 var _body: Node3D
 var _handset: Node3D
@@ -146,6 +147,18 @@ func set_far_end(who: String, colour := Palette.ORANGE) -> void:
 		set_process(true)
 	_write()
 
+## Lights the message lamp. In the window stands how many there are, while nobody is on the line.
+func set_waiting(count: int) -> void:
+	if count == waiting:
+		return
+	waiting = count
+	if not ringing:
+		_light_lamp()
+	_write()
+
+func _light_lamp() -> void:
+	_lamp.material_override = Mats.glow(Color(1.0, 0.03, 0.008), 1.5) if waiting > 0 else StationKit.surface("lamp_red")
+
 ## Turns the dial (or runs over the keys) as someone does before a call. Await it if you like.
 func dial_number() -> void:
 	if _dial == null or not is_inside_tree():
@@ -183,12 +196,14 @@ func _shake() -> void:
 	var loud := smoothstep(0.0, 0.08, t) * (1.0 - smoothstep(RING - 0.12, RING, t)) if on else 0.0
 	var hop := absf(sin(t * PI * 4.0 / RING)) * 0.011 * loud
 	var turn := (sin(t * 21.0) * 0.022 + sin(t * 157.0) * 0.006) * loud
+	if Settings.calm:
+		loud = 0.0
 	_body.transform = Transform3D(Basis.from_euler(Vector3(sin(t * 148.0) * 0.006 * loud, turn, sin(t * 131.0) * 0.014 * loud)), Vector3(sin(t * 171.0) * 0.0009 * loud, hop, 0))
 	if not lifted:
 		var rattle := Transform3D(Basis(Vector3.BACK, sin(t * 190.0 + 1.0) * 0.03 * loud), Vector3(0, absf(sin(t * 95.0)) * 0.005 * loud, 0))
 		_handset.transform = _body.transform * rattle * CRADLE
-	var lit := on and fmod(t, 0.25) < 0.16
-	_lamp.material_override = Mats.glow(Color("#FF2A10"), 2.6) if lit else StationKit.surface("lamp_red")
+	var lit := Settings.calm or (on and fmod(t, 0.25) < 0.16)
+	_lamp.material_override = Mats.glow(Color(1.0, 0.045, 0.012), 3.4) if lit else StationKit.surface("lamp_red")
 	_lamp_light.visible = lit
 	_still = 0
 
@@ -196,13 +211,14 @@ func _silence() -> void:
 	if _bell:
 		Sfx.stop(_bell)
 		_bell = null
-	_lamp.material_override = StationKit.surface("lamp_red")
+	_light_lamp()
 	_lamp_light.visible = false
 
 func _write() -> void:
 	const WIDE := 13
 	var text := "EXT " + number
 	var colour := Color("#5FE0A8") * 0.55
+	var dark := fmod(_clock, 0.5) > 0.36 and not Settings.calm
 	if _far != "":
 		var who := _far.to_upper().left(48)
 		if who.length() > WIDE:
@@ -211,11 +227,14 @@ func _write() -> void:
 			who = (loop + loop).substr(at, WIDE)
 		text = who
 		colour = _far_colour * 1.7
-		if ringing and fmod(_clock, 0.5) > 0.36:
+		if ringing and dark:
 			text = ""
 	elif ringing:
-		text = "INCOMING" if fmod(_clock, 0.5) < 0.36 else ""
+		text = "" if dark else "INCOMING"
 		colour = Palette.ORANGE * 1.7
+	elif waiting > 0:
+		text = "MESSAGES %d" % waiting if waiting > 1 else "MESSAGE 1"
+		colour = Palette.ORANGE * 1.2
 	colour.a = 1.0
 	if _screen.text != text:
 		_screen.text = text

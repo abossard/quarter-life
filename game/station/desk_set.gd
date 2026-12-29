@@ -11,6 +11,7 @@ const SHELLS: Array[String] = ["#C9BFA2", "#A9AAA0", "#6F7A5E", "#C6B48C", "#7E9
 const PHOSPHOR: Array[String] = ["#D4DCE2", "#D4DCE2", "#8CF0A8", "#FFC061", "#D4DCE2", "#B8E4FF"]
 const CLOTH: Array[String] = ["#27333F", "#5A2A1E", "#2F3D2C", "#3A3440", "#6A4A1E"]
 static var _papers := {}
+static var _cup: ArrayMesh
 
 const HARNESS := {"claude-code": "#D97757", "codex": "#E9EDF0", "gemini-cli": "#4796E4", "opencode": "#F2C14E", "crush": "#E05CB0", "cursor": "#B9C0C8", "aider": "#5FCF80", "goose": "#D8D8D8", "amp": "#F0603A"}
 
@@ -19,6 +20,10 @@ var seed := 0
 var style := "steel"
 var items: Array[Node3D] = []        ## small things, in the order in which they appear when a station unfolds
 var bulbs: Array[Light3D] = []
+var spots := {}                      ## name of a place on the desk -> what lies there. See DeskThings.PLACES
+var _strength: Array[float] = []     ## of each bulb at full light
+var _glass: Array[MeshInstance3D] = []
+var _flames: Array[MeshInstance3D] = []
 
 func _init(window_seed: int, hint := "") -> void:
 	seed = window_seed
@@ -80,91 +85,102 @@ func chair() -> Node3D:
 		root.add_child(StationKit.make("chair_office", {"cloth": StationKit.aged("cloth", c, c.lightened(0.18))}))
 	return root
 
-## A lamp on the desk with its light. busy = false: it is there but dark.
-func lamp(at: Vector3, on: bool) -> Node3D:
+## A lamp on the desk with its light. set_light says how bright it is.
+func lamp(at: Vector3) -> Node3D:
 	var root := Node3D.new()
 	root.position = at
 	var side := -1.0 if at.x > 0.0 else 1.0
-	var kinds: Array = ["lantern", "candles", "bankers", "pipe"] if style in CASTLE else ["pipe", "arm", "bankers", "arm"]
+	# No candles among them: a candle on a desk says how much of its memory an agent has used.
+	var kinds: Array = ["lantern", "bankers", "lantern", "pipe"] if style in CASTLE else ["pipe", "arm", "bankers", "arm"]
 	match kinds[seed / 23 % kinds.size()]:
 		"arm":
 			# Its clamp grips the end of the desk, clear of the wall behind; the shade leans over the papers.
 			var a := _put(root, "desk_lamp_arm_01", Vector3(-0.982 * side - at.x, 0, -0.50 - at.z), -(PI / 2 + 0.45) * side)
-			if on:
-				_bulb(a, Vector3(-0.014, 0.66, -0.19), 0.026)
-				_spot(root, a.transform * Vector3(-0.02, 0.638, -0.2), a.basis * Basis.looking_at(Vector3(-0.24, -0.88, -0.41)), Color("#FFC98A"), 2.6)
+			_bulb(a, Vector3(-0.014, 0.66, -0.19), 0.026)
+			_spot(root, a.transform * Vector3(-0.02, 0.638, -0.2), a.basis * Basis.looking_at(Vector3(-0.24, -0.88, -0.41)), Color("#FFC98A"), 2.6)
 		"pipe":
-			var p := _put(root, "industrial_pipe_lamp", Vector3.ZERO, 0.6 * side, Vector3.ONE * 1.15)
-			if on:
-				(p.find_child("industrial_pipe_lamp_bulb", true, false) as MeshInstance3D).material_override = Mats.glow(Color("#FFC98A"), 9.0)
-				_spot(root, p.transform * Vector3(0, 0.29, 0.07), _down(p.rotation.y, 50), Color("#FFB566"), 2.6)
+			var p := Props.make("industrial_pipe_lamp")        # its bulb has to stay a part
+			p.transform = Transform3D(Basis(Vector3.UP, 0.6 * side).scaled(Vector3.ONE * 1.15), Vector3.ZERO)
+			root.add_child(p)
+			_glass.append(p.find_child("industrial_pipe_lamp_bulb", true, false))
+			_spot(root, p.transform * Vector3(0, 0.29, 0.07), _down(p.rotation.y, 50), Color("#FFB566"), 2.6)
 		"bankers":
 			var b := StationKit.make("bankers_lamp")
 			b.rotation.y = 0.35 * side
 			root.add_child(b)
-			if not on:
-				(b.get_node("Bulb") as MeshInstance3D).set_surface_override_material(0, Mats.plain(Color("#C8C4B4"), 0.3))
-			else:
-				_spot(root, b.transform * Vector3(0, 0.30, 0.06), _down(b.rotation.y, 84), Color("#FFCB90"), 2.2, 66.0)
+			_glass.append(b.get_node("Bulb"))
+			_spot(root, b.transform * Vector3(0, 0.30, 0.06), _down(b.rotation.y, 84), Color("#FFCB90"), 2.2, 66.0)
 		"lantern":
-			_put(root, "wooden_lantern_01", Vector3(0, 0.012, 0), 0.3 * side + rng.randf_range(-0.2, 0.2))
+			# The model's panes are painted black: the flame would not be seen.
+			var l := StationKit.prop("wooden_lantern_01", false, "wooden_lantern_01_glass")
+			l.position.y = 0.012
+			l.rotation.y = 0.3 * side + rng.randf_range(-0.2, 0.2)
+			root.add_child(l)
 			_put(root, "wooden_candlestick", Vector3(0, 0.03, 0), 0.0, Vector3(0.7, 0.75, 0.7))
-			if on:
-				_flame(root, Vector3(0, 0.225, 0), 1.0)
-				_omni(root, Vector3(0, 0.27, 0.04), 1.5)
-		"candles":
-			var holder := Props.make("brass_candleholders")
-			for part: Node3D in holder.find_children("*", "MeshInstance3D", true, false):
-				part.visible = part.name.ends_with("02")
-			holder.rotation.y = 0.5 * side
-			root.add_child(holder)
-			if on:
-				for tip: Vector3 in [Vector3(-0.106, 0.385, 0), Vector3(-0.004, 0.403, 0), Vector3(0.106, 0.384, 0)]:
-					_flame(root, holder.transform * tip, 0.85)
-				_omni(root, Vector3(0, 0.47, 0.03), 1.7)
+			_flame(root, Vector3(0, 0.225, 0), 1.0)
+			_omni(root, Vector3(0, 0.27, 0.04), 1.5)
+	for g in _glass:
+		g.set_meta("moves", true)
 	return root
 
-## Personal things. room says which places are free: "left" (front left), "back_left", "back_right", "top".
+## 0 dark, 1 as bright as the lamp gets; about 0.15 is a night light.
+func set_light(level: float) -> void:
+	for i in bulbs.size():
+		bulbs[i].visible = level > 0.0
+		bulbs[i].light_energy = _strength[i] * level
+	for g in _glass:
+		g.material_override = Mats.glow(Color("#FFC98A"), 9.0 if level > 0.5 else 1.6) if level > 0.0 else Mats.plain(Color("#C8C4B4"), 0.3)
+	for f in _flames:
+		f.visible = level > 0.0
+		f.scale = Vector3.ONE * lerpf(0.55, 1.0, level)
+
+## Personal things. free says which places there are: "left" (front left), "back_left", "back_right", "top".
 func clutter(parent: Node3D, free: Array[String], crt: Vector3, busy: bool) -> void:
 	var y := TOP + 0.001
 	if "left" in free:
-		match seed / 29 % 4:
-			0: _drop(parent, StationKit.make("in_tray"), Vector3(-0.70, y, -0.27), 0.12)
+		match seed / 29 % 3:
+			0: _drop(parent, listing(), Vector3(-0.66, y, -0.26), 0.16, "left")
 			1:
-				_drop(parent, listing(), Vector3(-0.66, y, -0.26), 0.16)
+				_drop(parent, memo(0), Vector3(-0.575, y, -0.23), 0.12, "left")
+				_drop(parent, _prop("clipboard"), Vector3(-0.835, y, -0.25), 0.10, "left")
 			2:
-				_drop(parent, memo(0), Vector3(-0.575, y, -0.23), 0.12)
-				_drop(parent, _prop("clipboard"), Vector3(-0.835, y, -0.25), 0.10)
-			3:
-				_drop(parent, _prop("book_encyclopedia_set_01", 0.8), Vector3(-0.92, y, -0.405), 0.03)
-				_drop(parent, memo(1), Vector3(-0.63, y, -0.165), -0.06)
+				_drop(parent, _prop("book_encyclopedia_set_01", 0.8), Vector3(-0.92, y, -0.405), 0.03, "left")
+				_drop(parent, memo(1), Vector3(-0.63, y, -0.165), -0.06, "left")
 	if busy:
 		var mug := StationKit.make("mug", {"mug": StationKit.aged("mug", Color(["#E3DDD0", "#C4602A", "#2E4A5E", "#E3DDD0", "#6E8A4A"][seed / 31 % 5]))})
-		_drop(parent, mug, Vector3(0.40, y, -0.13) if seed % 2 else Vector3(-0.40, y, -0.12), rng.randf_range(-1.0, 1.0))
+		_drop(parent, mug, Vector3(-0.455, y, -0.085), rng.randf_range(-1.0, 1.0), "mug")
 		_decal_mark(mug)
 	if busy or seed % 3 == 0:
-		_drop(parent, memo(2), Vector3(0.36 if seed % 2 == 0 else -0.355, y + 0.0005, -0.14), rng.randf_range(-0.3, 0.3), 0.62)
+		_drop(parent, memo(2), Vector3(0.40, y + 0.0005, -0.14), rng.randf_range(-0.3, 0.3), "memo", 0.62)
 	if "back_right" in free:
 		var keepsakes: Array = [["rubber_duck_toy", 0.55, 0.5], ["concrete_cat_statue", 0.95, -0.6], ["marble_bust_01", 0.6, -0.4], ["vintage_microscope", 1.0, 0.3], ["potted_plant_04", 1.0, 0.0],
 			["alarm_clock_01", 1.0, -0.5], ["garden_gnome", 0.5, -0.3], ["vintage_electric_kettle", 0.8, 2.6], ["retro_multimeter", 0.9, -0.3], ["bull_head", 0.65, -0.4], ["vintage_spacecraft_instrument", 0.72, -0.2], ["modified_thermos", 1.0, 0.8]]
 		var k: Array = keepsakes[seed / 37 % keepsakes.size()]
-		_drop(parent, _prop(k[0], k[1]), Vector3(0.53, y, -0.68), k[2])
+		_drop(parent, _prop(k[0], k[1]), Vector3(0.53, y, -0.68), k[2], "back_right")
 		if seed / 41 % 2 == 0:
-			_drop(parent, StationKit.make("binders"), Vector3(0.80, y, -0.71), 0.0)
+			_drop(parent, StationKit.make("binders"), Vector3(0.80, y, -0.71), 0.0, "binders")
 	if "back_left" in free and busy:
 		var small: Array = [["modified_thermos", 1.0, 0.4], ["vintage_binocular", 1.0, 0.7], ["circuit_board", 0.5, 0.3], ["chess_set", 0.42, 0.2]]
 		var s: Array = small[seed / 43 % small.size()]
-		_drop(parent, _prop(s[0], s[1]), Vector3(-0.495, y, -0.62), s[2])
-	_drop(parent, StationKit.make("floppies"), Vector3(0.90, y, -0.10), rng.randf_range(-0.3, 0.3))
+		_drop(parent, _prop(s[0], s[1]), Vector3(-0.495, y, -0.62), s[2], "back_left")
 	if busy:
-		_drop(parent, _pencils(), Vector3(-0.41, y, -0.335), 0.0)
+		_drop(parent, _pencils(), Vector3(-0.41, y, -0.335), 0.0, "pencils")
 	if "top" in free and seed / 47 % 3 == 0:
 		if seed % 2:
-			_drop(parent, _prop("street_rat"), crt + Vector3(-0.27, 0, -0.12), 2.2)
+			_drop(parent, _prop("street_rat"), crt + Vector3(-0.27, 0, -0.12), 2.2, "top")
 		else:
-			_drop(parent, _prop("rubber_duck_toy", 0.22), crt + Vector3(-0.278, 0, -0.065), 0.5)
+			_drop(parent, _prop("rubber_duck_toy", 0.22), crt + Vector3(0.300, 0, -0.10), -0.5, "top")
 
-func _drop(parent: Node3D, thing: Node3D, at: Vector3, yaw: float, scale := 1.0) -> Node3D:
+## Things of TUIOS need these places: what lies there is put away, and comes back later.
+func make_room(taken: Dictionary) -> void:
+	for spot: String in spots:
+		for n: Node3D in spots[spot]:
+			n.visible = not taken.has(spot)
+
+func _drop(parent: Node3D, thing: Node3D, at: Vector3, yaw: float, spot: String, scale := 1.0) -> Node3D:
+	if not spots.has(spot):
+		spots[spot] = []
+	(spots[spot] as Array).append(thing)
 	thing.position = at
 	thing.rotation.y = yaw
 	if scale != 1.0:
@@ -182,27 +198,29 @@ func _prop(id: String, scale := 1.0) -> Node3D:
 	return p
 
 func _put(root: Node3D, id: String, at: Vector3, yaw := 0.0, scale := Vector3.ONE) -> Node3D:
-	var p := Props.make(id)
+	var p := StationKit.prop(id, false)
 	root.add_child(p)
 	p.transform = Transform3D(Basis(Vector3.UP, yaw).scaled_local(scale), at)
 	return p
 
+## The set lies in a row; here it stands in its cup.
 func _pencils() -> Node3D:
+	if _cup == null:
+		var pack := StationPack.new()
+		var all := Props.make("stationery_supplies")
+		for part: Array in [["pencilcup", Vector3.ZERO], ["pencil_new_a", Vector3(0.1, 0, 1.36)], ["pencil_old", Vector3(-0.15, 0.6, 1.75)], ["pen_blue", Vector3(0.12, 2.0, 1.42)]]:
+			var m := all.find_child("stationery_supplies_" + part[0], true, false) as MeshInstance3D
+			var b := m.mesh.get_aabb()
+			var turn := Basis.from_euler(part[1])
+			var rise := b.size.y * 0.5 if part[0] == "pencilcup" else 0.012 + b.size.x * 0.5
+			for i in m.mesh.get_surface_count():
+				pack.add(m.mesh, i, m.get_active_material(i), Transform3D(turn, Vector3(0, rise, 0) - turn * b.get_center()))
+		all.free()
+		_cup = pack.commit()
 	var root := Node3D.new()
-	var all := Props.make("stationery_supplies")
-	# The set lies in a row; here it stands in its cup.
-	for part: Array in [["pencilcup", Vector3.ZERO], ["pencil_new_a", Vector3(0.1, 0, 1.36)], ["pencil_old", Vector3(-0.15, 0.6, 1.75)], ["pen_blue", Vector3(0.12, 2.0, 1.42)]]:
-		var m := all.find_child("stationery_supplies_" + part[0], true, false) as MeshInstance3D
-		var copy := MeshInstance3D.new()
-		copy.mesh = m.mesh
-		for i in m.mesh.get_surface_count():
-			copy.set_surface_override_material(i, m.get_active_material(i))
-		var b := m.mesh.get_aabb()
-		var turn := Basis.from_euler(part[1])
-		var rise := b.size.y * 0.5 if part[0] == "pencilcup" else 0.012 + b.size.x * 0.5
-		copy.transform = Transform3D(turn, Vector3(0, rise, 0) - turn * b.get_center())
-		root.add_child(copy)
-	all.free()
+	var mi := MeshInstance3D.new()
+	mi.mesh = _cup
+	root.add_child(mi)
 	return root
 
 ## A sheet of a memo that someone left. which only changes how it curls.
@@ -267,6 +285,7 @@ func _decal_mark(mug: Node3D) -> void:
 	l.shaded = true
 	l.double_sided = false
 	l.position = Vector3(0, 0.05, 0.0405)
+	l.visibility_range_end = 5.0
 	mug.add_child(l)
 
 # --- lights ---
@@ -280,9 +299,9 @@ func _bulb(parent: Node3D, at: Vector3, r: float) -> void:
 	s.rings = 7
 	m.mesh = s
 	m.position = at
-	m.material_override = Mats.glow(Color("#FFC98A"), 9.0)
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(m)
+	_glass.append(m)
 
 ## Looks to +Z of a lamp that is turned by yaw, and so many degrees down.
 static func _down(yaw: float, degrees: float) -> Basis:
@@ -302,6 +321,7 @@ func _spot(root: Node3D, at: Vector3, turn: Basis, colour: Color, energy: float,
 	_fade(s)
 	root.add_child(s)
 	bulbs.append(s)
+	_strength.append(energy)
 
 func _omni(root: Node3D, at: Vector3, energy: float) -> void:
 	var o := OmniLight3D.new()
@@ -314,6 +334,7 @@ func _omni(root: Node3D, at: Vector3, energy: float) -> void:
 	_fade(o)
 	root.add_child(o)
 	bulbs.append(o)
+	_strength.append(energy)
 
 static func _fade(l: Light3D) -> void:
 	l.distance_fade_enabled = true
@@ -334,3 +355,4 @@ func _flame(root: Node3D, at: Vector3, size: float) -> void:
 	m.material_override = mat
 	m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	root.add_child(m)
+	_flames.append(m)

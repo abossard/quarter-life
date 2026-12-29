@@ -405,34 +405,6 @@ def binders(m):
         x += w + 0.002
 
 @model
-def floppies(m):
-    rnd = random.Random(2)
-    y = 0.0
-    for i in range(7):
-        t = rot(0, rnd.uniform(-14, 14))
-        c = ("bakelite", "binder_a", "bakelite", "binder_c", "bakelite", "bakelite", "key_accent")[i]
-        m.box((0.09, 0.0034, 0.094), (rnd.uniform(-0.006, 0.006), y + 0.0017, rnd.uniform(-0.006, 0.006)), c, 0.001, 1, turn=t)
-        y += 0.0036
-    m.box((0.036, 0.0012, 0.028), (0.002, y + 0.0003, -0.033), "steel", 0, turn=t)
-    m.box((0.066, 0.0008, 0.05), (0.004, y + 0.0002, 0.018), "paper", 0, turn=t)
-
-@model
-def in_tray(m):
-    for y in (0.0, 0.085):
-        pts = [(x, y + 0.045, z) for x, z in rounded(0.25, 0.34, 0.02, 3)]
-        m.tube(pts, 0.0026, "steel", 6, True)
-        pts = [(x, y + 0.005, z) for x, z in rounded(0.24, 0.33, 0.02, 3)]
-        m.tube(pts, 0.0026, "steel", 6, True)
-        for i in range(9):
-            z = -0.15 + i * 0.0375
-            m.tube([(-0.124, y + 0.045, z), (-0.12, y + 0.005, z), (0.12, y + 0.005, z), (0.124, y + 0.045, z)], 0.0016, "steel", 5)
-        for i in range(5 if y == 0 else 3):
-            m.box((0.205, 0.004, 0.29), (0.004 * (i % 2), y + 0.0098 + i * 0.0045, 0.003 * (i % 3)), "paper", 0, turn=rot(0, (i * 7 % 5) - 2))
-    for sx in (-1, 1):
-        for sz in (-1, 1):
-            m.tube([(sx * 0.122, 0.04, sz * 0.14), (sx * 0.128, 0.065, sz * 0.14), (sx * 0.122, 0.09, sz * 0.14)], 0.0026, "steel", 6)
-
-@model
 def bankers_lamp(m):
     """Brass foot, green shade. Origin on the desk; the shade reaches to +Z."""
     m.lathe([(0, 0), (0.082, 0), (0.084, 0.006), (0.078, 0.014), (0.03, 0.022), (0.014, 0.03), (0, 0.03)], (0, 0, 0), "brass", 'y', 40, 40)
@@ -453,14 +425,17 @@ def bankers_lamp(m):
 
 @model
 def plate(m):
-    """Brass name plate on two feet. Origin: underside, middle. Face to +Z, leaning back a little."""
+    """Brass name plate on two feet, with a window at its right end for the word that says how things are.
+    Origin: underside, middle. Face to +Z, leaning back a little. Engraving: x -0.285 to 0.12. Window: 0.150 x 0.092 at x 0.206."""
     t = rot(-10)
-    m.box((0.50, 0.104, 0.007), (0, 0.066, 0), "brass_plate", 0.0025, 2, turn=t)
-    pts = [(x, y, 0.0045) for x, y in rounded(0.482, 0.088, 0.008, 3)]
-    m.tube(pts, 0.0016, "brass", 6, True, at=(0, 0.066, 0), turn=t)
+    hole = [(x + 0.206, y) for x, y in rounded(0.152, 0.094, 0.006, 3)]
+    m.extrude(rounded(0.60, 0.138, 0.007, 3), 0.007, "brass_plate", 'z', 0.0022, 2, at=(0, 0.083, 0), turn=t, holes=(hole,))
+    m.tube([(x, y, 0.0042) for x, y in rounded(0.584, 0.122, 0.007, 3)], 0.0014, "brass", 6, True, at=(0, 0.083, 0), turn=t)
+    m.tube([(x + 0.206, y, 0.0042) for x, y in rounded(0.156, 0.098, 0.007, 3)], 0.0026, "steel", 6, True, at=(0, 0.083, 0), turn=t)
+    m.box((0.158, 0.100, 0.010), (0.206, 0.083 + 0.0014, -0.0085), "bakelite", 0.002, 2, turn=t)
     for s in (-1, 1):
-        m.screw((s * 0.236, 0.066, 0.0035), 0.0048, "steel")
-        m.box((0.02, 0.018, 0.05), (s * 0.19, 0.009, -0.006), "iron", 0.003)
+        m.screw((s * 0.2925, 0.083, 0.0035), 0.0036, "steel")
+        m.box((0.02, 0.022, 0.05), (s * 0.22, 0.011, -0.006), "iron", 0.003)
 
 @model
 def pole(m):
@@ -504,6 +479,227 @@ def cables(m):
         m.box((0.13, 0.005, 0.094), (-0.24, -0.755 + i * 0.014, -0.075), "void", 0)
     m.torus(0.085, 0.007, (0.36, -0.772, -0.1), "rubber", 'y', 26, 7)                               # what was too long
     m.torus(0.078, 0.007, (0.365, -0.759, -0.097), "rubber", 'y', 26, 7)
+
+# ---------------------------------------------------------------- what TUIOS knows about a pane
+@model
+def queue_tray(m):
+    """A tray for prompts that wait. Origin: underside, middle. Inside 0.232 x 0.312; the bottom is 0.009 high. Card on the front edge."""
+    m.box((0.244, 0.005, 0.324), (0, 0.0065, 0), "wood_oak", 0.0015)
+    for s in (-1, 1):
+        m.extrude([(-0.165, 0.002), (0.165, 0.002), (0.165, 0.028), (0.10, 0.034), (-0.165, 0.052)], 0.009, "wood_oak", 'x', 0.002, 2, at=(s * 0.124, 0, 0))
+        for z in (-0.13, 0.13):
+            m.lathe([(0, 0), (0.008, 0), (0.0095, 0.003), (0.006, 0.006), (0, 0.006)], (s * 0.106, -0.002, z), "brass", 'y', 14, 45)
+    m.box((0.248, 0.048, 0.009), (0, 0.026, -0.1605), "wood_oak", 0.002)
+    m.extrude([(-0.124, 0.002), (0.124, 0.002), (0.124, 0.030), (0.052, 0.030), (0.040, 0.020), (-0.040, 0.020), (-0.052, 0.030), (-0.124, 0.030)], 0.009, "wood_oak", 'z', 0.002, 2, at=(0, 0, 0.1605))
+    m.box((0.052, 0.018, 0.0014), (-0.086, 0.0155, 0.1660), "brass", 0.0005, 1)
+    m.box((0.044, 0.0125, 0.0008), (-0.086, 0.0155, 0.1669), "paper", 0)
+
+@model
+def candle_holder(m):
+    """A chamberstick with a scale behind the candle, as on a candle clock: ten marks over 0.21 m. The wax starts at 0.024."""
+    m.lathe([(0, 0), (0.050, 0), (0.056, 0.003), (0.066, 0.012), (0.070, 0.019), (0.0715, 0.0185), (0.068, 0.010), (0.057, 0.0045), (0.030, 0.004), (0, 0.004)], (0, 0, 0), "brass", 'y', 40, 45)
+    m.lathe([(0.013, 0.004), (0.020, 0.005), (0.017, 0.010), (0.0165, 0.022), (0.020, 0.026), (0.0205, 0.0275), (0.0185, 0.028), (0.0165, 0.0245), (0.0155, 0.022), (0, 0.022)], (0, 0, 0), "brass", 'y', 28, 45)
+    m.torus(0.0165, 0.0032, (0.0835, 0.014, 0.0), "brass", 'z', 22, 8)
+    m.box((0.026, 0.0022, 0.012), (0.074, 0.0175, 0), "brass", 0.0006, 1, turn=rot(0, 0, 14))
+    m.box((0.014, 0.252, 0.0022), (0, 0.133, -0.052), "brass", 0.0007, 1)
+    m.box((0.034, 0.006, 0.010), (0, 0.0135, -0.053), "brass", 0.0015)
+    m.lathe([(0, 0), (0.005, 0.001), (0.007, 0.007), (0.0035, 0.012), (0.0045, 0.015), (0, 0.021)], (0, 0.259, -0.052), "brass", 'y', 14, 50)
+    for i in range(11):
+        w = 0.012 if i in (0, 5, 10) else 0.0065
+        m.box((w, 0.0016, 0.0008), (0.007 - w / 2 - 0.0008, 0.0265 + 0.021 * i, -0.0506), "enamel_red" if i >= 0 and i <= 1 else "bakelite", 0)
+
+@model
+def hold_rope(m):
+    """Two small stanchions with a velvet rope, as before a painting. Origin: on the desk, middle. The sign has its own model."""
+    for s in (-1, 1):
+        at = (s * 0.30, 0, 0)
+        m.lathe([(0, 0), (0.028, 0), (0.030, 0.003), (0.027, 0.008), (0.010, 0.013), (0.0062, 0.020), (0.0055, 0.130), (0.0095, 0.132), (0.0095, 0.138), (0.006, 0.141), (0.0115, 0.150), (0.0125, 0.156), (0.0105, 0.163), (0, 0.169)], at, "brass", 'y', 26, 40)
+        m.torus(0.0075, 0.0014, (s * 0.289, 0.1325, 0), "brass", 'z', 14, 6)
+    pts, radii = [], []
+    for i in range(33):
+        t = i / 32 * 2 - 1
+        pts.append((t * 0.281, 0.132 - 0.032 * (1 - t * t), 0))
+        radii.append(0.0088 * (1 - 0.35 * max(0, abs(t) - 0.93) / 0.07))
+    m.tube(pts, 0, "velvet", 12, radii=radii)
+    for s in (-1, 1):
+        m.cyl(0.0098, 0.018, (s * 0.274, 0.1305, 0), "brass", 'x', 16, 0.002, turn=rot(0, 0, s * 14))
+
+@model
+def hold_sign(m):
+    """Hangs on the rope. Origin: the top of its two rings. The face is 0.196 x 0.082, to +Z, its middle 0.058 lower."""
+    m.box((0.208, 0.094, 0.005), (0, -0.058, 0), "brass", 0.0018, 2)
+    m.box((0.198, 0.084, 0.002), (0, -0.058, 0.0022), "enamel_white", 0.0004, 1)
+    for s in (-1, 1):
+        m.torus(0.010, 0.0014, (s * 0.075, -0.003, 0), "brass", 'x', 16, 6)
+        m.box((0.010, 0.006, 0.004), (s * 0.075, -0.0125, 0), "brass", 0.001)
+
+@model
+def register(m):
+    """Prints a slip for each command that finished and rings. Origin: underside, middle. Slot: 0.092 wide at (-0.028, 0.080, -0.008)."""
+    m.extrude([(0.075, 0.004), (0.075, 0.026), (0.052, 0.050), (0.004, 0.078), (-0.050, 0.078), (-0.068, 0.062), (-0.068, 0.004)], 0.118, "register", 'x', 0.006, 3, at=(-0.028, 0, 0))
+    m.box((0.186, 0.012, 0.158), (0.004, 0.008, 0.002), "iron", 0.004, 3)
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            m.cyl(0.008, 0.004, (0.004 + sx * 0.08, 0.001, sz * 0.066), "rubber", 'y', 12, 0.001)
+    m.box((0.100, 0.006, 0.010), (-0.028, 0.0795, -0.008), "void", 0)                                   # slot, and the toothed bar one tears against
+    m.box((0.104, 0.007, 0.0025), (-0.028, 0.0825, -0.0012), "chrome", 0.0006, 1)
+    m.cyl(0.013, 0.128, (-0.028, 0.076, -0.030), "rubber", 'x', 20, 0.002)
+    for s in (-1, 1):
+        m.lathe([(0, 0), (0.017, 0), (0.0185, 0.003), (0.0185, 0.011), (0.0165, 0.014), (0, 0.015)], (-0.028 + s * 0.066, 0.076, -0.030), "bakelite", 'x', 18, 30, rot(0, 0 if s > 0 else 180))
+    for i in range(5):
+        m.box((0.013, 0.007, 0.009), (-0.064 + i * 0.018, 0.0405, 0.0635), "key_light" if i < 4 else "key_accent", 0.002, 2, turn=rot(-46))
+    m.cyl(0.032, 0.006, (0.066, 0.017, 0.026), "bakelite", 'y', 28, 0.002)
+    m.cyl(0.004, 0.022, (0.066, 0.028, 0.026), "steel", 'y', 10, 0.0005)
+    m.node("Bell", (0.066, 0.024, 0.026))
+    m.lathe([(0.0335, 0.0), (0.0345, 0.002), (0.0325, 0.012), (0.026, 0.0215), (0.015, 0.027), (0.0055, 0.0285), (0, 0.0285)], (0.066, 0.024, 0.026), "brass", 'y', 36, 60)
+    m.lathe([(0, 0), (0.0035, 0), (0.0035, 0.007), (0.0075, 0.009), (0.0075, 0.013), (0.004, 0.0155), (0, 0.016)], (0.066, 0.0525, 0.026), "steel", 'y', 18, 45)
+
+@model
+def recorder(m):
+    """A portable tape recorder that stands on its foot, front to +Z. Origin: underside, middle."""
+    m.box((0.262, 0.205, 0.094), (0, 0.112, 0), "leather", 0.010, 3)
+    m.box((0.244, 0.187, 0.006), (0, 0.112, 0.0462), "machine_grey", 0.003, 2)
+    for s in (-1, 1):
+        m.box((0.04, 0.010, 0.088), (s * 0.092, 0.005, 0), "rubber", 0.003)
+        m.box((0.012, 0.207, 0.097), (s * 0.108, 0.112, 0), "leather_dark", 0.002)
+        m.torus(0.0085, 0.0018, (s * 0.092, 0.221, 0), "brass", 'z', 14, 6)
+    m.tube([(-0.092, 0.226, 0), (-0.078, 0.243, 0), (-0.03, 0.249, 0), (0.03, 0.249, 0), (0.078, 0.243, 0), (0.092, 0.226, 0)], 0.0072, "leather_dark", 10, squash=0.6)
+    m.tube([(-0.052 - 0.036, 0.119, 0.054), (-0.040, 0.0745, 0.054), (0.040, 0.0745, 0.054), (0.052 + 0.036, 0.119, 0.054)], 0.0016, "tape", 5, squash=2.2)
+    m.box((0.050, 0.030, 0.012), (0, 0.078, 0.053), "chrome", 0.003)                                    # heads
+    for i in range(4):
+        m.box((0.020, 0.012, 0.012), (-0.084 + i * 0.025, 0.040, 0.053), "key_accent" if i == 3 else "key_dark", 0.002)
+    m.box((0.060, 0.034, 0.004), (0.062, 0.043, 0.050), "void", 0.002)                                  # level meter
+    m.box((0.050, 0.025, 0.002), (0.062, 0.043, 0.0522), "paper", 0)
+    m.box((0.0014, 0.018, 0.0012), (0.070, 0.041, 0.0538), "enamel_red", 0, turn=rot(0, 0, -28))
+    m.torus(0.0092, 0.0022, (0, 0.190, 0.050), "steel", 'z', 18, 6)
+    for name, x in (("ReelL", -0.060), ("ReelR", 0.060)):
+        y, z = 0.142, 0.0565
+        m.node(name, (x, y, z))
+        for dz in (-0.005, 0.005):
+            m.extrude(circle(0.047, 40), 0.0014, "reel", 'z', 0, at=(x, y, z + dz), holes=[circle(0.0125, 14, 0.0265 * math.cos(a), 0.0265 * math.sin(a)) for a in (0.5, 0.5 + 2.0944, 0.5 + 4.18879)])
+        m.cyl(0.037 if name == "ReelL" else 0.027, 0.008, (x, y, z), "tape", 'z', 32, 0)
+        m.cyl(0.0095, 0.015, (x, y, z + 0.001), "steel", 'z', 18, 0.002)
+        for k in range(3):
+            a = k * 2.0944
+            m.box((0.003, 0.009, 0.004), (x + 0.0065 * math.cos(a), y + 0.0065 * math.sin(a), z + 0.0085), "chrome", 0.0005, 1, turn=rot(0, 0, math.degrees(a) + 90))
+    m.node("Lamp", (0, 0.190, 0.050))
+    m.lathe([(0.0088, 0), (0.0088, 0.006), (0.006, 0.0125), (0, 0.0145)], (0, 0.190, 0.050), "lamp_red", 'z', 18, 60)
+
+@model
+def speaking_tube(m):
+    """A voice pipe that comes up behind the desk. Origin: the back edge of the top. Mouth at (0, 0.352, 0.012), to +Z and a little up."""
+    m.tube([(0, -0.74, -0.034), (0, 0.0, -0.034), (0, 0.24, -0.034), (0, 0.30, -0.033), (0, 0.332, -0.024), (0, 0.346, -0.008)], 0.0125, "brass", 16)
+    t = rot(-14)
+    m.lathe([(0.0125, -0.022), (0.014, -0.010), (0.019, 0.002), (0.029, 0.012), (0.0375, 0.017), (0.0395, 0.0195), (0.0375, 0.0215), (0.033, 0.019), (0.022, 0.010), (0.014, -0.002), (0.011, -0.012), (0, -0.012)], (0, 0.352, 0.004), "brass", 'z', 32, 50, t)
+    for y in (0.05, 0.225):
+        m.lathe([(0.0125, 0), (0.0165, 0.001), (0.0165, 0.013), (0.0125, 0.014)], (0, y, -0.034), "copper", 'y', 20, 35)
+    m.box((0.046, 0.05, 0.010), (0, -0.026, -0.016), "iron", 0.002)
+    m.box((0.050, 0.010, 0.050), (0, 0.004, 0.004), "iron", 0.002)
+    m.box((0.092, 0.040, 0.004), (0, 0.276, -0.014), "brass", 0.0016, 2)
+    m.box((0.084, 0.032, 0.002), (0, 0.276, -0.0125), "enamel_white", 0.0006, 1)
+    for s in (-1, 1):
+        m.box((0.006, 0.012, 0.012), (s * 0.010, 0.3945, 0.0095), "brass", 0.001)
+    m.node("Lid", (0, 0.3965, 0.0165))
+    m.cyl(0.0035, 0.032, (0, 0.3965, 0.0165), "steel", 'x', 10, 0.0008)
+    m.lathe([(0, 0.010), (0.006, 0.010), (0.009, 0.006), (0.030, 0.0045), (0.040, 0.003), (0.0415, 0.0005), (0.040, -0.001), (0, -0.001)], (0, 0.352 + 0.0055, 0.0265), "brass", 'z', 32, 45, t)
+    m.box((0.014, 0.018, 0.0035), (0, 0.3915, 0.0195), "brass", 0.001, 2, turn=t)
+    m.tube([(0, 0.327, 0.0325), (0, 0.322, 0.040), (0, 0.314, 0.040)], 0.0022, "brass", 7)
+
+@model
+def disk_rack(m):
+    """Steps for eight disks, like a card file. Origin: underside, middle. Step i holds a disk at z = 0.044 - i * 0.0135, y = 0.012 + i * 0.0045."""
+    outline = [(0.062, 0.0)]
+    for i in range(8):
+        z, y = 0.044 - i * 0.0135, 0.010 + i * 0.0045
+        outline += [(z + 0.0115, y + (0.006 if i == 0 else 0.0)), (z + 0.0035, y + 0.0045)]
+    outline += [(-0.062, 0.050), (-0.070, 0.050), (-0.070, 0.0)]
+    m.extrude(outline, 0.092, "machine_grey", 'x', 0, at=(0, 0, 0))
+    for s in (-1, 1):
+        m.extrude([(0.066, 0.0), (0.066, 0.026), (0.052, 0.036), (-0.060, 0.074), (-0.072, 0.074), (-0.072, 0.0)], 0.005, "machine_grey", 'x', 0.0012, 2, at=(s * 0.0505, 0, 0))
+    m.box((0.050, 0.0165, 0.0016), (0, 0.0115, 0.0632), "brass", 0.0005, 1, turn=rot(-6))
+    m.box((0.043, 0.0115, 0.0010), (0, 0.0116, 0.0642), "paper", 0, turn=rot(-6))
+
+@model
+def disk(m):
+    """A floppy disk that stands, leaning back by 12 degrees. Origin: its lower edge, middle; label to +Z."""
+    t = rot(-12)
+    m.extrude([(-0.045, 0.0), (0.045, 0.0), (0.045, 0.088), (0.039, 0.094), (-0.045, 0.094)], 0.0032, "plastic_dark", 'z', 0.0007, 1, turn=t)
+    up = lambda x, y, z: (x, y * math.cos(math.radians(12)) + z * math.sin(math.radians(12)), z * math.cos(math.radians(12)) - y * math.sin(math.radians(12)))
+    m.box((0.070, 0.048, 0.0006), up(0, 0.066, 0.0018), "paper", 0, turn=t)
+    m.box((0.070, 0.011, 0.0008), up(0, 0.0845, 0.0019), "key_accent", 0, turn=t)
+    m.box((0.040, 0.027, 0.0008), up(0.004, 0.0145, 0.0019), "steel", 0, turn=t)
+    m.box((0.010, 0.018, 0.0010), up(0.013, 0.0145, 0.0021), "void", 0, turn=t)
+
+@model
+def mast(m):
+    """A thin mast for a pennant, clamped to the beacon's pole. Origin: that of the pole. The pennant's hoist is at y 1.60 to 1.82."""
+    m.tube([(0, 0.62, -0.062), (0, 1.0, -0.092), (0, 1.35, -0.094), (0, 1.845, -0.094)], 0.0055, "brass", 10)
+    m.lathe([(0, 0), (0.008, 0.002), (0.0115, 0.012), (0.006, 0.020), (0.0045, 0.026), (0.0085, 0.040), (0.0035, 0.060), (0, 0.072)], (0, 1.84, -0.094), "brass", 'y', 16, 50)
+    for y, z in ((0.64, -0.041), (0.80, -0.049)):
+        m.box((0.044, 0.022, 0.052 + (y - 0.64) * 0.1), (0, y, z), "iron", 0.003)
+    for y in (1.62, 1.80):
+        m.torus(0.0085, 0.0016, (0, y, -0.094), "steel", 'y', 14, 6)
+
+@model
+def tag(m):
+    """A brass luggage tag on a chain. Origin: the ring. The face is 0.108 x 0.050, to +Z, its middle 0.050 lower."""
+    m.extrude([(-0.045, -0.075), (0.045, -0.075), (0.054, -0.066), (0.054, -0.034), (0.045, -0.025), (0.012, -0.025), (0.006, -0.014), (-0.006, -0.014), (-0.012, -0.025), (-0.045, -0.025), (-0.054, -0.034), (-0.054, -0.066)],
+              0.0026, "brass_plate", 'z', 0.0008, 1, holes=[circle(0.0028, 10, 0, -0.0195)])
+    m.torus(0.0095, 0.0011, (0, -0.0095, 0), "steel", 'z', 14, 5)
+
+# ---------------------------------------------------------------- for the walls of a room
+@model
+def board_frame(m):
+    """Frame of the task board, 2.72 x 1.72 outside. Origin: middle of the board, on the wall; the front looks to +Z. Cork: 2.60 x 1.42 below a header of 0.18."""
+    W, H, w = 2.72, 1.72, 0.060
+    for s in (-1, 1):
+        m.box((w, H, 0.045), (s * (W - w) / 2, 0, 0.0225), "wood_oak", 0.007, 3)
+        m.box((W - 2 * w + 0.004, w, 0.043), (0, s * (H - w) / 2, 0.0215), "wood_oak", 0.007, 3)
+    m.box((W - 2 * w, 0.016, 0.034), (0, 0.6175, 0.017), "brass", 0.004)
+    for x in (-0.65, 0, 0.65):
+        m.box((0.010, 1.41, 0.010), (x, -0.09, 0.013), "brass", 0.002)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            m.box((0.105, 0.105, 0.003), (sx * (W / 2 - 0.0525), sy * (H / 2 - 0.0525), 0.0462), "iron", 0.001)
+            for dx, dy in ((0.018, 0.018), (0.085, 0.018), (0.018, 0.085)):
+                m.screw((sx * (W / 2 - dx), sy * (H / 2 - dy), 0.0475), 0.006, "steel")
+    m.box((W - 2 * w - 0.10, 0.018, 0.075), (0, -H / 2 + w + 0.009, 0.045), "wood_oak", 0.004)                 # ledge with the odd pin and a piece of chalk
+    m.box((0.70, 0.030, 0.030), (0, H / 2 + 0.115, 0.23), "brass", 0.006, 3)                           # a lamp as over a painting
+    m.extrude([(0.262, H / 2 + 0.085), (0.252, H / 2 + 0.13), (0.222, H / 2 + 0.145), (0.198, H / 2 + 0.13), (0.190, H / 2 + 0.085), (0.196, H / 2 + 0.085), (0.203, H / 2 + 0.127), (0.222, H / 2 + 0.139), (0.247, H / 2 + 0.127), (0.256, H / 2 + 0.085)], 0.72, "brass", 'x', 0.001, 1)
+    for s in (-1, 1):
+        m.tube([(s * 0.24, H / 2 - 0.02, 0.03), (s * 0.24, H / 2 + 0.07, 0.05), (s * 0.24, H / 2 + 0.15, 0.12), (s * 0.24, H / 2 + 0.145, 0.22)], 0.008, "brass", 10)
+    m.node("Bulb", (0, H / 2 + 0.105, 0.226))
+    m.tube([(-0.30, H / 2 + 0.105, 0.226), (0.30, H / 2 + 0.105, 0.226)], 0.011, "bulb", 12)
+
+@model
+def card_pin(m):
+    """A push pin. Origin: where it goes into the card; the head to +Z."""
+    m.lathe([(0, 0.026), (0.0095, 0.026), (0.0115, 0.024), (0.0115, 0.021), (0.0075, 0.018), (0.0065, 0.009), (0.0125, 0.005), (0.0135, 0.0025), (0.0125, 0.0008), (0, 0.0008)], (0, 0, 0), "pin", 'z', 18, 40)
+
+@model
+def banner_rod(m):
+    """Carries the guild's banner. Origin: on the wall, at the rod's height; the rod is 0.105 in front of it, 1.10 long."""
+    m.cyl(0.014, 1.10, (0, 0, 0.105), "wood_oak", 'x', 18, 0.002)
+    for s in (-1, 1):
+        m.lathe([(0.014, 0), (0.021, 0.002), (0.021, 0.012), (0.014, 0.016), (0.013, 0.026), (0.030, 0.046), (0.026, 0.066), (0.010, 0.084), (0.006, 0.108), (0, 0.118)], (s * 0.545, 0, 0.105), "brass", 'x', 22, 45, rot(0, 0 if s > 0 else 180))
+        m.box((0.055, 0.17, 0.012), (s * 0.40, -0.03, 0.006), "iron", 0.003)
+        m.tube([(s * 0.40, -0.09, 0.008), (s * 0.40, -0.085, 0.06), (s * 0.40, -0.05, 0.095), (s * 0.40, -0.018, 0.105)], 0.007, "iron", 8)
+        m.tube(arc_points(0.0185, 180, 360, 10, (s * 0.40, 0, 0.105)), 0.006, "iron", 8)
+        for y in (-0.095, 0.035):
+            m.screw((s * 0.40, y, 0.012), 0.007, "steel")
+
+@model
+def slate(m):
+    """The guild's tally. Origin: middle of the upper edge, on the wall, front to +Z. Slate 0.94 x 0.66."""
+    m.box((0.96, 0.68, 0.012), (0, -0.37, 0.010), "slate", 0)
+    for s in (-1, 1):
+        m.box((0.045, 0.74, 0.030), (s * 0.4825, -0.37, 0.015), "wood_oak", 0.005, 2)
+        m.box((0.922, 0.045, 0.028), (0, -0.37 + s * 0.3475, 0.014), "wood_oak", 0.005, 2)
+        m.tube([(s * 0.40, 0.0, 0.02), (s * 0.40, 0.17, 0.024)], 0.004, "rubber", 6)
+        m.cyl(0.006, 0.034, (s * 0.40, 0.172, 0.016), "iron", 'z', 10, 0.001)
+        m.cyl(0.013, 0.005, (s * 0.40, 0.172, 0.034), "iron", 'z', 14, 0.0015)
+    m.box((0.55, 0.014, 0.05), (0, -0.733, 0.045), "wood_oak", 0.003)
+    m.cyl(0.006, 0.06, (0.14, -0.7205, 0.05), "paper", 'x', 10, 0.0015)
 
 # ---------------------------------------------------------------- furniture
 @model
@@ -652,4 +848,4 @@ if __name__ == "__main__":
         MATS.clear()
         m = Model(name)
         f(m)
-        m.export(folder, {"drone": 0.04, "phone_rotary": 0.06, "phone_buttons": 0.06, "mug": 0.05, "desk_oak": 0.3, "desk_bench": 0.3, "desk_planks": 0.2, "desk_steel": 0.3, "chair_office": 0.2, "chair_oak": 0.25}.get(name, 0.12))
+        m.export(folder, {"drone": 0.04, "queue_tray": 0.06, "candle_holder": 0.05, "hold_rope": 0.05, "hold_sign": 0.04, "register": 0.06, "recorder": 0.06, "speaking_tube": 0.06, "disk_rack": 0.05, "disk": 0.02, "tag": 0.03, "card_pin": 0.02, "board_frame": 0.10, "phone_rotary": 0.06, "phone_buttons": 0.06, "mug": 0.05, "desk_oak": 0.3, "desk_bench": 0.3, "desk_planks": 0.2, "desk_steel": 0.3, "chair_office": 0.2, "chair_oak": 0.25}.get(name, 0.12))

@@ -1,5 +1,6 @@
 extends Node3D
-## Close looks at single things of this module in a dark room: beacons, telephone, machine, drones, horn, screens.
+## Close looks at single things of this module in a dark room: beacons, telephone, machine, drones, horn, screens,
+## name plates in every state, candles.
 
 const Samples := preload("res://station/dev/samples.gd")
 var _phones: Array[DeskPhone] = []
@@ -77,6 +78,23 @@ func _ready() -> void:
 		if not (shown[k] as Dictionary).is_empty():
 			s.show_screen(shown[k])
 	_screens[5].set_kind("agent", true)
+	# name plates in every state, x 38..
+	for k in NamePlate.SHAPES.size():
+		var plate := NamePlate.new()
+		plate.position = Vector3(38.0 + k % 3 * 0.68, 1.75 - k / 3 * 0.20, -0.4)
+		plate.write(["Ada Rebound", "Dr. Wilhelmina Featherstonehaugh-Nullpointer", "vite", "Otis Nullwell"][k % 4], "builder  \u00b7  2  BUILD", ["\ue0a0 feat/retry-with-exponential-backoff-and-full-jitter", "\ue0a0 main *", "", "\uf1bb fan/retry-2"][k % 4])
+		plate.set_state(NamePlate.SHAPES.keys()[k], true)
+		add_child(plate)
+	_lamp(Vector3(38.7, 2.4, 1.2), Color("#FFC98A"), 0.7)
+	# the candle from new to stub, and one snuffed, x 44..
+	_slab(Vector3(2.4, 0.06, 0.8), Vector3(44.6, 0.75, -0.4), Mats.get_mat("old_wooden_floor_02", 1.1, Color(0.78, 0.68, 0.6)))
+	for k in 6:
+		var candle := ContextCandle.new()
+		candle.position = Vector3(44.0 + k * 0.23, 0.78, -0.4)
+		add_child(candle)
+		candle.set_percent([0.0, 25.0, 50.0, 75.0, 96.0, 40.0][k])
+		candle.set_burning(k < 5)
+	_lamp(Vector3(44.3, 1.75, 0.5), Color("#FFC98A"), 2.2)
 	_screens[6].set_kind("shell")
 	_screens[6].show_screen({"rev": 1, "cols": 100, "rows": 30, "cursor": [16, 0], "content": Samples.c("#8AE234", "me@keep", "1;") + ":" + Samples.c("#729FCF", "~/src", "1;") + "$ "})
 	_lamp(Vector3(30, 2.6, 1.5), Color("#FFC98A"), 0.8)
@@ -121,6 +139,8 @@ func shots() -> Array[Dictionary]:
 	out.append({"name": "drones", "from": Vector3(22.2, 1.5, 1.35), "look": Vector3(22.2, 1.2, -0.3), "fov": 48.0, "wait": 30})
 	out.append({"name": "drones_2", "from": Vector3(22.0, 1.45, 1.1), "look": Vector3(22.2, 1.25, -0.3), "fov": 45.0, "wait": 45})
 	out.append({"name": "horn", "from": Vector3(25.6, 1.9, -0.6), "look": Vector3(25, 2.18, -1.6), "fov": 50.0})
+	out.append({"name": "plates", "from": Vector3(38.68, 1.50, 1.35), "look": Vector3(38.68, 1.50, -0.4), "fov": 40.0})
+	out.append({"name": "candles", "from": Vector3(44.58, 1.24, 0.42), "look": Vector3(44.58, 0.87, -0.42), "fov": 58.0})
 	for k in _screens.size():
 		var v := _screens[k].global_transform * _screens[k].view_from(38.0)
 		out.append({"name": "view_%d" % k, "from": v.origin, "look": v.origin - v.basis.z, "fov": 38.0, "wait": 5,

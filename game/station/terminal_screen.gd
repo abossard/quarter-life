@@ -35,6 +35,7 @@ var _wait_until := 0.0
 var _power := 1.0
 var _level := 1.0
 var _reading := false
+var _resting := false                    ## the screen saver runs over the pane
 var _parsing := false
 var _tween: Tween
 
@@ -58,7 +59,7 @@ func build(new_style: int, shell: Material = null, phosphor := Color("#D4DCE2"),
 	_mat.set_shader_parameter("aspect", GLASS.x / GLASS.y)
 	_mat.set_shader_parameter("seed", seed)
 	_mat.set_shader_parameter("phosphor", phosphor)
-	_mat.set_shader_parameter("mode", _mode)
+	_mat.set_shader_parameter("calm", 1.0 if Settings.calm else 0.0)
 	_grid.fg = phosphor.to_rgba32() >> 24 & 255 | (phosphor.to_rgba32() >> 16 & 255) << 8 | (phosphor.to_rgba32() >> 8 & 255) << 16
 	var paper := phosphor * 0.045
 	_grid.bg = roundi(paper.r * 255.0) | roundi(paper.g * 255.0) << 8 | roundi(paper.b * 255.0) << 16
@@ -77,7 +78,7 @@ func build(new_style: int, shell: Material = null, phosphor := Color("#D4DCE2"),
 	dot.rings = 4
 	_led.mesh = dot
 	_led.position = LED[style]
-	_led.material_override = Mats.glow(Color("#4CFF8A"), 3.0)
+	_led.material_override = StationKit.surface("led_green")
 	add_child(_led)
 	_light = OmniLight3D.new()
 	_light.position = Vector3(0, -0.02, 0.26)
@@ -99,6 +100,7 @@ func _ready() -> void:
 		build(0)
 	Bus.terminal_opened.connect(func(id: String) -> void: if id == window_id: set_reading(true))
 	Bus.terminal_closed.connect(func(id: String) -> void: if id == window_id: set_reading(false))
+	Settings.changed.connect(func(key: String) -> void: if key == "calm": _mat.set_shader_parameter("calm", 1.0 if Settings.calm else 0.0))
 
 func _enter_tree() -> void:
 	if _parsing:
@@ -149,16 +151,29 @@ func set_power(on: bool, at_once := false) -> void:
 	_tween = create_tween()
 	_tween.tween_method(_apply_power, _power, target, (0.95 if on else 0.5) * absf(target - _power))
 
+## The screen saver, while somebody sleeps in front of it. The pane goes on behind it, and whoever reads it full size sees the pane.
+func set_resting(on: bool) -> void:
+	if on == _resting:
+		return
+	_resting = on
+	_show_mode()
+
+## What is on the glass now: PANE, SAVER or CARRIER_LOST.
+func showing() -> int:
+	return SAVER if _resting and not _reading and _mode == PANE else _mode
+
 ## A calm, still picture for someone who reads the pane full size.
 func set_reading(on: bool) -> void:
 	_reading = on
 	_wait_until = 0.0
+	if _resting:
+		_show_mode()
 	if is_inside_tree():
 		create_tween().tween_method(func(v: float) -> void: _mat.set_shader_parameter("reading", v), 0.0 if on else 1.0, 1.0 if on else 0.0, 0.4)
 
 ## Dips the picture for a moment, as a bad supply does. Used while the station is broken.
 func stutter(amount := 1.0) -> void:
-	if _power < 1.0 or not is_inside_tree():
+	if _power < 1.0 or not is_inside_tree() or Settings.calm:
 		return
 	var t := create_tween()
 	t.tween_method(_apply_power, 1.0, 1.0 - 0.45 * amount, 0.05)
@@ -248,7 +263,7 @@ func _shown() -> void:
 	_relight()
 
 func _show_mode() -> void:
-	_mat.set_shader_parameter("mode", _mode)
+	_mat.set_shader_parameter("mode", showing())
 	if _mode != PANE:
 		_mat.set_shader_parameter("cursor", Vector2(-1, -1))
 	_relight()
@@ -275,7 +290,7 @@ func _apply_power(v: float) -> void:
 func _relight() -> void:
 	if _light == null:
 		return
-	match _mode:
+	match showing():
 		SAVER: glow = Color("#FF7A20") * 0.32
 		CARRIER_LOST: glow = Color("#9DB8E0") * 0.42
 		_:

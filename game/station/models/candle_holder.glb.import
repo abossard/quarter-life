@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://b6htxmwhy0aq2"
-path="res://.godot/imported/floppies.glb-76e821e3a3a9e5a3fc2ce96341de9cb9.scn"
+uid="uid://hiswydw5dmk0"
+path="res://.godot/imported/candle_holder.glb-4ee92aea479a7b06c93d9218de578198.scn"
 
 [deps]
 
-source_file="res://station/models/floppies.glb"
-dest_files=["res://.godot/imported/floppies.glb-76e821e3a3a9e5a3fc2ce96341de9cb9.scn"]
+source_file="res://station/models/candle_holder.glb"
+dest_files=["res://.godot/imported/candle_holder.glb-4ee92aea479a7b06c93d9218de578198.scn"]
 
 [params]
 

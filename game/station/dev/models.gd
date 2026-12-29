@@ -2,7 +2,8 @@ extends Node3D
 ## Contact sheet of every model of this module.
 
 const IDS := ["crt_office", "crt_terminal", "crt_iron", "phone_rotary", "phone_buttons", "beacon", "horn", "drone", "machine", "keyboard", "tray", "mug",
-	"binders", "floppies", "in_tray", "bankers_lamp", "plate", "pole", "cables", "desk_oak", "desk_bench", "desk_planks", "desk_steel", "chair_office", "chair_oak"]
+	"binders", "bankers_lamp", "plate", "pole", "cables", "desk_oak", "desk_bench", "desk_planks", "desk_steel", "chair_office", "chair_oak",
+	"queue_tray", "candle_holder", "hold_rope", "hold_sign", "register", "recorder", "speaking_tube", "disk_rack", "disk", "mast", "tag", "board_frame", "card_pin", "banner_rod", "slate"]
 const COLS := 5
 
 func _ready() -> void:

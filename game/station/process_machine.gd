@@ -6,6 +6,7 @@ extends Node3D
 var running := false
 
 var _speed := 0.0
+var _blink := 0.0
 var _phase := 0.0
 var _seed := 0.0
 var _reel_l: Node3D
@@ -14,7 +15,6 @@ var _fan: Node3D
 var _needle: Node3D
 var _shaft: Node3D
 var _lamps: ShaderMaterial
-var _light: OmniLight3D
 var _tape: Label3D
 var _hum: AudioStreamPlayer3D
 
@@ -29,6 +29,8 @@ func build(seed: int, colour := Color.TRANSPARENT) -> void:
 	_fan = model.get_node("Fan")
 	_needle = model.get_node("Needle")
 	_shaft = model.get_node("Shaft")
+	for n: Node3D in [_reel_l, _reel_r, _fan, _needle, _shaft]:
+		n.set_meta("moves", true)
 	_lamps = ShaderMaterial.new()
 	_lamps.shader = preload("res://station/machine_lamps.gdshader")
 	_lamps.set_shader_parameter("seed", _seed)
@@ -57,16 +59,6 @@ func build(seed: int, colour := Color.TRANSPARENT) -> void:
 	_tape.double_sided = false
 	_tape.position = Vector3(0.013, 0.076, 0.1232)
 	add_child(_tape)
-	_light = OmniLight3D.new()
-	_light.light_color = Color("#FF9A40")
-	_light.omni_range = 0.9
-	_light.light_specular = 0.15
-	_light.position = Vector3(0.0, 0.17, 0.28)
-	_light.visible = false
-	_light.distance_fade_enabled = true
-	_light.distance_fade_begin = 9.0
-	_light.distance_fade_length = 2.0
-	add_child(_light)
 	_needle.rotation.z = deg_to_rad(210)
 
 func set_program(program: String) -> void:
@@ -94,9 +86,8 @@ func _process(delta: float) -> void:
 	_shaft.rotate_y(delta * _speed * 3.0)
 	var load := _speed * (0.52 + 0.2 * sin(_phase * 2.1 + _seed) + 0.09 * sin(_phase * 11.0))
 	_needle.rotation.z = lerp_angle(_needle.rotation.z, deg_to_rad(210.0 - 240.0 * load), minf(1.0, delta * 7.0))
-	_lamps.set_shader_parameter("phase", _phase)
+	_blink += delta * _speed * (0.1 if Settings.calm else 1.0)
+	_lamps.set_shader_parameter("phase", _blink)
 	_lamps.set_shader_parameter("run", _speed)
-	_light.visible = _speed > 0.05 and Settings.quality >= 1
-	_light.light_energy = 0.55 * _speed
 	if not running and _speed <= 0.0:
 		set_process(false)

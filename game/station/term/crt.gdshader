@@ -14,6 +14,7 @@ uniform int mode = 1;                         // 0 pane, 1 screen saver, 2 no ca
 uniform float power : hint_range(0.0, 1.0) = 1.0;
 uniform float level = 1.0;                    // brightness; a dormant shell is lower
 uniform float reading = 0.0;                  // 1 while someone reads this screen full size: calm picture
+uniform float calm = 0.0;                     // 1: no snow that dances, no hum, no blinking
 uniform float seed = 0.0;
 uniform float aspect = 1.385;
 
@@ -38,11 +39,11 @@ float hash(vec2 p) {
 }
 
 vec3 static_noise(vec2 uv) {
-	float tick = floor(TIME * 18.0);
+	float tick = floor(TIME * 18.0 * (1.0 - calm));
 	float tear = step(0.985, hash(vec2(floor(uv.y * 40.0), tick))) * 0.05;
 	vec2 q = floor((uv + vec2(tear, 0.0)) * vec2(230.0, 170.0));
 	float n = hash(q + vec2(mod(tick, 97.0) * 1.37, seed * 7.0));
-	float bar = smoothstep(0.0, 0.25, abs(fract(uv.y * 0.8 + TIME * 0.21) - 0.5));
+	float bar = smoothstep(0.0, 0.25, abs(fract(uv.y * 0.8 + TIME * 0.21 * (1.0 - calm)) - 0.5));
 	return vec3(0.75, 0.86, 1.0) * n * n * mix(0.16, 0.42, bar);
 }
 
@@ -78,6 +79,7 @@ vec3 pane(vec2 uv, out float ink_level) {
 	bool here = cursor.x >= 0.0 && all(lessThanEqual(abs(g - cursor - 0.5), reach));
 	if (here) {
 		float on = smoothstep(0.42, 0.48, abs(fract(TIME * 0.55 + seed) - 0.5) + 0.22) * (1.0 - reading * 0.15);
+		on = max(on, calm);
 		fg = mix(fg, bg, on);
 		bg = mix(bg, phosphor, on);
 	}
@@ -146,7 +148,7 @@ void fragment() {
 	col *= mix(vec3(1.0), stripe, smoothstep(4.0, 8.0, per_triad) * 0.8 * (1.0 - reading));
 	float hum = 0.035 * smoothstep(0.12, 0.0, abs(fract(uv.y + TIME * 0.13 + seed) - 0.5));
 	float flicker = 0.02 * sin(TIME * 47.0 + seed * 9.0) * sin(TIME * 5.3 + seed);
-	col *= 1.0 + (hum + flicker) * (1.0 - reading);
+	col *= 1.0 + (hum + flicker) * (1.0 - reading) * (1.0 - calm);
 	vec2 v = uv * 2.0 - 1.0;
 	col *= 1.0 - 0.34 * pow(max(abs(v.x), abs(v.y)), 7.0) - 0.12 * dot(v, v) * (1.0 - reading);
 	float squeeze = 1.0 - open_y;

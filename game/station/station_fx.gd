@@ -33,7 +33,8 @@ func _ready() -> void:
 func _process(delta: float) -> void:
 	_next -= delta
 	_dark -= delta
-	if _next <= 0.0:
+	# In calm mode it smokes, and that is all.
+	if _next <= 0.0 and not Settings.calm:
 		_next = _rng.randf_range(0.7, 3.2)
 		_dark = _rng.randf_range(0.05, 0.14)
 		_sparks.position = Vector3(_rng.randf_range(-0.2, 0.2), _rng.randf_range(-0.05, 0.06), 0.06)
@@ -151,6 +152,39 @@ static func dust(parent: Node3D, at: Vector3, extents: Vector3, amount := 18) ->
 	d.draw_pass_1 = _puff_quad(0.34)
 	d.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	d.visibility_aabb = AABB(Vector3(-2.5, -0.5, -2.5), Vector3(5, 2.5, 5))
+	parent.add_child(d)
+	d.finished.connect(d.queue_free)
+	d.emitting = true
+
+## A small cloud where something came down hard. at is in the space of `parent`.
+static func puff(parent: Node3D, at: Vector3) -> void:
+	var d := GPUParticles3D.new()
+	d.amount = 9
+	d.lifetime = 0.9
+	d.one_shot = true
+	d.explosiveness = 0.95
+	d.position = at
+	var p := ParticleProcessMaterial.new()
+	p.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_RING
+	p.emission_ring_axis = Vector3.UP
+	p.emission_ring_radius = 0.075
+	p.emission_ring_inner_radius = 0.06
+	p.emission_ring_height = 0.01
+	p.direction = Vector3(0, 0.6, 1)
+	p.spread = 70.0
+	p.initial_velocity_min = 0.10
+	p.initial_velocity_max = 0.28
+	p.damping_min = 0.25
+	p.damping_max = 0.4
+	p.gravity = Vector3(0, 0.05, 0)
+	p.angle_min = -180.0
+	p.angle_max = 180.0
+	p.scale_curve = _curve([Vector2(0, 0.35), Vector2(1, 1.3)])
+	p.color_ramp = _ramp([Color(0.66, 0.60, 0.52, 0.0), Color(0.66, 0.60, 0.52, 0.5), Color(0.6, 0.56, 0.5, 0.0)], [0.0, 0.1, 1.0])
+	d.process_material = p
+	d.draw_pass_1 = _puff_quad(0.085)
+	d.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	d.visibility_aabb = AABB(Vector3(-0.5, -0.1, -0.5), Vector3(1, 0.8, 1))
 	parent.add_child(d)
 	d.finished.connect(d.queue_free)
 	d.emitting = true

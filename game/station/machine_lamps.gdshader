@@ -28,5 +28,5 @@ void fragment() {
 	ALBEDO = mix(vec3(0.012), tint * 0.16, dome) + ring * 0.25;
 	METALLIC = ring * 0.8;
 	ROUGHNESS = 0.3;
-	EMISSION = tint * dome * bit * (0.10 + 2.6 * run) * (1.2 - d * 1.6) + tint * bit * run * 0.10 * smoothstep(0.75, 0.0, d);
+	EMISSION = tint * dome * bit * (0.10 + 3.4 * run) * (1.2 - d * 1.6) + tint * bit * run * 0.10 * smoothstep(0.75, 0.0, d);
 }

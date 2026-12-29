@@ -1,6 +1,8 @@
 class_name Workstation
 extends Node3D
 ## One TUIOS window. Owner: station module. Origin: floor under the front edge of the desk; sitter at +Z facing -Z.
+## What TUIOS knows about the pane lies on the desk (DeskThings). Whatever does not move is drawn as one mesh once the desk is
+## at rest (StationPack); its parts come back when something stirs.
 
 var window_id := ""
 var accent := Color.ORANGE
@@ -17,17 +19,15 @@ var beacon: StationBeacon
 var state := ""
 var kind := ""
 
-const PLATE_FONT: Font = preload("res://assets/fonts/Cinzel.ttf")
-const SIGN_FONT: Font = preload("res://assets/fonts/Rajdhani-Bold.ttf")
+const NIGHT := 0.14                 ## of the lamp while somebody sleeps at the desk
+const REST := 1.2                   ## seconds without a change before the parts become one mesh
 const CHAIR_AWAY := Vector3(0.10, 0, 1.02)
 
 var _set: DeskSet
 var _desk: Node3D
 var _chair: Node3D
 var _pole: Node3D
-var _plate: Node3D
-var _title: Array[Label3D] = []
-var _line: Label3D
+var _plate: NamePlate
 var _badge: Label3D
 var _badge_card: MeshInstance3D
 var _lamp: Node3D
@@ -40,6 +40,19 @@ var _occupied := true
 var _read := false
 var _solid: Array[CollisionShape3D] = []
 var _moving: Tween
+var _things := DeskThings.new()
+var _agent := {}
+var _session := ""
+var _asleep := false
+var _watch := Timer.new()           ## falling asleep has no message: it is a matter of time
+var _light := 1.0
+var _dim: Tween
+var _settled := false               ## true once setup is done; from then on changes are shown and not just there
+var _whole: Array[MeshInstance3D] = []       ## the parts at rest, as one mesh for each material
+var _hidden: Array[MeshInstance3D] = []      ## the parts that it stands for
+var _rest_in := 0.0
+var _taken := {}                    ## places on the desk that are not free for clutter
+static var _joined := -1
 
 func _init() -> void:
 	seat.name = "Seat"; stand.name = "Stand"; visitor.name = "Visitor"; hands.name = "Hands"
@@ -49,6 +62,7 @@ func _init() -> void:
 	stand.transform = Transform3D(Basis(Vector3.UP, PI), Vector3(0.75, 0, 1.0))
 	visitor.transform = Transform3D(Basis(Vector3.UP, 0.4), Vector3(1.1, 0, 1.9))
 	hands.position = Vector3(0, 0.76, 0.09)
+	set_process(false)
 
 func setup(window: Dictionary, room_accent: Color) -> void:
 	window_id = str(window.get("id", ""))
@@ -76,7 +90,10 @@ func setup(window: Dictionary, room_accent: Color) -> void:
 	screen.build(tube, _set.shell_material(), _set.phosphor(), seed % 1000 / 100.0)
 	screen.position = Vector3(0, DeskSet.TOP + [0.3425, 0.352, 0.338][tube], -0.36)
 	add_child(screen)
-	_make_plate(tube)
+	_plate = NamePlate.new()
+	_plate.name = "Plate"
+	_plate.position = screen.position + Vector3(0, TerminalScreen.TOP[tube] - (0.006 if tube == 1 else 0.0), [-0.03, 0.0, -0.02][tube])
+	add_child(_plate)
 	_make_badge(tube)
 
 	phone = DeskPhone.new()
@@ -103,6 +120,12 @@ func setup(window: Dictionary, room_accent: Color) -> void:
 	_fx.sparked.connect(screen.stutter)
 	add_child(_fx)
 	_make_solid()
+	_things.name = "Things"
+	_things.window_id = window_id
+	_things.stirred.connect(_stir)
+	add_child(_things)
+	_watch.timeout.connect(_look_after)
+	add_child(_watch)
 
 	kind = str(window.get("kind", "shell"))
 	var busy := kind != "shell"
@@ -110,7 +133,7 @@ func setup(window: Dictionary, room_accent: Color) -> void:
 	free.append("back_right" if kind != "process" else "back_left")
 	if kind == "agent":
 		free.append("back_left")
-	_lamp = _set.lamp(Vector3(0.66 if kind == "process" else -0.80, DeskSet.TOP + 0.001, -0.66), busy)
+	_lamp = _set.lamp(Vector3(0.84 if kind == "process" else -0.80, DeskSet.TOP + 0.001, -0.66))
 	add_child(_lamp)
 	if kind == "process":
 		free.erase("left")
@@ -123,6 +146,9 @@ func setup(window: Dictionary, room_accent: Color) -> void:
 	var last: Dictionary = Store.screens.get(window_id, {})
 	if not last.is_empty():
 		screen.show_screen(last)
+	_settled = true
+	_things.still = false
+	_stir()
 
 func _ready() -> void:
 	Bus.screen_updated.connect(_on_screen)
@@ -130,9 +156,16 @@ func _ready() -> void:
 	Bus.window_changed.connect(_on_window)
 	Bus.terminal_opened.connect(_on_reading.bind(true))
 	Bus.terminal_closed.connect(_on_reading.bind(false))
+	Bus.command_finished.connect(_on_command)
+	Bus.session_changed.connect(_on_session)
+	Bus.window_added.connect(_on_neighbour)
+	Bus.window_removed.connect(func(_id: String, session: String) -> void: _on_neighbour({"session": session}))
+	Settings.changed.connect(func(key: String) -> void: if key == "sleep_after": _look_after())
 
 func apply(window: Dictionary) -> void:
 	var agent: Dictionary = window["agent"] if window.get("agent") is Dictionary else {}
+	_agent = agent
+	_session = str(window.get("session", ""))
 	var gone := _exited
 	_exited = bool(window.get("exited", false))
 	var new_kind := str(window.get("kind", "shell"))
@@ -146,17 +179,71 @@ func apply(window: Dictionary) -> void:
 		var process: Dictionary = window["process"] if window.get("process") is Dictionary else {}
 		_machine.set_program(str(process.get("name", "")))
 		_machine.run(kind == "process" and not _exited)
+	_things.apply(window)
+	_make_room()
+	phone.set_waiting(_things.facts["unread"])
 	_write_plate(window, agent)
 	_write_badge(agent)
 	set_state(str(agent.get("state", "unknown")) if not agent.is_empty() else "idle")
+	_show_state()
 	set_subagents(agent.get("subagents", []) if agent.get("subagents") is Array else [])
+	_look_after()
 
 func set_state(new_state: String) -> void:
 	if new_state == state:
 		return
 	state = new_state
-	beacon.set_state(state)
+	_show_state()
 	_fx.burn(state == "errored")
+
+func _show_state() -> void:
+	var at_plate := state
+	if _exited:
+		at_plate = "ended"
+	elif kind != "agent":
+		at_plate = "running" if kind == "process" else "shell"
+	elif _asleep:
+		at_plate = "asleep"
+	# The lamp is for people.
+	beacon.set_state(state if at_plate == state else "off")
+	_plate.set_state(at_plate, not _settled)
+
+## Whether the person here sleeps: the lamp is a night light, the screen saver runs, the beacon is dark and the candle out.
+func is_asleep() -> bool:
+	return _asleep
+
+func set_asleep(on: bool) -> void:
+	if on == _asleep:
+		return
+	_asleep = on
+	_show_state()
+	screen.set_resting(on)
+	_things.set_asleep(on)
+	_set_light(2.5 if on else 0.5)
+	if _settled:
+		Sfx.play_at("relay", self, -6.0)
+
+## Called when something changed, and every second while somebody might fall asleep.
+func _look_after() -> void:
+	set_asleep(kind == "agent" and not _exited and People.is_asleep(_agent))
+	var may := kind == "agent" and not _asleep and str(_agent.get("state", "")) in ["idle", "done"]
+	if may and _watch.is_stopped() and _watch.is_inside_tree():
+		_watch.start(1.0)
+	elif not may:
+		_watch.stop()
+
+func _set_light(seconds: float) -> void:
+	var goal := 0.0 if kind == "shell" else (NIGHT if _asleep else 1.0)
+	if _dim:
+		_dim.kill()
+	if not _settled or not is_inside_tree():
+		_light = goal
+		_set.set_light(goal)
+	elif goal != _light:
+		_dim = create_tween()
+		_dim.tween_method(func(v: float) -> void:
+			_light = v
+			_set.set_light(v), _light, goal, seconds)
 
 ## One drone for each subagent.
 func set_subagents(list: Array) -> void:
@@ -183,7 +270,7 @@ func set_subagents(list: Array) -> void:
 		d.points = [screen.position + Vector3(0.36, 0.05, -0.05), phone.position + Vector3(0, 0.12, 0), Vector3(-0.6, DeskSet.TOP + 0.05, -0.25), hands.position]
 		# Four sit on the name plate like birds, the rest behind it on the tube.
 		var x := -0.222 + 0.148 * (slot % 4)
-		d.perch = _plate.position + Vector3(x, 0.201, -0.018) if slot < 4 else screen.position + Vector3(x, TerminalScreen.TOP[screen.style] + 0.086, -0.2)
+		d.perch = _plate.position + Vector3(x, 0.235, -0.024) if slot < 4 else screen.position + Vector3(x, TerminalScreen.TOP[screen.style] + 0.086, -0.2)
 		d.keep_clear(_read)
 		add_child(d)
 		d.hatch(screen.position + Vector3(0, 0.3, -0.1))
@@ -223,6 +310,7 @@ func terminal_fov() -> float:
 ## The station rises out of the floor and puts itself together. Call it right after setup() for a window that opened just now.
 func deploy() -> void:
 	_stop_moving()
+	_part()
 	screen.set_power(false, true)
 	_fx.burn(false)
 	var up := screen.position
@@ -230,6 +318,7 @@ func deploy() -> void:
 	if _machine:
 		things.append(_machine)
 	things.append_array(_set.items)
+	things.append_array(_things.present())
 	things.append(_plate)
 	# What a tape machine pushed aside stays away.
 	things = things.filter(func(n: Node3D) -> bool: return n.visible)
@@ -265,6 +354,7 @@ func deploy() -> void:
 	_moving.tween_callback(screen.set_power.bind(true)).set_delay(1.6)
 	_moving.tween_callback(func() -> void: _fx.burn(state == "errored")).set_delay(1.7)
 	_moving.tween_callback(_let_drones_out).set_delay(2.0)
+	_moving.tween_callback(_stir).set_delay(t + 0.4)
 	await _moving.finished
 
 func _let_drones_out() -> void:
@@ -275,15 +365,17 @@ func _let_drones_out() -> void:
 ## The station folds itself into the floor. Await it, then free the station.
 func fold() -> void:
 	_stop_moving()
+	_part()
 	set_subagents([])
 	_fx.burn(false)
-	beacon.set_state("idle")
+	beacon.set_state("off")
 	phone.hang_up()
 	screen.set_power(false)
 	Sfx.play_at("station_fold", self)
 	_moving = create_tween().set_parallel()
 	var t := 0.3
 	var things: Array[Node3D] = [_plate]
+	things.append_array(_things.present())
 	things.append_array(_set.items)
 	if _machine:
 		things.append(_machine)
@@ -302,6 +394,88 @@ func fold() -> void:
 		s.disabled = true
 	await _moving.finished
 
+# --- many parts, one mesh ---
+
+## Something moved: the parts are drawn one by one until nothing has changed for a moment.
+func _stir() -> void:
+	_part()
+	_rest_in = REST
+	set_process(true)
+
+func _process(delta: float) -> void:
+	_rest_in -= delta
+	if _rest_in > 0.0 or (_moving and _moving.is_running()) or _joined == Engine.get_process_frames():
+		return
+	# One desk a frame, or a room that opens would stall.
+	_joined = Engine.get_process_frames()
+	set_process(false)
+	_join()
+
+func _join() -> void:
+	_part()
+	# A material that only one part has would not become fewer.
+	var uses := {}
+	var parts: Array[MeshInstance3D] = []
+	for c in get_children():
+		# The chair rolls, the drones fly, and the telephone hops when it rings.
+		if c is Node3D and c != _chair and c != phone and not c is StationDrone:
+			_gather(c, parts)
+	for mi in parts:
+		for i in mi.mesh.get_surface_count():
+			var m := mi.get_active_material(i)
+			uses[m] = int(uses.get(m, 0)) + 1
+	var large := StationPack.new()
+	var small := StationPack.new()
+	for mi in parts:
+		var pays := true
+		for i in mi.mesh.get_surface_count():
+			var m := mi.get_active_material(i)
+			pays = pays and (StationKit.is_shared(m) or uses[m] > 1)
+		if pays:
+			(small if mi.cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF else large).add_node(mi, _place_of(mi), false)
+	for pack: StationPack in [large, small]:
+		if pack.is_empty():
+			continue
+		var mi := MeshInstance3D.new()
+		mi.name = "Whole"
+		mi.mesh = pack.commit()
+		if pack == small:
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.visibility_range_end = 22.0
+		add_child(mi)
+		_whole.append(mi)
+		_hidden.append_array(pack.sources)
+	for mi in _hidden:
+		mi.visible = false
+
+## Every mesh below this node that is there and does not move by itself.
+func _gather(root: Node3D, into: Array[MeshInstance3D]) -> void:
+	if not root.visible:
+		return
+	var mi := root as MeshInstance3D
+	if mi and mi.mesh and not mi.has_meta("moves"):
+		into.append(mi)
+	for c in root.get_children():
+		if c is Node3D:
+			_gather(c, into)
+
+func _place_of(n: Node3D) -> Transform3D:
+	var t := Transform3D.IDENTITY
+	while n != self:
+		t = n.transform * t
+		n = n.get_parent()
+	return t
+
+func _part() -> void:
+	for mi in _whole:
+		mi.visible = false
+		mi.queue_free()
+	_whole.clear()
+	for mi in _hidden:
+		if is_instance_valid(mi):
+			mi.visible = true
+	_hidden.clear()
+
 func _stop_moving() -> void:
 	if _moving and _moving.is_valid():
 		_moving.custom_step(60.0)
@@ -310,55 +484,43 @@ func _stop_moving() -> void:
 # --- parts ---
 
 func _change_kind() -> void:
+	_stir()
 	set_occupied(kind == "agent")
 	if kind == "process" and _machine == null:
 		_machine = ProcessMachine.new()
 		_machine.name = "Machine"
 		_machine.build(_set.seed)
 		_machine.position = Vector3(-0.68, DeskSet.TOP, -0.56)
-		# What stood there makes room.
-		for n: Node3D in _set.items + ([_lamp] as Array[Node3D]):
-			if n.position.x < -0.40 and n.position.z < -0.2 and n.position.y < DeskSet.TOP + 0.1:
-				n.visible = false
 		add_child(_machine)
 	elif kind != "process" and _machine:
 		_machine.queue_free()
+		_machine.visible = false
 		_machine = null
-		for n: Node3D in _set.items + ([_lamp] as Array[Node3D]):
-			n.visible = true
-	for l in _set.bulbs:
-		l.visible = kind != "shell"
+	_show_state()
+	_make_room()
+	_set_light(0.6)
+
+## Clutter goes from where something of TUIOS or the machine wants to stand.
+func _make_room() -> void:
+	var taken := _things.taken.duplicate()
+	if _machine:
+		for place: String in ["left", "back_left"]:
+			taken[place] = true
+		# The lamp stands where the machine goes, unless the desk was a machine's from the start.
+		if _lamp.position.x < 0.0:
+			taken["lamp"] = true
+	if taken == _taken:
+		return
+	_taken = taken
+	_stir()
+	_lamp.visible = not taken.has("lamp")
+	_set.make_room(taken)
 
 func _chair_pose(occupied: bool) -> Transform3D:
 	if occupied:
 		return Transform3D(Basis.IDENTITY, seat.position)
 	var side := 1.0 if _set.seed % 2 else -1.0
 	return Transform3D(Basis(Vector3.UP, side * (0.7 + _set.seed % 7 * 0.12)), Vector3(CHAIR_AWAY.x * side, 0, CHAIR_AWAY.z))
-
-func _make_plate(tube: int) -> void:
-	_plate = StationKit.make("plate")
-	_plate.position = screen.position + Vector3(0, TerminalScreen.TOP[tube] - (0.006 if tube == 1 else 0.0), [-0.03, 0.0, -0.02][tube])
-	add_child(_plate)
-	var face := Node3D.new()
-	face.transform = Transform3D(Basis(Vector3.RIGHT, deg_to_rad(-10)), Vector3(0, 0.066, 0)).translated_local(Vector3(0, 0, 0.0042))
-	_plate.add_child(face)
-	# Engraving: a dark cut, filled with the luminous paint of old instruments, so that it reads in the dark.
-	for i in 2:
-		var l := _label(PLATE_FONT, 96, Color("#120A03") if i == 0 else Color("#FFD9A0"))
-		l.position = Vector3(0, 0.0125 + (0.0011 if i == 0 else 0.0), 0.0002 * i)
-		l.render_priority = i
-		l.outline_size = 14 if i == 0 else 0
-		l.outline_modulate = Color("#120A03")
-		l.shaded = i == 0
-		face.add_child(l)
-		_title.append(l)
-	_line = _label(SIGN_FONT, 64, Color("#E8A860") * 0.8)
-	_line.outline_size = 12
-	_line.outline_modulate = Color("#120A03")
-	_line.shaded = false
-	_line.position = Vector3(0, -0.0275, 0.0003)
-	_line.pixel_size = 0.00031
-	face.add_child(_line)
 
 func _make_badge(tube: int) -> void:
 	_badge_card = MeshInstance3D.new()
@@ -367,42 +529,30 @@ func _make_badge(tube: int) -> void:
 	_badge_card.mesh = card
 	_badge_card.position = TerminalScreen.BADGE[tube] + Vector3(0, 0, 0.0012)
 	screen.add_child(_badge_card)
-	_badge = _label(SIGN_FONT, 64, Color("#15110C"))
-	_badge.pixel_size = 0.00030
+	_badge = StationKit.label(StationKit.SIGN, 64, Color("#15110C"), 0.0195)
 	_badge.position = Vector3(0, 0, 0.0006)
-	_badge.outline_size = 5
-	_badge.outline_modulate = _badge.modulate
 	_badge_card.add_child(_badge)
 
-func _label(font: Font, size: int, colour: Color) -> Label3D:
-	var l := Label3D.new()
-	l.font = font
-	l.font_size = size
-	l.modulate = colour
-	l.outline_size = 0
-	l.shaded = true
-	l.double_sided = false
-	l.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
-	l.visibility_range_end = 20.0
-	return l
-
 func _write_plate(window: Dictionary, agent: Dictionary) -> void:
-	var title := str(agent.get("name", "")) if str(agent.get("name", "")) != "" else str(window.get("title", ""))
-	title = title.strip_escapes().strip_edges()
-	if title == "":
-		title = "unnamed"
-	title = title.left(27) + "\u2026" if title.length() > 28 else title
-	var wide := PLATE_FONT.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, 96)
-	var size := minf(0.00066, 0.435 / maxf(wide.x, 1.0))
-	for l in _title:
-		l.text = title
-		l.pixel_size = size
+	var real := str(agent.get("name", "")) if str(agent.get("name", "")) != "" else str(window.get("title", ""))
+	real = StationKit.clean(real, 80)
+	if real == "":
+		real = "unnamed"
+	var shown := StationKit.clean(str(agent.get("display_name", "")), 60)
 	var n := int(window.get("workspace", 1))
 	var place := "WORKSPACE %d" % n
-	for w: Variant in Store.session(str(window.get("session", ""))).get("workspaces", []):
+	for w: Variant in Store.session(_session).get("workspaces", []):
 		if w is Dictionary and int((w as Dictionary).get("n", 0)) == n and str((w as Dictionary).get("name", "")) != "":
-			place += "  \u00b7  " + str((w as Dictionary)["name"]).to_upper().left(24)
-	_line.text = place
+			place = "%d  %s" % [n, StationKit.clean(str((w as Dictionary)["name"]), 24).to_upper()]
+	var branch: String = _things.facts["branch"]
+	if branch != "":
+		# A tree for a worktree, a fork for a branch, a star when something is not committed.
+		branch = ("\uf1bb " if _things.facts["worktree"] else "\ue0a0 ") + branch + (" *" if _things.facts["dirty"] else "")
+	# The real name is what one types, so it is always there.
+	if shown != "" and shown != real:
+		_plate.write(shown, real + "  \u00b7  " + place, branch)
+	else:
+		_plate.write(real, place, branch)
 
 func _write_badge(agent: Dictionary) -> void:
 	_badge_card.visible = not agent.is_empty()
@@ -415,7 +565,7 @@ func _write_badge(agent: Dictionary) -> void:
 	var colour := Color(DeskSet.HARNESS[harness]) if DeskSet.HARNESS.has(harness) else Color.from_hsv(Palette.hash_of(harness) % 360 / 360.0, 0.5, 0.85)
 	_badge_card.material_override = _enamel(colour)
 	_badge.text = label
-	_badge.pixel_size = minf(0.00030, 0.124 / maxf(SIGN_FONT.get_string_size(_badge.text, HORIZONTAL_ALIGNMENT_LEFT, -1, 64).x, 1.0))
+	StationKit.fit(_badge, 0.124, 0.0250)
 
 ## Glows a little, like a lit sign, because the case around it is often in the dark.
 static func _enamel(colour: Color) -> StandardMaterial3D:
@@ -468,9 +618,31 @@ func _on_reading(id: String, on: bool) -> void:
 		for d: StationDrone in _drones.values():
 			d.keep_clear(on)
 
-func _on_agent(id: String, _agent: Dictionary, _previous: String) -> void:
-	if id == window_id and screen:
+func _on_agent(id: String, _new: Dictionary, _previous: String) -> void:
+	if screen == null:
+		return
+	if id == window_id:
 		apply(Store.window(id))
+	else:
+		_on_neighbour(Store.window(id))
+
+## Somebody in this room came, went or changed: that may be a child or the parent.
+func _on_neighbour(window: Dictionary) -> void:
+	var far_parent: bool = _things.facts["parent_name"] != "" and _things.facts["parent"] == ""
+	if screen and (window.get("session") == _session or far_parent) and Store.windows.has(window_id):
+		var facts := DeskThings.read(Store.window(window_id))
+		if facts != _things.facts:
+			_things.show_facts(facts)
+			_make_room()
+
+func _on_session(session: Dictionary) -> void:
+	if screen and session.get("id") == _session and Store.windows.has(window_id):
+		apply(Store.window(window_id))
+
+func _on_command(id: String, exit: int, line: String) -> void:
+	if id == window_id and screen:
+		_things.ring(line, exit)
+		_make_room()
 
 func _on_window(window: Dictionary) -> void:
 	if window.get("id") == window_id and screen:
