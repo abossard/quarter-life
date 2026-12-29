@@ -164,6 +164,21 @@ When speech is off the bridge answers `result` with `ok:false`, code `no_voice`.
 
 `say`, `voice_begin`, `tts`, `watch`, `peek`, `respond`, `term` and `interrupt` take `window:"manager"`. The answer to such a `say` is a `manager_says`, not an `answer`. The person's place goes along as `here:{session, window}` so that "this room" and "her" mean something.
 
+## Versions of TUIOS
+
+The bridge works with TUIOS 0.13.3 and with later ones. It does not look at the version: it asks for what it wants, and does without what the daemon says it does not know.
+A parameter that the daemon may lack is given as `tuios.Optional(…)`. When it is refused by name it is left out from then on, until the daemon comes back. A parameter that guards something is only optional where the
+bridge has just looked itself, and `human_nonce` never is. Every other refusal is said once, in the terminal of the bridge, and when a room cannot be read the game gets a `notice`.
+`quarterlife doctor` says what is missing. In the messages above that is, with 0.13.3:
+
+- `hold` of a window is missing, and `held_by` is always empty.
+- `branch` of a window is missing, also when it is on another branch than its session.
+- `prompt`: an edit of a file comes as the dialog on the agent's screen, not as a held request with a `request_id`. The warning in `why_not` that a prompt may go on above the screen is there only when
+  TUIOS cut its text. A question of Claude Code has no action `text`: "Type something else" is one of the `options`, and after it the person types into the terminal (`term`).
+- `process` of a window is what TUIOS last saw in the foreground, up to four seconds late. Its `cmdline` is only the name, unless the shell marks its commands. A script in a shell without marks may be missing.
+- `prompt_status` and `answer` are the same, but come from the queue, the state and the transcript of the agent. An answer that cannot be told from an earlier one is not given: `failed` then says to look at the screen.
+- The manager leaves no mail ([MANAGER.md](MANAGER.md)).
+
 ## Fixtures
 
 `game/dev/fixtures/*.json` replays a session without a bridge: `{"timeline":[{"t":0.0,"msg":{…}}, …], "audio":{"exact spoken text":"res://…wav"}}`.

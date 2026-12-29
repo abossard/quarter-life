@@ -52,7 +52,8 @@ type Process struct {
 	Cmdline string `json:"cmdline"`
 }
 
-// Window is one row of list-windows with foreground.
+// Window is one row of list-windows with foreground. An older daemon does not know foreground. Then ForegroundCmd has to
+// do, the name of the program, which is up to a second old.
 type Window struct {
 	ID              string    `json:"window_id"`
 	CustomName      string    `json:"custom_name"`
@@ -67,8 +68,11 @@ type Window struct {
 	Recording       bool      `json:"recording"`
 	ForegroundState string    `json:"foreground_state"`
 	Processes       []Process `json:"foreground_processes"`
-	RunningCmdline  string    `json:"running_cmdline"`
-	PID             int       `json:"pid"`
+	ForegroundCmd   string    `json:"foreground_cmd"`
+	// Of a shell that marks its commands.
+	RunningCmdline string `json:"running_cmdline"`
+	AtPrompt       bool   `json:"at_prompt"`
+	PID            int    `json:"pid"`
 }
 
 // Command is one row of command-history. Exit is nil when the shell did not say how it ended.
@@ -188,7 +192,7 @@ type Peek struct {
 	Blocked    bool     `json:"blocked"`
 	Found      bool     `json:"found"`
 	Answerable bool     `json:"answerable"`
-	Partial    bool     `json:"partial"`
+	Partial    *bool    `json:"partial"` // nil from an older TUIOS, which does not say it.
 	Reason     string   `json:"reason"`
 	Kind       string   `json:"kind"`
 	Message    string   `json:"message"`
@@ -275,6 +279,22 @@ type ReadAgent struct {
 	Prompt *PromptState `json:"prompt"`
 	Turns  []Turn       `json:"turns"`
 	Note   string       `json:"note"`
+}
+
+// Queued is a prompt in the queue of a pane. It leaves when the agent took it. State is waiting, delivering or stalled.
+type Queued struct {
+	ID      string `json:"id"`
+	State   string `json:"state"`
+	Preview string `json:"preview"`
+}
+
+// Entry is one piece of an agent's transcript.
+type Entry struct {
+	At    int64     `json:"at"`   // in milliseconds, or 0
+	Role  string    `json:"role"` // user, assistant or tool
+	Kind  string    `json:"kind"`
+	Text  string    `json:"text"`
+	Image *struct{} `json:"image"`
 }
 
 // Content is the answer of capture-pane.

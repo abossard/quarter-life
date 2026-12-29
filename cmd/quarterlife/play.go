@@ -108,6 +108,7 @@ func startBridge(ctx context.Context, o options, out io.Writer, socket string, s
 		hire.NoHire = "This is the demo, where no real agent works. The built-in manager looks after it."
 	}
 	live := world.New(socket, loadRoster(o, out), past)
+	live.Report(func(text string) { fmt.Fprintln(out, text) })
 	m := openManager(ctx, out, live, hire)
 	// The bridge ends from the outside in: the game leaves, the manager goes home through the daemon, and then the line is cut.
 	life, end := context.WithCancel(context.WithoutCancel(ctx))

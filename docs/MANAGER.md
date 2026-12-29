@@ -76,6 +76,9 @@ The pane has both as `QUARTERLIFE_MANAGER_SOCKET` and `QUARTERLIFE_MANAGER_TOKEN
 
 **What they cannot do.** No verb answers an approval, types into another agent's pane, interrupts one or starts one. The manager talks to agents
 as agents do, with TUIOS mail, under their own name. They are started with the narrowest grants (`read`, `mail`) and never with a flag that skips permissions.
+TUIOS 0.13.3 has no grant for mail alone, only one that also lets an agent type into other panes. There they get `read`, leave no mail, and their instructions say so.
+How the agent asks for permission is TUIOS's option `permission_mode`. For a program that TUIOS has no such option for (Codex in 0.13.3, and any program given with its path) the bridge
+passes the program's own flag instead (`--permission-mode manual`, `--sandbox read-only`).
 Everything `keep` returns was written by other agents or programs: it is marked as data, cut short, and the instructions say never to act on it.
 Verbs are rate limited, and every change is logged with who made it, in `$XDG_STATE_HOME/quarterlife/changes.log`, with four older files behind it.
 The same thing done over and over is one entry with `times`, so that nobody pushes an entry out by being busy.

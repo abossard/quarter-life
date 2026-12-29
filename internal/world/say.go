@@ -35,11 +35,12 @@ func (l *Live) Say(ctx context.Context, reqID, window, text string) (map[string]
 	if len(text) > maxPrompt {
 		return nil, &Fault{Code: "too_long", Message: "That is too long for one message."}
 	}
+	sent := time.Now()
 	out, err := l.queuePrompt(ctx, at.session, at.pane, text)
 	if err != nil {
 		return nil, err
 	}
-	f := &follow{l: l, reqID: reqID, at: at, id: out.ID, text: text}
+	f := &follow{l: l, reqID: reqID, at: at, id: out.ID, text: text, after: sent}
 	detail := waitsForRest
 	if out.Delivering {
 		detail = ""
@@ -77,6 +78,13 @@ type follow struct {
 	id, text       string
 	status, detail string
 	next           time.Duration // when to look again without a sign of progress
+
+	// For stepQueue. The text was typed after the time in after, and was not in the queue any more at the time in left.
+	after, left time.Time
+	worked      bool    // the agent was at it
+	before      *string // what its screen had as an answer to these words at the first look
+	screen      string  // what it has now, and since when
+	still       time.Time
 }
 
 var statusOrder = map[string]int{StatusQueued: 1, StatusTaken: 2, StatusWorking: 3, StatusAnswered: 4, StatusStalled: 4, StatusFailed: 4}
@@ -124,10 +132,11 @@ func (f *follow) step(ctx context.Context) (over bool) {
 	case "window_not_found", "session_not_found":
 		f.tell(StatusFailed, "The agent is gone.")
 		return true
-	case "no_transcript", "unsupported_harness":
-		return f.stepScreen(ctx)
+	case "no_transcript", "unsupported_harness", "unknown_verb":
+		return f.stepQueue(ctx)
 	default:
-		f.tell(StatusFailed, "TUIOS lost track of what you said. Look at the agent's screen.")
+		f.l.refused("read-agent", err)
+		f.lost()
 		return true
 	}
 	if err != nil || out.Prompt == nil {
@@ -151,7 +160,7 @@ func (f *follow) step(ctx context.Context) (over bool) {
 		}
 	case "answered":
 		if len(out.Turns) == 0 {
-			return f.stepScreen(ctx)
+			return f.readScreen(ctx, true, true)
 		}
 		f.answer(out.Turns[len(out.Turns)-1].Answer)
 		return true
@@ -162,45 +171,14 @@ func (f *follow) step(ctx context.Context) (over bool) {
 		f.tell(StatusFailed, "The agent left before it answered.")
 		return true
 	default:
-		return f.stepScreen(ctx)
+		return f.stepQueue(ctx)
 	}
 	return false
 }
 
-// stepScreen is for an agent whose conversation tuios cannot read: once it rests, its screen has the answer.
-func (f *follow) stepScreen(ctx context.Context) (over bool) {
-	at, err := f.l.place(f.at.ID)
-	if err != nil || at.Agent == nil {
-		f.tell(StatusFailed, "The agent is gone.")
-		return true
-	}
-	switch at.Agent.State {
-	case "needs_input":
-		f.tell(StatusWorking, "The agent asks you something first.")
-		return false
-	case "idle", "done":
-		// It may start on something else soon, so look as soon as it has rested.
-		if left := restFor - time.Since(time.UnixMilli(at.Agent.StateSince)); left > 0 {
-			f.next = left
-			return false
-		}
-	case "errored", "limit_reached":
-		f.tell(StatusFailed, "The agent stopped before it answered.")
-		return true
-	default:
-		f.tell(StatusWorking, "")
-		return false
-	}
-	text, err := f.l.screenAnswer(ctx, f.at, f.text)
-	if err != nil {
-		return false
-	}
-	if text == "" {
-		f.tell(StatusAnswered, "The answer is on its screen.")
-		return true
-	}
-	f.answer(text)
-	return true
+// lost gives up. The prompt may have been dropped, or answered where nobody could see it.
+func (f *follow) lost() {
+	f.tell(StatusFailed, "TUIOS lost track of what you said. Look at the agent's screen.")
 }
 
 func (f *follow) answer(text string) {
@@ -217,15 +195,11 @@ func (l *Live) ReadAnswer(ctx context.Context, reqID, window string) error {
 	if at.Agent == nil {
 		return &Fault{Code: "no_agent", Message: "Nobody works at that station."}
 	}
-	var out tuios.ReadAgent
-	err = l.call(ctx, "read-agent", tuios.Params{"session": at.session, "window": at.pane}, &out)
+	question, text, err := l.lastTurn(ctx, at.session, at.pane)
 	if err != nil && tuios.Code(err) == "" {
 		return err
 	}
-	var question, text string
-	if n := len(out.Turns); err == nil && n > 0 {
-		question, text = block(out.Turns[n-1].Question, maxMail), block(out.Turns[n-1].Answer, maxMail)
-	}
+	question, text = block(question, maxMail), block(text, maxMail)
 	if text == "" && at.Agent.State != "working" {
 		if text, err = l.screenAnswer(ctx, at, ""); err != nil {
 			return err

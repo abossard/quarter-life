@@ -224,19 +224,36 @@ func TestHeldPromptIsShownWholeOrNotAllowed(t *testing.T) {
 }
 
 func TestScreenPrompt(t *testing.T) {
-	peek := tuios.Peek{Blocked: true, Answerable: true, Kind: "approval", Message: "Do it?", PromptID: "p", Lines: []string{" Do it?"},
+	peek := tuios.Peek{Blocked: true, Found: true, Answerable: true, Kind: "approval", Message: "Do it?", PromptID: "p", Lines: []string{" Do it?"},
 		Options: []tuios.Option{{N: 1, Label: "Yes"}}, Actions: []string{"approve", "deny"}}
 	if p := screenPrompt(at, peek, nil, true).msg; !p.CanAnswer || p.WhyNot != "" || p.Kind != "approval" || p.PromptID != "p" {
 		t.Errorf("%+v", p)
 	}
-	partial := peek
-	partial.Partial = true
-	if p := screenPrompt(at, partial, nil, true).msg; !p.CanAnswer || p.WhyNot != unsure {
-		t.Errorf("a partial prompt carries a warning: %+v", p)
+	yes, no := true, false
+	for what, c := range map[string]struct {
+		change func(*tuios.Peek)
+		want   string
+	}{
+		"partial":                      {func(p *tuios.Peek) { p.Partial = &yes }, unsure},
+		"whole":                        {func(p *tuios.Peek) { p.Partial, p.Lines = &no, []string{strings.Repeat("é", 400)} }, ""},
+		"an older TUIOS, cut message":  {func(p *tuios.Peek) { p.Message = "Do it? (not all shown)" }, unsure},
+		"an older TUIOS, cut line":     {func(p *tuios.Peek) { p.Lines = []string{strings.Repeat("é", 400)} }, unsure},
+		"an older TUIOS, a long line":  {func(p *tuios.Peek) { p.Lines = []string{strings.Repeat("é", 399)} }, ""},
+		"an older TUIOS, nothing said": {func(*tuios.Peek) {}, ""},
+	} {
+		q := peek
+		c.change(&q)
+		if p := screenPrompt(at, q, nil, true).msg; !p.CanAnswer || p.WhyNot != c.want {
+			t.Errorf("%s: %+v", what, p)
+		}
 	}
 	unknown := peek
 	unknown.Answerable, unknown.Reason, unknown.Kind = false, "no rule", "odd"
 	if p := screenPrompt(at, unknown, nil, true).msg; p.CanAnswer || p.WhyNot != "no rule" || p.Kind != "question" {
+		t.Errorf("%+v", p)
+	}
+	unknown.Found = false
+	if p := screenPrompt(at, unknown, nil, true).msg; p.CanAnswer || !strings.Contains(p.WhyNot, "Type into the terminal") {
 		t.Errorf("%+v", p)
 	}
 	hides := peek

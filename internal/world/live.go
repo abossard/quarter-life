@@ -4,9 +4,11 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"reflect"
 	"slices"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -25,6 +27,8 @@ const (
 	// agentRefresh is how old the list of agents may get while some of them draw. Most of what changes in it
 	// comes with an event, but a new message in the same state does not.
 	agentRefresh = 2 * time.Second
+	// askAnyway is how often to ask again for the windows of a session that the daemon refused to list.
+	askAnyway = 5 * time.Second
 )
 
 // Live follows a TUIOS daemon and tells the game about it.
@@ -32,9 +36,12 @@ type Live struct {
 	client *tuios.Client
 	link   *tuios.Link
 
-	mu    sync.Mutex // guards dirty
+	mu    sync.Mutex // guards what follows
 	dirty dirty
-	wake  chan struct{}
+	// stirred are sessions where something may have started or ended, with how many more times to look. Only for a daemon
+	// that does not say so itself.
+	stirred map[string]int
+	wake    chan struct{}
 
 	drawn   atomic.Bool // a pane drew something since the agents were asked about
 	pulse   pulse
@@ -44,6 +51,7 @@ type Live struct {
 	typing  chan keystrokes
 	post    post
 	keeper  Keeper
+	report  func(string) // tells the person who started the bridge
 
 	// Only the goroutine of Run uses these.
 	facts    facts
@@ -52,7 +60,8 @@ type Live struct {
 	mailBase uint64
 	items    map[string][]tuios.Attention // open Inbox items, by window id as in the game
 	peeked   map[string]time.Time
-	ownPane  string // the manager's
+	ownPane  string          // the manager's
+	unread   map[string]bool // sessions, by name, whose windows the daemon refused to list
 
 	out       sync.Mutex // guards what follows, and the order of what the game hears
 	sink      func(Message)
@@ -62,6 +71,8 @@ type Live struct {
 	own       *Agent // the hired manager
 	lastWorld time.Time
 	prompts   map[string]*openPrompt // by window id as in the game
+	refusals  map[string]bool        // the verbs and codes that were reported
+	trouble   string                 // what is wrong with the world that the game sees
 }
 
 // dirty is what has to be asked again.
@@ -95,7 +106,8 @@ func newDirty() dirty {
 // New returns a Live for the daemon at socket. Run starts it. past is nil for everything but a demo.
 func New(socket string, roster Roster, past Past) *Live {
 	l := &Live{
-		client: tuios.New(socket), link: tuios.NewLink(socket), dirty: newDirty(), wake: make(chan struct{}, 1),
+		client: tuios.New(socket), link: tuios.NewLink(socket), dirty: newDirty(), stirred: map[string]int{}, wake: make(chan struct{}, 1),
+		report: func(string) {}, unread: map[string]bool{}, refusals: map[string]bool{},
 		typing: make(chan keystrokes, 256), keeper: nobody{}, cursors: map[string]uint64{},
 		items: map[string][]tuios.Attention{}, peeked: map[string]time.Time{}, prompts: map[string]*openPrompt{},
 		sent:  []Session{},
@@ -136,6 +148,7 @@ func (l *Live) Run(ctx context.Context) {
 			if l.drawn.Swap(false) {
 				l.mark(func(d *dirty) { d.agents = true })
 			}
+			l.lookAround()
 			continue
 		case <-l.wake:
 		case <-again.C:
@@ -181,6 +194,35 @@ func (l *Live) mark(f func(*dirty)) {
 	}
 }
 
+// stir notes that programs may have changed in a session. TUIOS says so with an event. An older one does not, and
+// notices it only up to a second later, so that one is asked again twice.
+func (l *Live) stir(session string) {
+	if session == "" || l.link.Hears("window-foreground") {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.stirred[session] = 2
+}
+
+func (l *Live) lookAround() {
+	l.mu.Lock()
+	names := slices.Collect(maps.Keys(l.stirred))
+	for _, name := range names {
+		if l.stirred[name]--; l.stirred[name] <= 0 {
+			delete(l.stirred, name)
+		}
+	}
+	l.mu.Unlock()
+	if len(names) > 0 {
+		l.mark(func(d *dirty) {
+			for _, name := range names {
+				d.windows[name] = true
+			}
+		})
+	}
+}
+
 func (l *Live) take() dirty {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -200,6 +242,8 @@ func (l *Live) Join(first func(Tuios, []Message), sink func(Message)) {
 	}
 	if !l.status.Connected {
 		now = append(now, NewNotice("warn", "There is no TUIOS daemon to show. Waiting for one."))
+	} else if l.trouble != "" {
+		now = append(now, NewNotice("warn", l.trouble))
 	}
 	first(l.status, now)
 	l.sink = sink
@@ -245,9 +289,13 @@ func (l *Live) worldLocked() World {
 
 // Up is called by the link.
 func (l *Live) Up(hello tuios.Hello, human, fresh bool) {
+	l.client.Forget() // It may be another version.
 	l.out.Lock()
 	was := l.status
 	l.status = Tuios{Connected: true, Version: line(hello.DaemonVersion, maxName), Human: human}
+	if was.Version != l.status.Version {
+		clear(l.refusals)
+	}
 	switch {
 	case !was.Connected && was.Version != "":
 		l.tellStatusLocked("info", "The TUIOS daemon is back.")
@@ -287,6 +335,7 @@ func (l *Live) Event(ev tuios.Event) {
 	case "output":
 		l.screens.touch(id)
 		l.drawn.Store(true)
+		l.stir(ev.Session)
 		if l.asking(id) {
 			l.mark(func(d *dirty) { d.prompts[id] = d.prompts[id] })
 		}
@@ -335,10 +384,12 @@ func (l *Live) Event(ev tuios.Event) {
 			d.windows[ev.Session], d.sessions = true, true // It may have gone to another branch.
 			d.commands = append(d.commands, done)
 		})
+		l.stir(ev.Session)
 		l.errands.soon(errand{verb: askPorts}, 500*time.Millisecond)
 		l.errands.soon(errand{verb: askWorktrees}, time.Second)
 	case "command-started", "window-foreground":
 		l.mark(func(d *dirty) { d.windows[ev.Session] = true })
+		l.stir(ev.Session)
 		// A server takes a moment before it listens, and a slow one some more.
 		l.errands.soon(errand{verb: askPorts}, 1500*time.Millisecond)
 		l.errands.soon(errand{verb: askPorts}, 6*time.Second)
@@ -368,7 +419,50 @@ func (l *Live) callSlow(ctx context.Context, verb string, params tuios.Params, o
 	return l.client.Call(ctx, verb, params, out)
 }
 
-// refresh asks the daemon about what changed. It fails only when the daemon cannot be reached.
+// Report sets who hears, in words, that something of the keep may be missing. Call it before Run. f may be called from
+// several goroutines.
+func (l *Live) Report(f func(string)) { l.report = f }
+
+// ordinary refusals say that something closed in between, or that there is nothing to know.
+var ordinary = []string{"session_not_found", "window_not_found", "not_repo", "no_transcript", "unsupported_harness"}
+
+// refused reports a refusal that no request of the game led to, once for each verb and code. Without it a part of the
+// keep would stay empty, and nobody would know why.
+func (l *Live) refused(verb string, err error) {
+	var e *tuios.Error
+	if !errors.As(err, &e) || slices.Contains(ordinary, e.Code) {
+		return
+	}
+	l.out.Lock()
+	known := l.refusals[verb+" "+e.Code]
+	l.refusals[verb+" "+e.Code] = true
+	l.out.Unlock()
+	if !known {
+		l.report(fmt.Sprintf("TUIOS refused %s, so something of the keep may be missing: %s (%s)", verb, line(e.Message, maxMessage), line(e.Code, maxName)))
+	}
+}
+
+// admit tells the game which rooms it cannot trust, when that changed.
+func (l *Live) admit() {
+	var rooms []string
+	for _, s := range l.facts.sessions {
+		if l.unread[s.Name] && !l.keeper.OwnSession(s.Name, l.facts.windowsOf(s.Name)) {
+			rooms = append(rooms, line(cmp.Or(s.DisplayName, s.Name), maxName))
+		}
+	}
+	text := ""
+	if len(rooms) > 0 {
+		text = "TUIOS does not say who is in " + strings.Join(rooms, ", ") + ". What you see there may be wrong."
+	}
+	l.out.Lock()
+	defer l.out.Unlock()
+	if text != l.trouble && text != "" {
+		l.emitLocked(NewNotice("warn", text))
+	}
+	l.trouble = text
+}
+
+// refresh asks the daemon about what changed. It fails when the daemon cannot be reached, or does not say who is there.
 func (l *Live) refresh(ctx context.Context, d dirty) error {
 	f := &l.facts
 	if d.everything || d.sessions {
@@ -376,6 +470,7 @@ func (l *Live) refresh(ctx context.Context, d dirty) error {
 			Sessions []tuios.Session `json:"sessions"`
 		}
 		if err := l.call(ctx, "list-sessions", nil, &out); err != nil {
+			l.refused("list-sessions", err)
 			return err
 		}
 		f.sessions = out.Sessions
@@ -389,15 +484,23 @@ func (l *Live) refresh(ctx context.Context, d dirty) error {
 			var out struct {
 				Windows []tuios.Window `json:"windows"`
 			}
-			err := l.call(ctx, "list-windows", tuios.Params{"session": s.Name, "foreground": true}, &out)
-			if tuios.Code(err) != "" {
+			err := l.call(ctx, "list-windows", tuios.Params{"session": s.Name, "foreground": tuios.Optional(true)}, &out)
+			switch tuios.Code(err) {
+			case "":
+			case "session_not_found":
 				// It closed in between.
 				l.mark(func(d *dirty) { d.sessions = true })
+				continue
+			default:
+				l.refused("list-windows", err)
+				l.unread[s.Name] = true
+				time.AfterFunc(askAnyway, func() { l.mark(func(d *dirty) { d.windows[s.Name] = true }) })
 				continue
 			}
 			if err != nil {
 				return err
 			}
+			delete(l.unread, s.Name)
 			l.forgetSizes(f.windows[s.Name], out.Windows)
 			for _, w := range out.Windows {
 				f.recording[w.ID] = w.Recording
@@ -410,9 +513,11 @@ func (l *Live) refresh(ctx context.Context, d dirty) error {
 			if err != nil && tuios.Code(err) == "" {
 				return err
 			}
+			l.refused("session-info", err)
 			f.info[s.Name] = out
 		}
 	}
+	l.admit()
 	maps.Copy(f.sizes, d.sizes)
 	if err := l.refreshCommands(ctx, d); err != nil {
 		return err
@@ -423,6 +528,7 @@ func (l *Live) refresh(ctx context.Context, d dirty) error {
 			Holds  []tuios.Hold  `json:"holds"`
 		}
 		if err := l.call(ctx, "list-agents", tuios.Params{"all_sessions": true}, &out); err != nil {
+			l.refused("list-agents", err)
 			return err
 		}
 		f.agents = make(map[string]tuios.Agent, len(out.Agents))
@@ -453,9 +559,11 @@ func (l *Live) refreshCommands(ctx context.Context, d dirty) error {
 		var out struct {
 			Commands []tuios.Command `json:"commands"`
 		}
-		if err := l.call(ctx, "command-history", nil, &out); err != nil && tuios.Code(err) == "" {
+		err := l.call(ctx, "command-history", nil, &out)
+		if err != nil && tuios.Code(err) == "" {
 			return err
 		}
+		l.refused("command-history", err)
 		for _, c := range slices.Backward(out.Commands) { // The newest comes first.
 			l.facts.commands[c.Window] = Command{Line: line(c.Cmdline, maxCmdline), Exit: c.Exit, Ended: c.At + c.DurationMS}
 		}
@@ -493,6 +601,7 @@ func (l *Live) forgetSessions() {
 	maps.DeleteFunc(l.facts.windows, func(name string, _ []tuios.Window) bool { return gone(name) })
 	maps.DeleteFunc(l.facts.info, func(name string, _ tuios.SessionInfo) bool { return gone(name) })
 	maps.DeleteFunc(l.cursors, func(name string, _ uint64) bool { return gone(name) })
+	maps.DeleteFunc(l.unread, func(name string, _ bool) bool { return gone(name) })
 }
 
 // forgetSizes drops the exact sizes of windows that were resized or closed since.

@@ -3,6 +3,7 @@ package world
 import (
 	"cmp"
 	"math"
+	"path"
 	"slices"
 	"strconv"
 	"strings"
@@ -261,7 +262,45 @@ func program(w tuios.Window) (Process, bool) {
 		p := w.Processes[0] // A script.
 		return Process{Name: line(p.Name, maxName), Cmdline: line(p.Cmdline, maxCmdline), PID: p.PID}, true
 	}
+	if w.ForegroundState == "" && len(w.Processes) == 0 && !w.AtPrompt {
+		return olderProgram(w)
+	}
 	return Process{}, false
+}
+
+// olderProgram is for a TUIOS that does not list the processes in the foreground. It names the program that it saw there
+// last, but never a shell, and a script looks like one. A shell that marks its commands says what it was told to run.
+func olderProgram(w tuios.Window) (Process, bool) {
+	told := toldToRun(w.RunningCmdline)
+	name := w.ForegroundCmd
+	if shells[strings.TrimPrefix(name, "-")] {
+		name = ""
+	}
+	if name = cmp.Or(name, told); name == "" {
+		return Process{}, false
+	}
+	p := Process{Name: line(name, maxName)}
+	p.Cmdline = p.Name
+	if told != "" {
+		p.Cmdline = line(w.RunningCmdline, maxCmdline)
+	}
+	return p, true
+}
+
+// toldToRun is the name of the program in a command line, or "" when it only starts another shell. That one tells
+// nothing about what runs in it.
+func toldToRun(cmdline string) string {
+	words := strings.Fields(cmdline)
+	for len(words) > 0 && (strings.Contains(words[0], "=") || slices.Contains([]string{"exec", "command", "env", "nohup", "time"}, words[0])) {
+		words = words[1:]
+	}
+	if len(words) > 1 && shells[path.Base(words[0])] {
+		words = words[1:] // A script, unless it is a flag.
+	}
+	if len(words) == 0 || strings.HasPrefix(words[0], "-") || shells[path.Base(words[0])] {
+		return ""
+	}
+	return path.Base(words[0])
 }
 
 var agentStates = map[string]bool{

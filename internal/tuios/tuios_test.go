@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"slices"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -103,6 +104,77 @@ func TestCallKeepsWhatTheDaemonSays(t *testing.T) {
 	}
 	if err := c.Call(ctx, "echo", nil, nil); !errors.Is(err, ErrNoDaemon) {
 		t.Errorf("without a daemon, once more: %v", err)
+	}
+}
+
+// TestOlderDaemon has one that knows fewer verbs and parameters. It names one unknown parameter at a time, as TUIOS does.
+func TestOlderDaemon(t *testing.T) {
+	var newer atomic.Bool
+	d := startFake(t, func(verb string, p map[string]any) (any, *Error) {
+		if newer.Load() {
+			return map[string]any{"new": true}, nil
+		}
+		if verb == "read" {
+			return nil, &Error{Code: "unknown_verb", Message: "unknown verb read"}
+		}
+		for _, name := range []string{"color", "guard", "size"} {
+			if _, given := p[name]; given {
+				return nil, &Error{Code: "invalid_params", Message: "verb list has no parameter " + name, Hint: &Hint{Param: name, Accepted: []string{"session"}}}
+			}
+		}
+		if p["mode"] == "odd" {
+			return nil, &Error{Code: "invalid_params", Message: "mode odd is not one of these", Hint: &Hint{Param: "mode", Accepted: []string{"even"}}}
+		}
+		return map[string]any{"new": false}, nil
+	})
+	c := New(d.path)
+	defer c.Close()
+	ctx := t.Context()
+	p := Params{"session": "a", "color": Optional(true), "size": Optional(3)}
+
+	if err := c.Call(ctx, "list", p, nil); err != nil {
+		t.Fatalf("the parameters that may be missing: %v", err)
+	}
+	if n := len(d.of("list")); n != 3 {
+		t.Errorf("it took %d calls to leave two parameters out", n)
+	}
+	if err := c.Call(ctx, "list", p, nil); err != nil {
+		t.Fatal(err)
+	}
+	calls := d.of("list")
+	if last := calls[len(calls)-1]; len(calls) != 4 || len(last) != 1 || last["session"] != "a" {
+		t.Errorf("the second time: %d calls, the last with %v", len(calls), last)
+	}
+
+	// What nobody marked is never left out, and a value that is wrong is not a parameter that is missing.
+	if err := c.Call(ctx, "list", Params{"guard": 1}, nil); Code(err) != "invalid_params" {
+		t.Errorf("a parameter that is needed: %v", err)
+	}
+	if err := c.Call(ctx, "list", Params{"mode": Optional("odd")}, nil); Code(err) != "invalid_params" {
+		t.Errorf("a wrong value: %v", err)
+	}
+
+	for range 2 {
+		if err := c.Call(ctx, "read", nil, nil); Code(err) != "unknown_verb" {
+			t.Errorf("a verb that is missing: %v", err)
+		}
+	}
+	if n := len(d.of("read")); n != 1 {
+		t.Errorf("the missing verb was asked for %d times", n)
+	}
+
+	newer.Store(true)
+	c.Forget()
+	var out struct{ New bool }
+	if err := c.Call(ctx, "read", nil, &out); err != nil || !out.New {
+		t.Errorf("the verb after the daemon changed: %v", err)
+	}
+	if err := c.Call(ctx, "list", p, nil); err != nil {
+		t.Fatal(err)
+	}
+	calls = d.of("list")
+	if last := calls[len(calls)-1]; last["color"] != true || last["size"] != 3.0 {
+		t.Errorf("the parameters after the daemon changed: %v", last)
 	}
 }
 

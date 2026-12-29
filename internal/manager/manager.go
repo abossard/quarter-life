@@ -37,6 +37,10 @@ type Daemon interface {
 	World() json.RawMessage
 	// QueuePrompt types text into a pane as the person.
 	QueuePrompt(ctx context.Context, session, window, text string) error
+	// Answer is what the agent in a pane answered to the prompt that has mark in it. ok is false until it finished.
+	Answer(ctx context.Context, session, window, mark string) (answer string, ok bool)
+	// TakeBack drops the prompts with mark in them that were not typed yet.
+	TakeBack(ctx context.Context, session, window, mark string)
 }
 
 // Options says how to open a Manager.

@@ -23,10 +23,19 @@ type daemon struct {
 	path string
 
 	mu      sync.Mutex
-	table   map[string]any // the answer to each verb, or a func(params rec) any
+	table   map[string]any // the answer to each verb, a refusal, or a func(params rec) any that gives one of them
 	calls   map[string][]rec
 	streams []net.Conn
 }
+
+// refusal is an answer that says no.
+type refusal struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+	Hint    rec    `json:"hint,omitempty"`
+}
+
+var unknownVerb = refusal{Code: "unknown_verb", Message: "no such verb"}
 
 func startDaemon(t *testing.T, table map[string]any) *daemon {
 	t.Helper()
@@ -72,12 +81,14 @@ func (d *daemon) serve(c net.Conn) {
 		if f, is := answer.(func(rec) any); is {
 			answer = f(r.Params)
 		}
-		if r.Verb == "subscribe" {
-			d.streams = append(d.streams, c)
+		if !ok {
+			answer = unknownVerb
 		}
 		reply := rec{"id": r.ID, "result": answer}
-		if !ok {
-			reply = rec{"id": r.ID, "error": rec{"code": "unknown_verb", "message": "no such verb"}}
+		if no, is := answer.(refusal); is {
+			reply = rec{"id": r.ID, "error": no}
+		} else if r.Verb == "subscribe" {
+			d.streams = append(d.streams, c)
 		}
 		err := json.NewEncoder(c).Encode(reply)
 		if r.Verb == "stream-pane" && err == nil {
@@ -146,6 +157,11 @@ func startLive(t *testing.T, d *daemon, k Keeper) (*Live, *guest) {
 	t.Helper()
 	l := New(d.path, roster("fmfm"), nil)
 	l.Employ(k)
+	return l, runLive(t, l)
+}
+
+func runLive(t *testing.T, l *Live) *guest {
+	t.Helper()
 	g := &guest{t: t}
 	l.Join(func(_ Tuios, first []Message) {
 		for _, m := range first {
@@ -156,7 +172,7 @@ func startLive(t *testing.T, d *daemon, k Keeper) (*Live, *guest) {
 	var wg sync.WaitGroup
 	wg.Go(func() { l.Run(ctx) })
 	t.Cleanup(func() { cancel(); wg.Wait() })
-	return l, g
+	return g
 }
 
 // first returns the first window of the first session.

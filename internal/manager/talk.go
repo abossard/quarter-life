@@ -225,7 +225,7 @@ func (m *Manager) converse(u *turn) {
 			blocked, moment, still = true, true, true
 			m.do(func() { m.say(m.talk.phrase("blocked"), u.req, "normal") })
 		case sentAt.IsZero() && f.phase == phaseUp && p != nil:
-			ctx, cancel := context.WithTimeout(m.ctx, 20*time.Second)
+			ctx, cancel := context.WithTimeout(m.ctx, callTimeout)
 			err := m.o.Daemon.QueuePrompt(ctx, p.Session, p.Window, prompt)
 			cancel()
 			if err != nil {
@@ -302,26 +302,14 @@ func (m *Manager) lateLine() (line string) {
 	return line
 }
 
-// readAnswer reads the last answers of the hired agent and gives the one to the prompt with this mark.
+// readAnswer gives what the hired agent answered to the prompt with this mark.
 func (m *Manager) readAnswer(p *post, mark string) (string, bool) {
 	if p == nil {
 		return "", false
 	}
-	var out struct {
-		Turns []struct {
-			Question string
-			Answer   string
-		}
-	}
-	if m.call(m.ctx, "read-agent", map[string]any{"session": p.Session, "window": p.Window}, &out) != nil {
-		return "", false
-	}
-	for _, t := range slices.Backward(out.Turns) {
-		if strings.Contains(t.Question, "(note "+mark+")") {
-			return t.Answer, true
-		}
-	}
-	return "", false
+	ctx, cancel := context.WithTimeout(m.ctx, callTimeout)
+	defer cancel()
+	return m.o.Daemon.Answer(ctx, p.Session, p.Window, "(note "+mark+")")
 }
 
 // takeBack drops a prompt that the agent never got, so that it does not answer hours later.
@@ -329,17 +317,9 @@ func (m *Manager) takeBack(p *post, mark string) {
 	if p == nil {
 		return
 	}
-	var out struct {
-		Entries []struct{ ID, Preview string }
-	}
-	if m.call(m.ctx, "list-queued", map[string]any{"session": p.Session, "window": p.Window}, &out) != nil {
-		return
-	}
-	for _, e := range out.Entries {
-		if strings.Contains(e.Preview, mark) {
-			_ = m.call(m.ctx, "cancel-queued", map[string]any{"session": p.Session, "window": p.Window, "id": e.ID}, nil)
-		}
-	}
+	ctx, cancel := context.WithTimeout(m.ctx, callTimeout)
+	defer cancel()
+	m.o.Daemon.TakeBack(ctx, p.Session, p.Window, mark)
 }
 
 // say sends a line to the person. m.mu is held.

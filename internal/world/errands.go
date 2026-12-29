@@ -242,7 +242,9 @@ func (e *errands) do(ctx context.Context, x errand) {
 		e.mu.Lock()
 		e.lacking[x.verb] = true
 		e.mu.Unlock()
+		return
 	}
+	e.l.refused(x.verb, err)
 }
 
 func (e *errands) learn(f func(*found)) {

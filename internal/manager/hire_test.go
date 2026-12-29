@@ -3,6 +3,7 @@ package manager
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -12,6 +13,8 @@ import (
 	"testing"
 	"testing/synctest"
 	"time"
+
+	"quarterlife/internal/tuios"
 )
 
 const agentConfig = `{"manager":{"mode":"agent","harness":"claude-code","name":"Ingrid Mainline","model":"some-model"}}`
@@ -95,6 +98,69 @@ func TestHire(t *testing.T) {
 			t.Error("something stayed behind")
 		}
 	})
+}
+
+// An older TUIOS has no grant for mail alone, and knows no flags of some programs. The agent works there too, may do no
+// more than elsewhere, and is not started again for it.
+func TestHireInAnOlderTuios(t *testing.T) {
+	for harness, want := range map[string]string{
+		"codex":       `"--model","m-1","-c","model_reasoning_effort=low","--sandbox","read-only"]`,
+		"claude-code": `"--model","m-1","--effort","low","--permission-mode","manual"]`,
+	} {
+		hired(t, `{"manager":{"mode":"builtin"}}`, func(t *testing.T, b *bench) {
+			b.daemon.mu.Lock()
+			b.daemon.grants, b.daemon.noFlags = []string{"read", "write", "fan", "admin", "none"}, true
+			b.daemon.mu.Unlock()
+			raw := `{"type":"manager_set","req_id":"r","manager":{"mode":"agent","harness":"` + harness + `","model":"m-1","effort":"low"}}`
+			if _, ok, err := b.Handle(t.Context(), "manager_set", json.RawMessage(raw)); !ok || err != nil {
+				t.Fatal(ok, err)
+			}
+			pass(5 * time.Minute)
+			if b.phase() != phaseUp || len(b.daemon.starts) != 4 || len(b.daemon.panes) != 1 {
+				t.Fatalf("%s: phase %s after %d starts: %s", harness, b.phase(), len(b.daemon.starts), b.Status().Detail)
+			}
+			s := b.daemon.starts[3]
+			args, _ := json.Marshal(s["args"])
+			if fmt.Sprint(s["grants"]) != "[read]" || !strings.HasSuffix(string(args), want) {
+				t.Errorf("%s: grants %v, %s", harness, s["grants"], args)
+			}
+			if text := content(filepath.Join(s["cwd"].(string), "AGENTS.md")); strings.Contains(text, "send-agent-message") || !strings.Contains(text, "does not let you send mail") {
+				t.Errorf("the instructions tell of mail: %s", text)
+			}
+
+			// TUIOS is updated.
+			b.daemon.mu.Lock()
+			b.daemon.grants, b.daemon.noFlags = []string{"read", "mail"}, false
+			b.daemon.mu.Unlock()
+			pass(2 * time.Minute)
+			s = b.daemon.starts[len(b.daemon.starts)-1]
+			if len(b.daemon.starts) != 5 || fmt.Sprint(s["grants"]) != "[read mail]" || s["permission_mode"] == nil {
+				t.Errorf("%s: after the update %d starts, the last with %v", harness, len(b.daemon.starts), s)
+			}
+		})
+	}
+}
+
+// Without a way to say how freely the agent may act, nobody is started.
+func TestNoFlagNoAgent(t *testing.T) {
+	o := planned(t, "claude-code")
+	w := *o.ways
+	w.flags = nil
+	o.ways = &w
+	no := &tuios.Error{Code: "invalid_params", Message: "it takes no permission mode option that tuios knows", Hint: &tuios.Hint{Param: "permission_mode"}}
+	if o.byHand(no) || o.params["permission_mode"] != "manual" {
+		t.Errorf("%v", o.params)
+	}
+	o = planned(t, "codex")
+	for _, err := range []error{
+		nil, errors.New("away"), refusal("busy"),
+		&tuios.Error{Code: "invalid_params", Message: "permission_mode is one of", Hint: &tuios.Hint{Param: "permission_mode"}},
+		&tuios.Error{Code: "invalid_params", Message: "it takes no folder option that tuios knows", Hint: &tuios.Hint{Param: "add_dirs"}},
+	} {
+		if o.byHand(err) || o.params["permission_mode"] != "read-only" {
+			t.Errorf("%v: %v", err, o.params)
+		}
+	}
 }
 
 func TestManagerIsFoundAgain(t *testing.T) {
@@ -386,6 +452,12 @@ func TestTroubleGetsKindWords(t *testing.T) {
 				lines := b.spoken()
 				if len(lines) != 1 || !slices.Contains(phrases[key], lines[0]) {
 					t.Fatalf("said %q", lines)
+				}
+				b.daemon.mu.Lock()
+				taken := slices.ContainsFunc(b.daemon.calls, func(c string) bool { return strings.HasPrefix(c, "take back ") })
+				b.daemon.mu.Unlock()
+				if taken != (state == "limit_reached") {
+					t.Errorf("what still waits for the agent is taken back: %v", taken)
 				}
 
 				// From now on the answer comes at once.

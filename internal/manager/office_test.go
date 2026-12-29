@@ -13,7 +13,7 @@ func planned(t *testing.T, harness string) office {
 	t.Helper()
 	c := defaultConfig()
 	c.Manager.Mode, c.Manager.Harness = ModeAgent, harness
-	o, err := planOffice(c, "Ingrid", Session, filepath.Join(t.TempDir(), "state", "manager"), "/opt/quarterlife")
+	o, err := planOffice(c, "Ingrid", Session, filepath.Join(t.TempDir(), "state", "manager"), "/opt/quarterlife", true)
 	if err != nil {
 		t.Fatal(err)
 	}

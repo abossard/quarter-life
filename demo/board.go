@@ -69,7 +69,7 @@ func (a *actor) clearBoard() {
 
 // try calls tuios and shows when it refuses.
 func (a *actor) try(verb string, p tuios.Params) {
-	if err := a.call(verb, p, nil); err != nil {
+	if err := a.call(verb, p, nil); err != nil && tuios.Code(err) != "unknown_verb" { // An older TUIOS knows less.
 		a.print("  " + paint(red, "⎿ "+err.Error()))
 	}
 }

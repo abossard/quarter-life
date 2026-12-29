@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"quarterlife/internal/tuios"
 )
@@ -72,9 +73,11 @@ func (l *Live) refreshPrompts(ctx context.Context, d dirty) error {
 		var out struct {
 			Items []tuios.Attention `json:"items"`
 		}
-		if err := l.call(ctx, "list-attention", tuios.Params{"kinds": promptItems, "host": "local"}, &out); err != nil && tuios.Code(err) == "" {
+		err := l.call(ctx, "list-attention", tuios.Params{"kinds": promptItems, "host": "local"}, &out)
+		if err != nil && tuios.Code(err) == "" {
 			return err
 		}
+		l.refused("list-attention", err)
 		items := map[string][]tuios.Attention{}
 		for _, it := range out.Items {
 			if id := l.gameID(it.Window); it.Host == "" && id != "" && !l.keeper.OwnWindow(id) {
@@ -194,11 +197,14 @@ func (l *Live) readPrompt(ctx context.Context, window string) (*openPrompt, erro
 		if tuios.Code(err) == "" {
 			return nil, err
 		}
-		// It was answered in between.
+		if tuios.Code(err) != "invalid_params" { // That one says that it was answered in between.
+			l.refused("get-approval", err)
+		}
 	}
 	var peek tuios.Peek
 	err := l.call(ctx, "peek-prompt", tuios.Params{"session": at.session, "window": at.pane}, &peek)
 	if tuios.Code(err) != "" {
+		l.refused("peek-prompt", err)
 		return nil, nil
 	}
 	if err != nil || !peek.Blocked {
@@ -250,14 +256,27 @@ func screenPrompt(at desk, peek tuios.Peek, risk []Risk, human bool) *openPrompt
 	case !human:
 	case !peek.Answerable:
 		p.msg.CanAnswer = false
-		p.msg.WhyNot = cmp.Or(line(peek.Reason, maxMessage), "TUIOS does not know how to answer this prompt. Type into the terminal.")
-	case peek.Partial:
+		p.msg.WhyNot = "TUIOS does not know how to answer this prompt. Type into the terminal."
+		if peek.Found { // Otherwise the reason is that it knows no such prompt, in words for who writes the rules.
+			p.msg.WhyNot = cmp.Or(line(peek.Reason, maxMessage), p.msg.WhyNot)
+		}
+	case partial(peek):
 		p.msg.WhyNot = unsure
 	}
 	if !whole {
 		p.onlyDeny("question")
 	}
 	return p
+}
+
+// partial says that the prompt may be more than its lines show. An older TUIOS says so only when its message
+// does not fit, and by lines of the length at which it cuts them.
+func partial(peek tuios.Peek) bool {
+	if peek.Partial != nil {
+		return *peek.Partial
+	}
+	return strings.HasSuffix(peek.Message, "(not all shown)") ||
+		slices.ContainsFunc(peek.Lines, func(s string) bool { return utf8.RuneCountInString(s) >= 400 })
 }
 
 func askPrompt(at desk, it tuios.Attention, human bool) *openPrompt {

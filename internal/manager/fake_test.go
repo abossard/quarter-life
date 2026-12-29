@@ -9,6 +9,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"quarterlife/internal/tuios"
 )
 
 // refusal is an error of the daemon, in the form that the bridge gives.
@@ -35,6 +37,8 @@ type fakeDaemon struct {
 	started  func(p *fakePane)
 	prompted func(p *fakePane, text string)
 	refuse   map[string]error
+	grants   []string // what start-agent takes, for a TUIOS that says so
+	noFlags  bool     // it knows no flags for the program
 }
 
 type fakePane struct {
@@ -93,6 +97,11 @@ func (d *fakeDaemon) Call(_ context.Context, verb string, params, result any) er
 		var m map[string]any
 		_ = json.Unmarshal(raw, &m)
 		d.starts = append(d.starts, m)
+		for _, option := range []string{"model", "effort", "permission_mode"} {
+			if d.noFlags && m[option] != nil {
+				return &tuios.Error{Code: "invalid_params", Message: "Codex takes no " + option + " option that tuios knows", Hint: &tuios.Hint{Param: option}}
+			}
+		}
 		created := !d.session
 		if created {
 			d.name = p.Session
@@ -128,15 +137,10 @@ func (d *fakeDaemon) Call(_ context.Context, verb string, params, result any) er
 			return refusal("window_not_found")
 		}
 		out = map[string]any{"state": w.state, "blocked_by": w.blocked}
-	case "read-agent":
-		w := pane()
-		if w == nil {
-			return refusal("window_not_found")
-		}
-		if w.turns == nil {
-			return refusal("no_transcript")
-		}
-		out = map[string]any{"turns": w.turns}
+	case "list-verbs":
+		out = map[string]any{"verbs": []any{map[string]any{"verb": "start-agent", "params": []any{
+			map[string]any{"name": "agent"}, map[string]any{"name": "grants", "accepted": d.grants},
+		}}}}
 	case "close-window":
 		if pane() == nil {
 			return refusal("window_not_found")
@@ -153,8 +157,6 @@ func (d *fakeDaemon) Call(_ context.Context, verb string, params, result any) er
 		out = map[string]any{"sessions": list}
 	case "kill-session":
 		d.session, d.panes = false, nil
-	case "list-queued":
-		out = map[string]any{"entries": []any{}}
 	default:
 		return refusal("unknown_verb")
 	}
@@ -186,6 +188,25 @@ func (d *fakeDaemon) QueuePrompt(_ context.Context, session, window, text string
 		}
 	}
 	return refusal("window_not_found")
+}
+
+func (d *fakeDaemon) Answer(_ context.Context, _, window, mark string) (string, bool) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for _, w := range d.panes {
+		for _, t := range slices.Backward(w.turns) {
+			if w.ID == window && !d.away && strings.Contains(t["question"], mark) {
+				return t["answer"], true
+			}
+		}
+	}
+	return "", false
+}
+
+func (d *fakeDaemon) TakeBack(_ context.Context, _, _, mark string) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.calls = append(d.calls, "take back "+mark)
 }
 
 func (d *fakeDaemon) count(verb string) int {

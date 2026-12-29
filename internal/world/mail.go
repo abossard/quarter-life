@@ -37,6 +37,7 @@ func (l *Live) refreshMail(ctx context.Context, d dirty) error {
 		}
 		err := l.call(ctx, "read-agent-messages", tuios.Params{"session": s.Name, "peek": true, "limit": limit}, &out)
 		if tuios.Code(err) != "" {
+			l.refused("read-agent-messages", err)
 			continue
 		}
 		if err != nil {

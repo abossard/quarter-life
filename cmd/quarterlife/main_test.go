@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -19,6 +20,7 @@ import (
 	"github.com/coder/websocket"
 
 	"quarterlife/demo"
+	"quarterlife/internal/tuios"
 )
 
 // The crew of the demo is this program under another name.
@@ -243,6 +245,40 @@ func (v *visitor) prompt(window string, fits func(message) bool) message {
 	return v.until("a prompt", func(m message) bool { return m.Type == "prompt" && m.window() == window && m.Open && fits(m) })
 }
 
+func TestWhatAnOlderTuiosLacks(t *testing.T) {
+	var now verbList
+	if err := json.Unmarshal([]byte(`{"verbs":[
+		{"verb":"take-hold","params":[{"name":"name"}]}, {"verb":"list-windows","params":[{"name":"session"},{"name":"foreground"}]},
+		{"verb":"request-approval","params":[{"name":"edit"}]}, {"verb":"peek-prompt","params":[{"name":"window"}],"returns":[{"name":"partial"}]},
+		{"verb":"start-agent","params":[{"name":"grants","accepted":["read","mail"]}]}]}`), &now); err != nil {
+		t.Fatal(err)
+	}
+	if missing := now.missing(); len(missing) > 0 {
+		t.Errorf("nothing is missing, but it says %q", missing)
+	}
+	now.Verbs = now.Verbs[1:]
+	if missing := now.missing(); len(missing) != 1 || !strings.Contains(missing[0], "holds") {
+		t.Errorf("without holds: %q", missing)
+	}
+	now.Verbs[3].Params[0].Accepted = []string{"read"}
+	if missing := now.missing(); len(missing) != 2 || !strings.Contains(missing[1], "mail") {
+		t.Errorf("without the grant for mail: %q", missing)
+	}
+}
+
+// knows says whether a daemon has a verb with a parameter.
+func knows(t *testing.T, socket, verb, param string) bool {
+	t.Helper()
+	c := tuios.New(socket)
+	defer c.Close()
+	var out verbList
+	if err := c.Call(t.Context(), "list-verbs", nil, &out); err != nil || len(out.Verbs) == 0 {
+		t.Fatalf("list-verbs: %v", err)
+	}
+	_, ok := out.field(verb, param)
+	return ok
+}
+
 // TestDemo runs the demo in a real TUIOS and does there what a player does.
 func TestDemo(t *testing.T) {
 	if testing.Short() {
@@ -375,16 +411,25 @@ func TestDemo(t *testing.T) {
 	if r := v.result("a3"); !r.OK {
 		t.Errorf("approve a plan: %s", r.Error)
 	}
-	asks := v.prompt(reviewer, func(m message) bool { return strings.Contains(strings.Join(m.Actions, " "), "text") })
-	v.send(map[string]any{"type": "respond", "req_id": "a4", "window": reviewer, "action": "text", "value": "Ring twice", "prompt_id": asks.PromptID})
+	// TUIOS 0.13.3 takes an answer in own words only in the terminal, so there it is one of the options.
+	action, value := "text", "Ring twice"
+	if !knows(t, socket, "peek-prompt", "partial") {
+		action, value = "choose", "2"
+	}
+	asks := v.prompt(reviewer, func(m message) bool { return slices.Contains(m.Actions, action) })
+	v.send(map[string]any{"type": "respond", "req_id": "a4", "window": reviewer, "action": action, "value": value, "prompt_id": asks.PromptID})
 	if r := v.result("a4"); !r.OK {
-		t.Errorf("an answer in words: %s", r.Error)
+		t.Errorf("an answer to a question: %s", r.Error)
 	}
 	if v.mail == 0 {
 		t.Error("nobody wrote to anybody")
 	}
-	for _, what := range []string{"a branch", "a race", "work that is not committed", "a port", "a checkpoint", "a recording", "a hold", "a command", "a command that finished badly",
-		"a child", "a card that is todo", "a card that is doing", "a card that is review", "a card that is done"} {
+	news := []string{"a branch", "a race", "work that is not committed", "a port", "a checkpoint", "a recording", "a command", "a command that finished badly",
+		"a child", "a card that is todo", "a card that is doing", "a card that is review", "a card that is done"}
+	if knows(t, socket, "take-hold", "name") { // TUIOS 0.13.3 has no holds.
+		news = append(news, "a hold")
+	}
+	for _, what := range news {
 		if !v.seen[what] {
 			v.until(what, func(message) bool { return v.seen[what] })
 		}

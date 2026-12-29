@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
@@ -87,7 +88,64 @@ func checkDaemon(ctx context.Context, o options) finding {
 	if err := conn.Call(ctx, "list-agents", tuios.Params{"all_sessions": true}, &list); err != nil {
 		return problem("the daemon at "+socket+" does not list its agents", err.Error())
 	}
-	return good("%s at %s, %d sessions, %d agents", hello.DaemonVersion, socket, hello.Sessions, len(list.Agents))
+	f := good("version %s at %s, %d sessions, %d agents", hello.DaemonVersion, socket, hello.Sessions, len(list.Agents))
+	var known verbList
+	if err := conn.Call(ctx, "list-verbs", nil, &known); err != nil {
+		return remark(f.text, "It does not say what it can do: "+err.Error())
+	}
+	if missing := known.missing(); len(missing) > 0 {
+		f.details = []string{"Quarter-Life was made for a newer one. All works with this one too, only these are missing: " + strings.Join(missing, ", ") + "."}
+	}
+	return f
+}
+
+// verbList is the answer of list-verbs.
+type verbList struct {
+	Verbs []struct {
+		Verb    string
+		Params  []verbField
+		Returns []verbField
+	}
+}
+
+type verbField struct {
+	Name     string
+	Accepted []string
+}
+
+// field finds a parameter of a verb, or a field of its answer.
+func (l verbList) field(verb, name string) (f verbField, ok bool) {
+	for _, v := range l.Verbs {
+		for _, f := range slices.Concat(v.Params, v.Returns) {
+			if v.Verb == verb && f.Name == name {
+				return f, true
+			}
+		}
+	}
+	return f, false
+}
+
+// missing is what a player does not get from a TUIOS that knows only these verbs.
+func (l verbList) missing() (out []string) {
+	has := func(verb, name string) bool { _, ok := l.field(verb, name); return ok }
+	if !has("take-hold", "name") {
+		out = append(out, "who asked the others to wait (holds)")
+	}
+	if !has("list-windows", "foreground") { // No verb says that list-sessions got the branches at that time too.
+		out = append(out, "the branch of a single pane")
+	}
+	if !has("request-approval", "edit") {
+		out = append(out, "changes to a file on a page of their own before you allow them")
+	}
+	if !has("peek-prompt", "partial") {
+		out = append(out, "a warning when a question may go on above the screen")
+		// It comes from the descriptions of the agents, which are as old as this.
+		out = append(out, "own words as the answer to a question of Claude Code (type them into the terminal of the agent)")
+	}
+	if grants, _ := l.field("start-agent", "grants"); !slices.Contains(grants.Accepted, "mail") {
+		out = append(out, "mail from a hired manager to the others")
+	}
+	return out
 }
 
 func checkPresence(ctx context.Context, o options) finding {

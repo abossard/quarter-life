@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"quarterlife/internal/tuios"
 )
 
 // The phases of the hired agent.
@@ -36,9 +38,12 @@ type staff struct {
 	// arrived is when somebody new came, askedAt when the agent was last asked for names.
 	arrived, askedAt time.Time
 	looked           time.Time // when the choices were read
-	told             string    // the trouble that the person heard about
-	nagged           map[string]int64
-	naggedAt         time.Time
+	// noMail says that this TUIOS has no grant for mail alone, so the agent cannot leave any. It was asked at grantsAt.
+	noMail   bool
+	grantsAt time.Time
+	told     string // the trouble that the person heard about
+	nagged   map[string]int64
+	naggedAt time.Time
 	// hiringInto is the session that is being made for them, before anybody knows their window.
 	hiringInto string
 	names      *namesNote
@@ -130,6 +135,10 @@ func (m *Manager) attend(ctx context.Context) {
 		m.fail(unclear + ".")
 		return
 	}
+	if known := m.askForGrants(ctx); !known && post != nil {
+		m.check(ctx, *post) // Nobody is sent home for what is not known.
+		return
+	}
 	plan, err := m.plan()
 	if err != nil {
 		m.fail(err.Error())
@@ -159,12 +168,49 @@ func (m *Manager) plan() (office, error) {
 			return office{}, err
 		}
 	}
-	return planOffice(m.cfg.cfg, m.ownName(), Session, filepath.Join(m.o.StateDir, "manager"), exe)
+	return planOffice(m.cfg.cfg, m.ownName(), Session, filepath.Join(m.o.StateDir, "manager"), exe, !m.staff.noMail)
 }
+
+// askForGrants finds out what an agent may be allowed here. An older TUIOS lets one write mail only together with typing
+// into other panes, and that the manager must not do. It is asked again now and then, because TUIOS may be updated.
+// known is false when it never answered.
+func (m *Manager) askForGrants(ctx context.Context) (known bool) {
+	m.mu.Lock()
+	at := m.staff.grantsAt
+	m.mu.Unlock()
+	if !at.IsZero() && m.now().Sub(at) < time.Minute {
+		return true
+	}
+	var out struct {
+		Verbs []struct {
+			Verb   string
+			Params []struct {
+				Name     string
+				Accepted []string
+			}
+		}
+	}
+	if err := m.call(ctx, "list-verbs", map[string]any{"verb": "start-agent"}, &out); err != nil && codeOf(err) == "" {
+		return !at.IsZero()
+	}
+	m.do(func() {
+		m.staff.grantsAt = m.now()
+		for _, v := range out.Verbs {
+			for _, p := range v.Params {
+				if v.Verb == "start-agent" && p.Name == "grants" && len(p.Accepted) > 0 {
+					m.staff.noMail = !slices.Contains(p.Accepted, "mail")
+				}
+			}
+		}
+	})
+	return true
+}
+
+const callTimeout = 20 * time.Second
 
 // call asks the daemon, with a limit on how long that takes.
 func (m *Manager) call(ctx context.Context, verb string, params, result any) error {
-	ctx, cancel := context.WithTimeout(ctx, 20*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
 	return m.o.Daemon.Call(ctx, verb, params, result)
 }
@@ -267,7 +313,12 @@ func (m *Manager) hire(ctx context.Context, plan office) {
 		Reason         string
 	}
 	// Closing waits for this, because it has to know which window to close.
-	err = m.call(context.WithoutCancel(ctx), "start-agent", plan.params, &out)
+	for {
+		err = m.call(context.WithoutCancel(ctx), "start-agent", plan.params, &out)
+		if !plan.byHand(err) {
+			break
+		}
+	}
 	if err != nil {
 		m.do(func() { m.st.Post = nil; m.dirty = true })
 		switch codeOf(err) {
@@ -540,7 +591,8 @@ func (m *Manager) leaveSession(ctx context.Context) {
 		if s.WindowCount == nil || *s.WindowCount > 0 {
 			return // Somebody moved in. It is theirs now, or gets empty later.
 		}
-		if err := m.call(ctx, "kill-session", map[string]any{"session": s.Name, "if_session_id": s.ID}, nil); err != nil {
+		// An older TUIOS does not compare the id again. Then the look of a moment ago has to do.
+		if err := m.call(ctx, "kill-session", map[string]any{"session": s.Name, "if_session_id": tuios.Optional(s.ID)}, nil); err != nil {
 			return
 		}
 	}

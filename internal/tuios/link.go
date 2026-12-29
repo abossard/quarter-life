@@ -48,6 +48,7 @@ type Link struct {
 
 	mu    sync.Mutex
 	nonce string
+	heard []string // the kept events that the daemon has
 
 	seq    uint64
 	bootID string
@@ -67,6 +68,13 @@ func (l *Link) setNonce(n string) {
 	l.mu.Lock()
 	l.nonce = n
 	l.mu.Unlock()
+}
+
+// Hears says whether the daemon sends events of a type. An older one does not have them all.
+func (l *Link) Hears(event string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return slices.Contains(l.heard, event)
 }
 
 // Run holds the link until ctx ends.
@@ -119,7 +127,7 @@ func (l *Link) hold(ctx context.Context, h Handler) (stood bool, err error) {
 		return false, err
 	}
 	defer kept.Close()
-	passing, _, err := subscribe(setup, l.path, passingEvents, nil)
+	passing, _, _, err := subscribe(setup, l.path, passingEvents, nil)
 	if err != nil {
 		return false, err
 	}
@@ -208,15 +216,18 @@ func (l *Link) subscribeKept(ctx context.Context) (conn *Conn, fresh bool, err e
 	if l.bootID != "" {
 		from = Params{"after_seq": l.seq, "boot_id": l.bootID}
 	}
-	conn, ack, err := subscribe(ctx, l.path, keptEvents, from)
+	conn, heard, ack, err := subscribe(ctx, l.path, keptEvents, from)
 	if from != nil && Code(err) == "invalid_params" {
 		// The daemon cannot place the old position.
 		from = nil
-		conn, ack, err = subscribe(ctx, l.path, keptEvents, nil)
+		conn, heard, ack, err = subscribe(ctx, l.path, keptEvents, nil)
 	}
 	if err != nil {
 		return nil, false, err
 	}
+	l.mu.Lock()
+	l.heard = heard
+	l.mu.Unlock()
 	fresh = from == nil || ack.BootID != l.bootID
 	if fresh {
 		l.seq, l.bootID = ack.Seq, ack.BootID
@@ -226,7 +237,7 @@ func (l *Link) subscribeKept(ctx context.Context) (conn *Conn, fresh bool, err e
 
 // Follow calls f for each event of the given types until ctx ends or the daemon goes away.
 func Follow(ctx context.Context, path string, types []string, f func(Event)) error {
-	conn, _, err := subscribe(ctx, path, types, nil)
+	conn, _, _, err := subscribe(ctx, path, types, nil)
 	if err != nil {
 		return err
 	}
@@ -241,12 +252,12 @@ type ack struct {
 	BootID string `json:"boot_id"`
 }
 
-func subscribe(ctx context.Context, path string, types []string, from Params) (*Conn, ack, error) {
-	var a ack
+// subscribe opens a stream of events. heard are those of the types that the daemon has.
+func subscribe(ctx context.Context, path string, types []string, from Params) (conn *Conn, heard []string, a ack, err error) {
 	for {
 		conn, err := Dial(ctx, path)
 		if err != nil {
-			return nil, a, err
+			return nil, nil, a, err
 		}
 		p := Params{"types": types, "queue": streamQueue}
 		for k, v := range from {
@@ -254,17 +265,17 @@ func subscribe(ctx context.Context, path string, types []string, from Params) (*
 		}
 		err = conn.Call(ctx, "subscribe", p, &a)
 		if err == nil {
-			return conn, a, nil
+			return conn, types, a, nil
 		}
 		_ = conn.Close()
 		// An older daemon names the event types that it knows.
 		var refused *Error
 		if !errors.As(err, &refused) || refused.Hint == nil || len(refused.Hint.Accepted) == 0 {
-			return nil, a, err
+			return nil, nil, a, err
 		}
 		known := slices.DeleteFunc(slices.Clone(types), func(t string) bool { return !slices.Contains(refused.Hint.Accepted, t) })
 		if len(known) == 0 || len(known) == len(types) {
-			return nil, a, err
+			return nil, nil, a, err
 		}
 		types = known
 	}
