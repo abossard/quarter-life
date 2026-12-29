@@ -30,8 +30,7 @@ On an older one build with `go build -tags novoice -o bin/quarterlife ./cmd/quar
 
 ```sh
 xcode-select --install          # Apple's command line tools, for the voices
-brew install go
-go install github.com/Gaurav-Gosain/tuios/cmd/tuios@main && export PATH="$HOME/go/bin:$PATH"
+brew install go tuios
 git clone https://github.com/abossard/quarter-life && cd quarter-life
 go build -o bin/quarterlife ./cmd/quarterlife
 bin/quarterlife doctor          # says what is missing
@@ -47,7 +46,7 @@ bin/quarterlife
 - **Do not approve anything with real agents in here yet.** A review found ways to press approve by accident: `A` for "always" is also
   the key for walking left, and what you type as an answer can become a key press when the question changes in that moment. The fix is
   on its way. `demo` is safe: its agents are scripted.
-- **With TUIOS 0.13.3 from Homebrew the rooms stay empty for now.** See the state in [HANDOVER.md](HANDOVER.md). `demo` needs a newer TUIOS, too.
+- Any TUIOS from 0.13.3 on works. With 0.13.3 itself a few details are missing; `bin/quarterlife doctor` names them.
 - **Not inside a TUIOS pane.** TUIOS takes a program in one of its panes for an agent, not for you. You could then look
   around and talk, but not approve anything.
 - **The first start takes a few minutes.** It downloads Godot 4.8 (66 MB, from its official release) and prepares the
