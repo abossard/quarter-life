@@ -1,0 +1,13 @@
+Sound of Quarter-Life
+=====================
+
+No recording, sample, loop or sound library is in this folder. Every file in sounds/ is computed by the recipes in
+tools/audio (Python and numpy) from seeded random numbers, and is part of this project under its own licence (see LICENSE).
+
+The score (music_pads, music_pulse, music_bells, music_tense), the title sting and all bells and chimes were written for
+this project. Their four-note motif, D A B flat F, is its own.
+
+Tools that were used, none of which is shipped:
+  numpy            BSD-3-Clause          computes the sounds
+  FFmpeg           LGPL-2.1 or later     encodes them, with
+  libvorbis        BSD-3-Clause

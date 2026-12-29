@@ -1,18 +1,223 @@
-[gd_resource type="AudioBusLayout" format=3]
+[gd_resource type="AudioBusLayout" load_steps=20 format=3]
+
+[sub_resource type="AudioEffectHardLimiter" id="ceiling"]
+resource_name = "Ceiling"
+ceiling_db = -1.0
+release = 0.12
+
+[sub_resource type="AudioEffectReverb" id="far_room"]
+resource_name = "Room"
+predelay_msec = 40.0
+predelay_feedback = 0.0
+room_size = 0.85
+damping = 0.6
+hipass = 0.1
+dry = 0.35
+wet = 0.5
+
+[sub_resource type="AudioEffectReverb" id="world_room"]
+resource_name = "Room"
+predelay_msec = 20.0
+predelay_feedback = 0.0
+room_size = 0.8
+damping = 0.5
+hipass = 0.1
+dry = 1.0
+wet = 0.2
+
+[sub_resource type="AudioEffectCompressor" id="speech_level"]
+resource_name = "Even"
+threshold = -16.0
+ratio = 2.5
+gain = 2.0
+attack_us = 2000.0
+release_ms = 220.0
+
+[sub_resource type="AudioEffectReverb" id="voice_room"]
+resource_name = "Room"
+predelay_msec = 24.0
+predelay_feedback = 0.0
+room_size = 0.8
+damping = 0.5
+hipass = 0.2
+dry = 1.0
+wet = 0.12
+
+[sub_resource type="AudioEffectHighPassFilter" id="phone_low"]
+resource_name = "No bass on this line"
+cutoff_hz = 330.0
+resonance = 0.6
+db = 2
+
+[sub_resource type="AudioEffectDistortion" id="phone_drive"]
+resource_name = "Carbon microphone"
+mode = 1
+pre_gain = 6.0
+drive = 0.25
+post_gain = 6.0
+keep_hf_hz = 8000.0
+
+[sub_resource type="AudioEffectLowPassFilter" id="phone_high"]
+resource_name = "3.4 kHz and not more"
+cutoff_hz = 3300.0
+resonance = 0.6
+db = 3
+
+[sub_resource type="AudioEffectHighPassFilter" id="pa_low"]
+resource_name = "Horn, low end"
+cutoff_hz = 420.0
+resonance = 0.7
+db = 2
+
+[sub_resource type="AudioEffectDistortion" id="pa_drive"]
+resource_name = "Horn driver"
+mode = 1
+pre_gain = 9.0
+drive = 0.35
+post_gain = 1.0
+keep_hf_hz = 10000.0
+
+[sub_resource type="AudioEffectLowPassFilter" id="pa_high"]
+resource_name = "Horn, high end"
+cutoff_hz = 4600.0
+resonance = 0.8
+db = 2
+
+[sub_resource type="AudioEffectDelay" id="pa_slap"]
+resource_name = "Slap from the far wall"
+dry = 1.0
+tap1_active = true
+tap1_delay_ms = 95.0
+tap1_level_db = -11.0
+tap1_pan = 0.35
+tap2_active = true
+tap2_delay_ms = 171.0
+tap2_level_db = -17.0
+tap2_pan = -0.4
+feedback_active = false
+
+[sub_resource type="AudioEffectReverb" id="pa_room"]
+resource_name = "Room"
+predelay_msec = 30.0
+predelay_feedback = 0.0
+room_size = 0.8
+damping = 0.5
+hipass = 0.25
+dry = 1.0
+wet = 0.16
+
+[sub_resource type="AudioEffectHighPassFilter" id="keep_low"]
+resource_name = "Loudspeaker, low end"
+cutoff_hz = 260.0
+resonance = 0.6
+db = 1
+
+[sub_resource type="AudioEffectDistortion" id="keep_drive"]
+resource_name = "Old amplifier"
+mode = 1
+pre_gain = 4.0
+drive = 0.15
+post_gain = -3.0
+keep_hf_hz = 9000.0
+
+[sub_resource type="AudioEffectLowPassFilter" id="keep_high"]
+resource_name = "Loudspeaker, high end"
+cutoff_hz = 6200.0
+resonance = 0.6
+db = 1
+
+[sub_resource type="AudioEffectDelay" id="keep_halls"]
+resource_name = "The next hall, and the one after"
+dry = 1.0
+tap1_active = true
+tap1_delay_ms = 210.0
+tap1_level_db = -13.0
+tap1_pan = -0.6
+tap2_active = true
+tap2_delay_ms = 390.0
+tap2_level_db = -18.0
+tap2_pan = 0.6
+feedback_active = false
+
+[sub_resource type="AudioEffectReverb" id="keep_room"]
+resource_name = "Keep"
+predelay_msec = 45.0
+predelay_feedback = 0.0
+room_size = 0.88
+damping = 0.45
+hipass = 0.3
+dry = 1.0
+wet = 0.24
+
+[sub_resource type="AudioEffectCapture" id="mic_capture"]
+resource_name = "To the recorder"
+buffer_length = 1.0
 
 [resource]
-bus/1/name = &"World"
+bus/0/name = &"Master"
+bus/0/solo = false
+bus/0/mute = false
+bus/0/bypass_fx = false
+bus/0/volume_db = 0.0
+bus/0/send = &""
+bus/0/effect/0/effect = SubResource("ceiling")
+bus/0/effect/0/enabled = true
+bus/1/name = &"Music"
 bus/1/send = &"Master"
 bus/2/name = &"Ambience"
 bus/2/send = &"Master"
-bus/3/name = &"Voice"
-bus/3/send = &"Master"
-bus/4/name = &"Phone"
-bus/4/send = &"Voice"
-bus/5/name = &"PA"
-bus/5/send = &"Voice"
-bus/6/name = &"Music"
+bus/3/name = &"Far"
+bus/3/send = &"Ambience"
+bus/3/effect/0/effect = SubResource("far_room")
+bus/3/effect/0/enabled = true
+bus/4/name = &"World"
+bus/4/send = &"Master"
+bus/4/effect/0/effect = SubResource("world_room")
+bus/4/effect/0/enabled = true
+bus/5/name = &"UI"
+bus/5/send = &"Master"
+bus/6/name = &"Speech"
 bus/6/send = &"Master"
-bus/7/name = &"Mic"
-bus/7/mute = true
-bus/7/send = &"Master"
+bus/6/effect/0/effect = SubResource("speech_level")
+bus/6/effect/0/enabled = true
+bus/7/name = &"Voice"
+bus/7/send = &"Speech"
+bus/7/effect/0/effect = SubResource("voice_room")
+bus/7/effect/0/enabled = true
+bus/8/name = &"Phone"
+bus/8/send = &"Speech"
+bus/8/effect/0/effect = SubResource("phone_low")
+bus/8/effect/0/enabled = true
+bus/8/effect/1/effect = SubResource("phone_drive")
+bus/8/effect/1/enabled = true
+bus/8/effect/2/effect = SubResource("phone_high")
+bus/8/effect/2/enabled = true
+bus/9/name = &"PA"
+bus/9/send = &"Speech"
+bus/9/effect/0/effect = SubResource("pa_low")
+bus/9/effect/0/enabled = true
+bus/9/effect/1/effect = SubResource("pa_drive")
+bus/9/effect/1/enabled = true
+bus/9/effect/2/effect = SubResource("pa_high")
+bus/9/effect/2/enabled = true
+bus/9/effect/3/effect = SubResource("pa_slap")
+bus/9/effect/3/enabled = true
+bus/9/effect/4/effect = SubResource("pa_room")
+bus/9/effect/4/enabled = true
+bus/10/name = &"Announcer"
+bus/10/send = &"Speech"
+bus/10/effect/0/effect = SubResource("keep_low")
+bus/10/effect/0/enabled = true
+bus/10/effect/1/effect = SubResource("keep_drive")
+bus/10/effect/1/enabled = true
+bus/10/effect/2/effect = SubResource("keep_high")
+bus/10/effect/2/enabled = true
+bus/10/effect/3/effect = SubResource("keep_halls")
+bus/10/effect/3/enabled = true
+bus/10/effect/4/effect = SubResource("keep_room")
+bus/10/effect/4/enabled = true
+bus/11/name = &"Mic"
+bus/11/mute = true
+bus/11/send = &"Master"
+bus/11/effect/0/effect = SubResource("mic_capture")
+bus/11/effect/0/enabled = true
