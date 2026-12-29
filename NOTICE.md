@@ -26,6 +26,7 @@ Downloaded on the first start, not in this repository:
 | --- | --- |
 | Godot Engine 4.8 | MIT |
 | Voices: Piper `en_US-libritts_r-medium`, trained on LibriTTS-R | CC BY 4.0 |
+| Voices with more accents: Piper `en_GB-vctk-medium`, trained on the CSTR VCTK Corpus | CC BY 4.0 |
 | Speech recognition: Parakeet Ultra by Moondream, from NVIDIA's Parakeet TDT | CC BY 4.0 |
 | Silero VAD | MIT |
 
