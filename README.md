@@ -12,14 +12,27 @@ the phone and you hear them talk. Walk up to anybody and speak: your words go to
 TUIOS stays in charge. The castle shows only what TUIOS says, and everything you do goes back through TUIOS.
 [docs/DESIGN.md](docs/DESIGN.md) lists what stands for what.
 
+## Pictures
+
+| | |
+| --- | --- |
+| ![The core in the hall](docs/images/core.webp) The core of the keep. It beats with what your agents do. | ![The gate hall](docs/images/hall.webp) The way in. Declare all forks. |
+| ![Four more rooms](docs/images/rooms_b.webp) Rooms look different, so that you find them again. | ![A phone call](docs/images/call.webp) A message between agents is a phone call. |
+| ![Looking at a desk](docs/images/desk.webp) Look at a desk, and the visor says who works there on what. | ![Speaking to somebody](docs/images/speak.webp) Hold `V` and speak. What you say becomes their prompt. |
+| ![At a terminal](docs/images/terminal.webp) `E` sits you down at their terminal. It is the real pane. | ![The directory](docs/images/directory.webp) `Tab` finds everybody and walks you there. |
+
+All pictures are from the game itself, with made-up sessions.
+
 ## Start it on a Mac
 
-You need macOS 13 or newer and about 3 GB of free disk space.
+You need macOS 14 or newer (15.5 on a Mac with an Intel processor) and about 3 GB of free disk space.
+On an older one build with `go build -tags novoice -o bin/quarterlife ./cmd/quarterlife`: macOS then speaks with its own voice, and you type instead of speaking.
 
 ```sh
 xcode-select --install          # Apple's command line tools, for the voices
-brew install go tuios
-git clone <this repository> && cd quarter-life
+brew install go
+go install github.com/Gaurav-Gosain/tuios/cmd/tuios@main && export PATH="$HOME/go/bin:$PATH"
+git clone https://github.com/abossard/quarter-life && cd quarter-life
 go build -o bin/quarterlife ./cmd/quarterlife
 bin/quarterlife doctor          # says what is missing
 bin/quarterlife demo            # a made-up crew, touches nothing of yours
@@ -31,6 +44,9 @@ Then the real thing: have TUIOS running, open **another, ordinary terminal windo
 bin/quarterlife
 ```
 
+- **Do not approve anything with real agents in here yet.** A review found ways to press approve by accident: `A` for "always" is also
+  the key for walking left, and what you type as an answer can become a key press when the question changes in that moment. The fix is
+  on its way. `demo` is safe: its agents are scripted.
 - **With TUIOS 0.13.3 from Homebrew the rooms stay empty for now.** See the state in [HANDOVER.md](HANDOVER.md). `demo` needs a newer TUIOS, too.
 - **Not inside a TUIOS pane.** TUIOS takes a program in one of its panes for an agent, not for you. You could then look
   around and talk, but not approve anything.
@@ -58,7 +74,7 @@ Linux works the same way with a C compiler in place of Apple's tools. Windows is
 | `Tab` | directory of all rooms and people |
 | `F`, `1`, `Esc` | flashlight, crowbar, menu |
 
-The letters are places on a US keyboard. The game shows the letter that your own keyboard has there.
+The letters are places on a US keyboard. On a German or Swiss keyboard `Y` and `Z` are swapped, and the game does not show that yet.
 
 ## The manager
 

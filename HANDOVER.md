@@ -20,8 +20,8 @@ Nothing here ever ran on a Mac or on a real graphics card. Everything was built 
 So do this first, in this order, and write down what you see:
 
 1. `go build -o bin/quarterlife ./cmd/quarterlife && bin/quarterlife doctor`
-2. `go test ./...` and `tools/check.sh`
-3. `bin/quarterlife demo --windowed` and walk around: bridge, hall, lift, a room of every kind.
+2. `bin/quarterlife demo --windowed` and walk around: bridge, hall, lift, a room of every kind. This also downloads Godot.
+3. `go test ./...` and `tools/check.sh`
 4. **Frame rate.** The target is 60 at 1080p on an M1. Look at the hall, the glasshouse and the signals room first: they have the
    most triangles (about 250,000 each) and the great hall the most lights.
 5. **Shaders on Metal**: core, water, screens, fog, skin. Look for black or pink surfaces.
@@ -47,6 +47,9 @@ the answer read out; approving and denying; the manager in the bridge with names
 
 **Known faults**
 
+- **Approving is not safe yet.** One press of `A` allows something for good, `A` is also "walk left"; words typed as an answer turn into key presses when the question
+  changes meanwhile; a question that TUIOS could not read whole looks like any other. Answer real agents in TUIOS itself until this line is gone.
+- On a German or Swiss keyboard the letters on the glass are those of a US keyboard: `Y` and `Z` are swapped.
 - The game sometimes does not end after a real room was drawn, and a few renders on the server hung in Godot's thread pool. The cause is not known. If it hangs on
   the Mac, `sample Godot` in a terminal shows where.
 - Name tags show the technical name ("builder") and not the person's name.

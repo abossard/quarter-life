@@ -15,10 +15,10 @@ tools/check.sh ui level             # only these folders of game/
 bin/quarterlife demo                # everything together, with scripted agents in a TUIOS of their own
 bin/quarterlife --fixture keep      # the game alone, with a recorded world, no TUIOS
 tools/shot.sh res://dev/session_view.gd OUT --session=s-api --theme=archive --views=door,desk0
-tools/shot.sh res://boot/main.tscn OUT --shots=tour --only=hall,well      # needs a bridge or a fixture, see the end of HANDOVER.md
+tools/shot.sh res://boot/main.tscn OUT --shots=tour --only=hall,well --fixture=res://dev/fixtures/keep.json
 ```
 
-`tools/env.sh` finds the Godot that `quarterlife` downloaded, so run `bin/quarterlife doctor` or the game once before.
+`tools/env.sh` finds the Godot that `quarterlife` downloads, so run `bin/quarterlife demo` once before.
 
 ## Rules
 

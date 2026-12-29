@@ -17,7 +17,7 @@ group() {
   HOME="$home" XDG_DATA_HOME="$home/data" timeout -k 5 "$LIMIT" "$GODOT" --headless ${clock[@]+"${clock[@]}"} --path "$ROOT/game" --script res://dev/check.gd -- "--only=$1" >"$logs/$1.raw" 2>&1
   status=$?
   { grep -vE "^$|Godot Engine|leaked at exit|at: cleanup" "$logs/$1.raw"
-    [ "$status" -ne 124 ] || echo "FAIL $1: not done after $LIMIT s"; } >"$logs/$1.log"
+    [ "$status" -ne 124 ] && [ "$status" -ne 142 ] || echo "FAIL $1: not done after $LIMIT s"; } >"$logs/$1.log"
   echo "$status" >"$logs/$1.status"
 }
 
