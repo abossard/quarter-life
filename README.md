@@ -31,6 +31,7 @@ Then the real thing: have TUIOS running, open **another, ordinary terminal windo
 bin/quarterlife
 ```
 
+- **With TUIOS 0.13.3 from Homebrew the rooms stay empty for now.** See the state in [HANDOVER.md](HANDOVER.md). `demo` needs a newer TUIOS, too.
 - **Not inside a TUIOS pane.** TUIOS takes a program in one of its panes for an agent, not for you. You could then look
   around and talk, but not approve anything.
 - **The first start takes a few minutes.** It downloads Godot 4.8 (66 MB, from its official release) and prepares the
@@ -52,8 +53,8 @@ Linux works the same way with a C compiler in place of Apple's tools. Windows is
 | `E` | use: doors, the lift, somebody's terminal |
 | `Y` / `N` | approve or deny what an agent asks for |
 | `X` | interrupt an agent |
-| `G` | call the manager, from anywhere |
-| `B` | change the room you are in; `Z` takes a change back |
+| `G` | call the manager, from anywhere (coming) |
+| `B` | change the room you are in; `Z` takes a change back (coming) |
 | `Tab` | directory of all rooms and people |
 | `F`, `1`, `Esc` | flashlight, crowbar, menu |
 

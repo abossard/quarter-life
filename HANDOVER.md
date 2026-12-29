@@ -30,3 +30,31 @@ So do this first, in this order, and write down what you see:
 8. Then your own TUIOS with real agents. All tests used scripted stand-ins for Claude Code and the others. Watch closely:
    reading a question of a real agent, approving and denying, and the first answer that is read out.
 9. Last, if you want it: hire a real agent as the manager (menu, manager). It works on your account.
+
+## State
+
+**Works, and was seen working** against a live TUIOS with scripted agents: the castle with floors, lift and eight kinds of rooms;
+people at their desks with a live terminal; phone calls, loudspeaker and announcer; speaking or typing to somebody and getting
+the answer read out; approving and denying; the manager in the bridge with names, looks and plain requests. 174 tests of the game and all Go tests pass.
+
+**Being built right now** in the cloud session that wrote this. It arrives on `main` in the next pushes, so please do not start on it:
+
+- **Homebrew's TUIOS 0.13.3 shows empty rooms.** The bridge asks for something that only newer builds know. Until the fix is here, a TUIOS built from
+  its main branch works: `go install github.com/Gaurav-Gosain/tuios/cmd/tuios@main`.
+- More kinds of people, ageing, sleeping, accents, everything TUIOS knows on the desks.
+- Changing rooms in the game (`B`), and the manager in person: office, `G`, settings, first conversation. The bridge has all of this already, the game does not show it yet.
+- Fixes from a review of safety, reliability and Mac matters.
+
+**Known faults**
+
+- The game sometimes does not end after a real room was drawn, and a few renders on the server hung in Godot's thread pool. The cause is not known. If it hangs on
+  the Mac, `sample Godot` in a terminal shows where.
+- Name tags show the technical name ("builder") and not the person's name.
+- Some people in the recorded world (`--fixture keep`) do not fit their pronouns. The live game does not have this.
+- A door's sound is longer than its movement. The hair of the people looks blocky from very near.
+- TUIOS lets any pane type into any other, also into the pane of a hired manager. `mode = "strict"` under `[agents.permissions]` in TUIOS's config should stop that; this was not tried.
+- Sessions of linked TUIOS hosts are not shown.
+
+## For the owner to decide
+
+- **Licence of a finished program**: with the voices inside it falls under the GPL-3.0 because of espeak-ng ([NOTICE.md](NOTICE.md)). For your own use this does not matter.
