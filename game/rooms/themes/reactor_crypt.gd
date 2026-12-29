@@ -452,7 +452,7 @@ func _manifold(b: Kit.Build, t: Transform3D) -> void:
 	var orange := Kit.paint(Color("#C2601B"), 0.45, 0.2)
 	Kit.pipe(b, teal, Kit.iron(), PackedVector3Array([t * Vector3(-0.95, 0.5, 0.3), t * Vector3(0.95, 0.5, 0.3)]), 0.12, 0.9)
 	Kit.pipe(b, orange, Kit.iron(), PackedVector3Array([t * Vector3(-0.95, 1.9, 0.26), t * Vector3(0.95, 1.9, 0.26)]), 0.08, 0.9)
-	var names := ["HOT", "COLD", "TEA", "?", "HOLY"]
+	var names := ["HOT", "COLD", "TEA", "?", "SOUP"]
 	for k in 5:
 		var x := -0.76 + k * 0.38
 		Kit.pipe(b, Kit.steel(), Kit.iron(), PackedVector3Array([t * Vector3(x, 0.6, 0.28), t * Vector3(x, 1.84, 0.26)]), 0.045, 1.2, 10)

@@ -485,7 +485,7 @@ func _niche(b: Basis, side: int) -> void:
 			var p := Props.make("gothic_statue")
 			p.transform = Transform3D(b, b * Vector3(0.04, 1.16, -13.05))
 			near.add_child(p)
-			text = "ST. DAEMON\nPATRON OF THINGS THAT NEVER STOP"
+			text = "THE DAEMON\nKEEPER OF THINGS THAT NEVER STOP"
 		1:
 			var p := Props.make("marble_bust_01")
 			p.transform = Transform3D(b.scaled(Vector3.ONE * 2.3), b * Vector3(0, 1.15, -13.35))

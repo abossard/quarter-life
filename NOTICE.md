@@ -16,6 +16,7 @@ Linked into the program:
 | --- | --- |
 | sherpa-onnx and its Go bindings, with ONNX Runtime (MIT) and piper-phonemize (MIT) | Apache-2.0 |
 | espeak-ng, inside sherpa-onnx | GPL-3.0-or-later |
+| CMU Pronouncing Dictionary, `internal/voice/cmudict.gz` | BSD-2-Clause style, full text in `game/voice/CREDITS.txt` |
 | github.com/coder/websocket | ISC |
 | golang.org/x/term, golang.org/x/sys | BSD-3-Clause |
 
