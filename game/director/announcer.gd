@@ -107,9 +107,13 @@ func _say(text: String) -> void:
 	_speaking = true
 	var line := _d.voices.order("", text, "announce", -2)
 	await _d.voices.ready_for(line, 8.0)
-	if Settings.announcer:
-		if line.stream:
-			Sfx.announce(line.stream)
+	if Settings.announcer and line.stream:
+		# A chime comes first, and she speaks slower than the line is long.
+		Sfx.announcement_started.connect(func(seconds: float) -> void:
+			line.seconds = seconds
+			_d.subtitle("ANNOUNCER", line, "", Palette.ORANGE), CONNECT_ONE_SHOT)
+		await Sfx.announce(line.stream, line.spoken)
+	elif Settings.announcer:
 		_d.subtitle("ANNOUNCER", line, "", Palette.ORANGE)
 		await _d.pause(line.seconds)
 	_quiet_until = _d.clock + REST
