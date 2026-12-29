@@ -7,6 +7,12 @@ var sessions := {}   ## id -> session
 var windows := {}    ## id -> window
 var screens := {}    ## window id -> last screen
 var prompts := {}    ## window id -> open prompt
+var manager := {"mode": "off"}   ## last `manager` message
+var looks := {}      ## session id -> look
+var clock_offset := 0.0   ## a fixture or a movie sets this, so that ages do not depend on the day
+
+func now_ms() -> float:
+	return Time.get_unix_time_from_system() * 1000.0 + clock_offset
 
 func session(id: String) -> Dictionary:
 	return sessions.get(id, {})
@@ -25,11 +31,29 @@ func agents() -> Array[Dictionary]:
 			out.append(w)
 	return out
 
+## The name to say and to show first. The real one is real_name_of; show both when they differ.
 func name_of(window_id: String) -> String:
+	if window_id == "manager":
+		return manager.get("name", "Manager")
+	var a := agent(window_id)
+	if a.get("display_name", "") != "":
+		return a["display_name"]
+	return real_name_of(window_id)
+
+func real_name_of(window_id: String) -> String:
 	var a := agent(window_id)
 	if a.get("name", "") != "":
 		return a["name"]
 	return window(window_id).get("title", "someone")
+
+func look(session_id: String) -> Dictionary:
+	return looks.get(session_id, {})
+
+func apply_look(session_id: String, l: Dictionary, by: String) -> void:
+	if looks.get(session_id, {}) == l:
+		return
+	looks[session_id] = l
+	Bus.look_changed.emit(session_id, l, by)
 
 ## Takes a `world` message, stores it and tells the difference through Bus.
 func apply_world(msg: Dictionary) -> void:
@@ -60,6 +84,12 @@ func apply_world(msg: Dictionary) -> void:
 			Bus.window_added.emit(windows[id])
 		elif old_windows[id] != windows[id]:
 			_window_diff(old_windows[id], windows[id])
+	for id: String in looks.keys():
+		if not sessions.has(id):
+			looks.erase(id)
+	for id: String in sessions:
+		if sessions[id].has("look"):
+			apply_look(id, sessions[id]["look"], "default")
 	Bus.world_changed.emit(world)
 
 func apply_window(w: Dictionary) -> void:
@@ -104,4 +134,5 @@ func _window_diff(old: Dictionary, new: Dictionary) -> void:
 func _head(s: Dictionary) -> Dictionary:
 	var h := s.duplicate()
 	h.erase("windows")
+	h.erase("look")
 	return h

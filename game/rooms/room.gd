@@ -29,6 +29,9 @@ func idle_spots() -> Array: return []
 func pa_speaker() -> Node3D: return self
 ## 0 asleep … 1 frantic. Drives the focal piece and lights.
 func set_activity(_level: float) -> void: pass
+## A partial look, see docs/MANAGER.md. Colour, light, name and props change at once. A new theme is built behind a short light-out;
+## stations, and the people at them, stay. Await it.
+func restyle(_look: Dictionary) -> void: pass
 func set_visible_for_player(on: bool) -> void: visible = on
 ## What Moods.set_mood takes when the person is in here.
 func mood() -> Dictionary: return dressing.mood() if dressing else {}

@@ -27,10 +27,15 @@ SCREENS = {
 }
 AV = [("medical_male_01", 217), ("medical_female_02", 31), ("medical_male_03", 402), ("construction_male_03", 118), ("pilot_female_01", 77), ("medical_female_01", 12), ("male_adult_12", 300), ("business_female_02", 45), ("construction_female_01", 88), ("security_male_01", 150), ("female_adult_05", 60), ("business_male_04", 211)]
 LABEL = {"claude-code": "Claude Code", "codex": "Codex", "gemini-cli": "Gemini CLI", "opencode": "opencode", "crush": "Crush", "cursor": "Cursor Agent"}
+NOW = 1798550000000   # the fixture's clock; `now` in its hello
+PEOPLE = {"builder": ("Ada Rebound", "Retry Engineer", "she/her", 5.5), "reviewer": ("Ximena Nitz", "Keeper of Second Opinions", "she/her", 30),
+ "deploy": ("Bao Shipley", "Harbour Pilot", "he/him", 1), "settings page": ("Ingrid Formwerk", "Joiner of Forms", "she/her", 9),
+ "contrast": ("Noor Hellgrau", "Inspector of Greys", "she/her", 0.4), "writer": ("Odile Margin", "Scribe", "she/her", 75), "terraform": ("Kwame Landfill", "Mover of Earth", "he/him", 14),
+ "paper": ("Footnote Farida", "Reader in Residence", "she/her", 200), "bench": ("Tomasz Stopwatch", "Timekeeper", "he/him", 3), "notes": ("Sam Marginalia", "Note Taker", "they/them", 0.1)}
 n = 0
 def agent(name, harness, state, msg="", **k):
     global n
-    a = dict(name=name, harness=harness, harness_label=LABEL[harness], state=state, state_since=0, message=msg, blocked_by="", needs_you=state in ("needs_input", "errored"), unread=0, queued=0, finished_unread=state == "done", subagents=[], model="", context_percent=-1, now="", avatar=AV[n % len(AV)][0], voice=AV[n % len(AV)][1])
+    a = dict(name=name, harness=harness, harness_label=LABEL[harness], state=state, state_since=NOW - (3600000 if state == "idle" else 20000), display_name=PEOPLE[name][0], title=PEOPLE[name][1], pronouns=PEOPLE[name][2], since=NOW - int(PEOPLE[name][3] * 3600000), parent="", held_by="", message=msg, blocked_by="", needs_you=state in ("needs_input", "errored"), unread=0, queued=0, finished_unread=state == "done", subagents=[], model="", context_percent=-1, now="", avatar=AV[n % len(AV)][0], voice=AV[n % len(AV)][1])
     n += 1
     a.update(k)
     return a
@@ -60,13 +65,16 @@ S = [
   win("w-notes", "s-research", "notes", 1, agent("notes", "crush", "unknown"))]),
  ses("s-dot", "dotfiles", "dotfiles", "", "#80CBC4", 6, [win("w-dot", "s-dot", "nvim", 1, proc="nvim")]),
 ]
-T = [(0.0, dict(type="hello", v=1, bridge="fixture", tuios=dict(connected=True, version="fixture", human=True), voice=dict(tts=True, stt=True, engine="fixture"), demo=True)), (0.0, dict(type="world", rev=1, sessions=S))]
+T = [(0.0, dict(type="hello", v=1, bridge="fixture", now=NOW, tuios=dict(connected=True, version="fixture", human=True), voice=dict(tts=True, stt=True, engine="fixture"), demo=True)), (0.0, dict(type="world", rev=1, sessions=S))]
+T.append((0.0, dict(type="manager", mode="agent", window="w-manager", name="Marisol Quarterly", pronouns="she/her", avatar="business_female_02", voice=77, harness="claude-code", state="idle", choices=[])))
+T.append((12.0, dict(type="manager_says", id="m1", text="Good evening. I have given everyone a name, it was getting confusing.", spoken="Good evening. I have given everyone a name, it was getting confusing.", reply_to="", urgency="normal", at=NOW)))
+T.append((24.0, dict(type="look", session="s-front", look=dict(theme="glasshouse", accent="#7BE0A0", warmth=0.3, name="The Orangery", motto="Water the tests", props=[]), by="manager", rev=1)))
 for w, lines in SCREENS.items():
     T.append((0.1, dict(type="screen", window=w, rev=1, cols=100, rows=30, cursor=[2, len(lines) - 1], content="\n".join(lines))))
 def ag(w):
     return json.loads(json.dumps(next(x["agent"] for s in S for x in s["windows"] if x["id"] == w)))
 def state(t, w, s, st, msg="", **k):
-    a = ag(w); a.update(state=st, message=msg, needs_you=st in ("needs_input", "errored"), **k)
+    a = ag(w); a.update(state=st, state_since=NOW + int(t * 1000), message=msg, needs_you=st in ("needs_input", "errored"), **k)
     T.append((t, dict(type="agent", window=w, session=s, agent=a)))
 def mail(t, i, a, b, text, subj="", kind="message", reply=0):
     f = lambda x: x if isinstance(x, dict) else (dict(kind="agent", window=x, name=ag(x)["name"]) if x else None)

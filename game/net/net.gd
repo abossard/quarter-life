@@ -29,6 +29,8 @@ func receive(msg: Dictionary) -> void:
 	match msg.get("type", ""):
 		"hello":
 			Store.hello = msg
+			if msg.has("now"):
+				Store.clock_offset = float(msg["now"]) - Time.get_unix_time_from_system() * 1000.0
 			Bus.connected.emit(msg)
 		"world": Store.apply_world(msg)
 		"window": Store.apply_window(msg["window"])
@@ -41,6 +43,12 @@ func receive(msg: Dictionary) -> void:
 			if msg.get("open", true): Store.prompts[msg["window"]] = msg
 			else: Store.prompts.erase(msg["window"])
 			Bus.prompt_changed.emit(msg["window"], msg)
+		"manager":
+			Store.manager = msg
+			Bus.manager_changed.emit(msg)
+		"manager_says": Bus.manager_said.emit(msg)
+		"look": Store.apply_look(msg["session"], msg.get("look", {}), msg.get("by", "default"))
+		"guide_to": Bus.guide_requested.emit(msg.get("session", ""), msg.get("window", ""))
 
 func next_id() -> String: return ""
 func watch(_windows: Array) -> void: pass
@@ -54,3 +62,7 @@ func respond(_window: String, _action: String, _value := "", _risk_ack: Array = 
 func read_answer(_window: String) -> String: return next_id()
 func term(_window: String, _data: String) -> void: pass
 func interrupt(_window: String) -> String: return next_id()
+func look_set(_session: String, _look: Dictionary, _preview := false) -> String: return next_id()
+func look_undo(_session: String) -> String: return next_id()
+func name_set(_window: String, _display_name: String, _title: String, _pronouns: String, _locked: bool) -> String: return next_id()
+func manager_set(_manager: Dictionary) -> String: return next_id()

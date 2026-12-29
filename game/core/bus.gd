@@ -26,6 +26,14 @@ signal request_done(req_id: String, ok: bool, error: Dictionary, data: Dictionar
 signal speech_ready(speech: Dictionary)
 signal speech_failed(req_id: String)
 
+## The manager, names and looks. See docs/MANAGER.md.
+signal manager_changed(manager: Dictionary)
+## line: {id, text, spoken, reply_to, urgency}
+signal manager_said(line: Dictionary)
+signal look_changed(session_id: String, look: Dictionary, by: String)
+signal guide_requested(session_id: String, window_id: String)
+signal build_mode_changed(on: bool, session_id: String)
+
 ## What the person sees and hears.
 signal subtitle(speaker: String, text: String, seconds: float, color: Color)
 signal toast(text: String, level: String)

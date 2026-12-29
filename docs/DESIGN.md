@@ -3,7 +3,7 @@
 *It is like half a life, but a quarter.* You run TUIOS. You start `quarterlife`. It looks at your live
 TUIOS daemon and builds a castle out of it. You walk through that castle in first person.
 TUIOS stays the fabric: every fact in the game comes from the daemon and every action you take goes
-back to it. The game invents nothing about your agents.
+back to it. The game invents nothing about what your agents do. Names, faces and rooms are its own, and the real name is always shown.
 
 ## The place
 
@@ -27,13 +27,27 @@ cold blue dark, dust in the beams, machines humming, someone's radio on two room
 | agent mail | a phone call: sender lifts the handset, the other phone rings, they talk, you hear it |
 | session notice | the room's PA speaker |
 | Inbox item (`attention`) | beacon, waving, and the keep's announcer |
+| queued prompts | sheets in the in-tray on the desk |
+| unread mail | envelopes on the desk, message lamp on the phone |
+| context used | a candle on the desk that burns down as the context fills |
+| parent and child agents | team colours on the badge; a child reports to the parent's desk when done |
+| task cards | the cork board in the room, one card each |
+| hold on a pane (`take-hold`) | a rope and a "hands off" sign at the desk |
+| worktree and branch | the brass plate under the pane's name |
+| command finished | a desk bell: one ring for success, a dull thud for a failure |
+| recording of a pane | a tape machine that turns |
+| idle for a while | asleep at the desk ([MANAGER.md](MANAGER.md)) |
+| length of the agent's session | the person's age ([MANAGER.md](MANAGER.md)) |
+| the keep itself | the manager, an agent who names people, changes rooms and talks to you ([MANAGER.md](MANAGER.md)) |
 | you | the person. Prompts you speak or type go in as `human`, verified by the daemon |
+
+What TUIOS knows, the castle shows. If something in TUIOS has no counterpart here, that is a gap to close, not a detail to hide.
 
 | State | Person | Beacon |
 | --- | --- | --- |
 | working | seated, typing; sometimes reads papers, scratches head, stands at the bench | steady green, low |
 | needs_input | stands up, looks around for you, waves, then waits impatiently | rotating amber, the loud one |
-| idle | leans back, yawns, stretches, drinks coffee, wanders to a spot in the room, chats | off |
+| idle | leans back, yawns, stretches, drinks coffee; after three minutes sleeps at the desk | off |
 | done | cheers or claps once, then as idle until you have seen it | slow blue pulse |
 | errored | angry gesture, shakes arms; smoke and sparks from the station | flashing red |
 | limit_reached | slumped, waiting, headphones on | dim violet |
@@ -95,6 +109,7 @@ Godot 4.8, GDScript with static types, Forward+. Go 1.27 for the bridge.
 | --- | --- |
 | `cmd/quarterlife`, `internal/tuios`, `internal/world`, `internal/hub`, `internal/engine` | launcher and bridge (Go) |
 | `internal/voice` | speech out and speech in, offline (Go) |
+| `internal/manager` | the manager: config, names, looks, built-in manager, `quarterlife ctl` and `quarterlife mcp` (Go) |
 | `demo/` | a crew of scripted agents that drive a real, private TUIOS daemon |
 | `game/core` | shared autoloads and tables: `Bus`, `Store`, `Settings`, `Palette`, `Props`, `Mats` |
 | `game/net`, `game/director`, `game/boot` | bridge client, fixtures, choreography, loading sequence, main scene |
@@ -103,6 +118,7 @@ Godot 4.8, GDScript with static types, Forward+. Go 1.27 for the bridge.
 | `game/station` | workstation, terminal renderer, phone, beacon, PA speaker, drones |
 | `game/characters` | cast, animation, state behaviour, speech, lip sync |
 | `game/player`, `game/ui` | controller, interaction, HUD, dialogue, menus, crowbar |
+| `game/studio` | build mode: changing rooms in the game |
 | `game/audio` | sounds, ambience, buses, music, announcer processing |
 | `game/dev` | fixtures and the screenshot harness |
 

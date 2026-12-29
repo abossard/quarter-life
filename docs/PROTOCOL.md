@@ -43,11 +43,27 @@ One agent changed. `{type, window, session, agent}` with the whole agent object,
 {"name":"builder","harness":"claude-code","harness_label":"Claude Code","state":"working","state_since":1798548844284,
  "message":"reading router.go","blocked_by":"","needs_you":false,"unread":0,"queued":0,"finished_unread":false,
  "subagents":[{"id":"a1","name":"explorer","state":"working"}],"model":"opus","context_percent":42,"now":"Bash go test ./...",
- "avatar":"medical_male_01","voice":217}
+ "avatar":"medical_female_02","voice":217,"display_name":"Petra Falsepass","title":"Keeper of Flaky Tests","pronouns":"she/her",
+ "since":1798530000000,"parent":"","held_by":""}
 ```
+
+`since` is when the agent's own session began; `People.age_of` turns it into years. `display_name` may be empty: show `name` then. Where both exist show both.
 
 `state` is one of `working needs_input idle done errored limit_reached unknown`. `context_percent` is -1 when unknown.
 `avatar` is an id in `game/characters/roster.json` and `voice` a speaker of the voice engine that fits it. Both are stable for a window.
+
+### `manager`
+The manager, sent after `hello` and on every change. `{type, mode:"ask"|"agent"|"builtin"|"off", window, name, pronouns, avatar, voice, harness, state, choices:[{id,label,installed,signed_in}]}`.
+`window` is `manager` in every request about them, whatever pane they are in. `choices` is there while `mode` is `ask`.
+
+### `manager_says`
+`{type, id, text, spoken, reply_to, urgency:"low"|"normal"|"high", at}`. A line for the person. Fetch the voice with `tts` (`window:"manager"`). `reply_to` is the `req_id` of a `say`.
+
+### `look`
+`{type, session, look, by:"person"|"manager"|"default", rev}` with the whole saved look of a room ([MANAGER.md](MANAGER.md)). Also in `world` as `look` of a session.
+
+### `guide_to`
+`{type, session, window}`: the manager shows the way there.
 
 ### `window`
 `{type, window}` with the whole window object: title, process or kind changed.
@@ -101,6 +117,12 @@ When speech is off the bridge answers `result` with `ok:false`, code `no_voice`.
 | `read_answer` | `req_id, window` | gives `answer` with the last finished answer |
 | `term` | `window, data` | raw bytes typed into the pane, for the in-game terminal |
 | `interrupt` | `req_id, window` | presses Escape in the pane |
+| `look_set` | `req_id, session, look, preview` | merges a partial look. `null` as a value takes a key back to the theme's own. `preview:true` is not saved and not sent back |
+| `look_undo` | `req_id, session` | takes back the last change |
+| `name_set` | `req_id, window, display_name, title, pronouns, locked` | the person's own choice; `locked` keeps the manager from changing it |
+| `manager_set` | `req_id, manager` | a partial `manager` config, also the answer to `mode:"ask"` |
+
+`say`, `voice_begin` and `tts` take `window:"manager"`. The person's place goes along as `here:{session, window}` so that "this room" and "her" mean something.
 
 ## Fixtures
 
