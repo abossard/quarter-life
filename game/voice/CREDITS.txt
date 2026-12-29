@@ -1,0 +1,85 @@
+Voice
+
+These are not in the repository or in the game. The bridge downloads them on first use,
+checks them against pinned SHA-256 hashes and keeps them in the user's cache folder.
+The full list with addresses and hashes is internal/voice/models.go.
+
+Voices: Piper "en_US-libritts_r-medium", 904 speakers
+  Source   https://huggingface.co/rhasspy/piper-voices (Michael Hansen, Rhasspy)
+           converted for sherpa-onnx by Fangjun Kuang: https://huggingface.co/csukuangfj/vits-piper-en_US-libritts_r-medium
+  Licence  CC BY 4.0, as stated by the model card for the data it was trained on
+  Data     LibriTTS-R, Koizumi et al., Google, 2023, https://www.openslr.org/141/, CC BY 4.0
+           made from the recordings of LibriVox volunteers (public domain)
+  Note     The model card says that training started from Piper's English "lessac" voice.
+  Changes  None to the model. The announcer's pitch is flattened after synthesis.
+
+Pronunciation data: espeak-ng-data (English part only)
+  Source   https://github.com/espeak-ng/espeak-ng, as packed with the voice above
+  Licence  GPL-3.0-or-later
+
+Speech recognition: Parakeet Ultra (int8), 25 languages
+  Source   https://huggingface.co/moondream/parakeet-ultra (Moondream)
+           trained further from https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3 (NVIDIA)
+           converted by the sherpa-onnx project: https://huggingface.co/csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-ultra-int8
+  Licence  CC BY 4.0
+
+Speech recognition, light alternative: Parakeet TDT 110M (int8), English
+  Source   https://huggingface.co/nvidia/parakeet-tdt_ctc-110m (NVIDIA)
+           converted by the sherpa-onnx project: sherpa-onnx-nemo-parakeet_tdt_transducer_110m-en-36000-int8
+           in https://github.com/k2-fsa/sherpa-onnx/releases/tag/asr-models
+  Licence  CC BY 4.0
+
+Voice detector: Silero VAD, version 4
+  Source   https://github.com/snakers4/silero-vad, as packed by the sherpa-onnx project
+  Licence  MIT
+
+
+These are part of the bridge program.
+
+Runtime: sherpa-onnx 1.12.40
+  Source   https://github.com/k2-fsa/sherpa-onnx, through https://github.com/k2-fsa/sherpa-onnx-go
+  Licence  Apache-2.0
+  Contains espeak-ng and piper-phonemize; espeak-ng is GPL-3.0-or-later. A program that ships with this
+           library has to respect that licence. Builds with "-tags novoice" do not contain it.
+
+Runtime: ONNX Runtime
+  Source   https://github.com/microsoft/onnxruntime
+  Licence  MIT
+
+Pronunciations for the mouth shapes: CMU Pronouncing Dictionary
+  Source   https://github.com/cmusphinx/cmudict, packed as internal/voice/cmudict.gz
+  Licence  BSD-like, as follows
+
+  Copyright (C) 1993-2015 Carnegie Mellon University. All rights reserved.
+
+  Redistribution and use in source and binary forms, with or without
+  modification, are permitted provided that the following conditions
+  are met:
+
+  1. Redistributions of source code must retain the above copyright
+     notice, this list of conditions and the following disclaimer.
+     The contents of this file are deemed to be source code.
+
+  2. Redistributions in binary form must reproduce the above copyright
+     notice, this list of conditions and the following disclaimer in
+     the documentation and/or other materials provided with the
+     distribution.
+
+  This work was supported in part by funding from the Defense Advanced
+  Research Projects Agency, the Office of Naval Research and the National
+  Science Foundation of the United States of America, and by member
+  companies of the Carnegie Mellon Sphinx Speech Consortium. We acknowledge
+  the contributions of many volunteers to the expansion and improvement of
+  this dictionary.
+
+  THIS SOFTWARE IS PROVIDED BY CARNEGIE MELLON UNIVERSITY ``AS IS'' AND
+  ANY EXPRESSED OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO,
+  THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+  PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL CARNEGIE MELLON UNIVERSITY
+  NOR ITS EMPLOYEES BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+  SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+  LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+  DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+  THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+  (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+  OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
