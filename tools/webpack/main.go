@@ -100,6 +100,15 @@ func run(ctx context.Context) error {
 			return fmt.Errorf("%s has other things in it", out)
 		}
 	}
+	// First the engine: its folder is made anew when it is fetched, and the template lies in there.
+	program, err := engine.FindGodot(ctx, *godot)
+	if errors.Is(err, engine.ErrNoGodot) {
+		fmt.Println("Fetching Godot", engine.GodotVersion)
+		program, err = engine.FetchGodot(ctx, func(string, float64) {})
+	}
+	if err != nil {
+		return err
+	}
 	zipped, err := fetchTemplate(ctx)
 	if err != nil {
 		return err
@@ -110,14 +119,6 @@ func run(ctx context.Context) error {
 		return err
 	}
 	if err := os.WriteFile(filepath.Join(work, "export_presets.cfg"), fmt.Appendf(nil, exportPreset, zipped), 0o644); err != nil {
-		return err
-	}
-	program, err := engine.FindGodot(ctx, *godot)
-	if errors.Is(err, engine.ErrNoGodot) {
-		fmt.Println("Fetching Godot", engine.GodotVersion)
-		program, err = engine.FetchGodot(ctx, func(string, float64) {})
-	}
-	if err != nil {
 		return err
 	}
 	last := -1
