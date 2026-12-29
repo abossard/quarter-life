@@ -55,6 +55,8 @@ when a program in a plain shell starts.
 - The game sometimes does not end after a real room was drawn, and a few renders on the server hung in Godot's thread pool. The cause is not known. If it hangs on
   the Mac, `sample Godot` in a terminal shows where.
 - `"harness": "claude"` in `config.json` instead of `"claude-code"` starts the manager without our permission flag and tools.
+- While nobody has answered the question whom to hire as manager, the bridge asks TUIOS once a minute who is ready, and TUIOS then runs `claude auth status`
+  by itself. It sends no prompt, but it is a program of yours that nobody asked for. Choose the built-in manager in the game, and it stops.
 - Name tags show the technical name ("builder") and not the person's name.
 - Some people in the recorded world (`--fixture keep`) do not fit their pronouns. The live game does not have this.
 - A door's sound is longer than its movement. The hair of the people looks blocky from very near.
