@@ -1,0 +1,305 @@
+extends Node3D
+## The keep as a place: it is built for any number of sessions, one can walk it, ride its lift, and it follows the daemon.
+## Rooms are the stubs; a body with the size and the step of the player does the walking.
+
+class Walker extends CharacterBody3D:
+	func _init() -> void:
+		collision_layer = 2
+		collision_mask = 1 | 4
+		floor_max_angle = deg_to_rad(47.0)
+		floor_snap_length = 0.4
+		var c := CollisionShape3D.new()
+		var s := CapsuleShape3D.new()
+		s.radius = 0.32
+		s.height = 1.8
+		c.shape = s
+		c.position.y = 0.9
+		add_child(c)
+
+	## Goes towards a place on the floor for at most `seconds`. True when it got there.
+	func go(to: Vector3, seconds := 8.0) -> bool:
+		var t := 0.0
+		while t < seconds:
+			var d := to - global_position
+			d.y = 0.0
+			if d.length() < 0.35:
+				return true
+			var v := d.normalized() * 4.5
+			velocity = Vector3(v.x, velocity.y - 18.0 / 60.0 if not is_on_floor() else -0.5, v.z)
+			move_and_slide()
+			await get_tree().physics_frame
+			t += 1.0 / 60.0
+		return false
+
+	func stand(frames: int) -> void:
+		for i in frames:
+			velocity = Vector3(0, velocity.y - 18.0 / 60.0 if not is_on_floor() else -0.5, 0)
+			move_and_slide()
+			await get_tree().physics_frame
+
+var _keep: Level
+
+## The clock runs four times as fast, with steps of the same length.
+func _init() -> void:
+	Engine.physics_ticks_per_second = 240
+	Engine.max_physics_steps_per_frame = 32
+	Engine.time_scale = 4.0
+
+func _exit_tree() -> void:
+	Engine.physics_ticks_per_second = 60
+	Engine.max_physics_steps_per_frame = 8
+	Engine.time_scale = 1.0
+
+func _world(count: int, spaces := 1) -> Dictionary:
+	var list := []
+	for i in count:
+		list.append(_session(i, "space%d" % (i % spaces)))
+	return {"type": "world", "rev": 1, "sessions": list}
+
+func _session(i: int, space := "space0") -> Dictionary:
+	var id := "t%d" % i
+	return {"id": id, "name": "name-%d" % i, "label": "Name %d" % i, "space": space, "host": "", "accent": "#ffaa55", "rank": i, "windows": [{"id": id + "-w0", "session": id, "title": "sh", "kind": "agent", "agent": {"name": "a", "state": "working"}}]}
+
+func _build(count: int, spaces := 1) -> Level:
+	Store.apply_world(_world(count, spaces))
+	var level := Level.new()
+	add_child(level)
+	await level.build()
+	for i in 3:
+		await get_tree().physics_frame
+	return level
+
+## One keep of twelve sessions for all tests that only walk about in it.
+func _common() -> Level:
+	if _keep == null:
+		_keep = await _build(12)
+	return _keep
+
+## Only one level at a time: they share the store.
+func _alone(count: int, spaces := 1) -> Level:
+	if _keep:
+		await _drop(_keep)
+		_keep = null
+	return await _build(count, spaces)
+
+func _drop(level: Level) -> void:
+	level.queue_free()
+	await get_tree().process_frame
+	await get_tree().physics_frame
+
+func _walker(at: Vector3) -> Walker:
+	var w := Walker.new()
+	add_child(w)
+	w.global_position = at
+	return w
+
+func _until(what: Callable, seconds: float) -> bool:
+	for i in int(seconds * 60.0):
+		if what.call():
+			return true
+		await get_tree().physics_frame
+	return false
+
+func test_every_session_has_a_room() -> String:
+	for c: Array in [[0, 1, 2], [1, 1, 2], [6, 1, 2], [9, 1, 2], [30, 4, 5]]:
+		var stages: Array[float] = []
+		var note := func(_s: String, f: float, _d: String) -> void: stages.append(f)
+		Bus.build_progress.connect(note)
+		var level: Level = await _alone(c[0], c[1])
+		Bus.build_progress.disconnect(note)
+		var wrong := ""
+		if level.rooms().size() != c[0]:
+			wrong = "%d rooms for %d sessions" % [level.rooms().size(), c[0]]
+		elif level.floors.size() < c[2]:
+			wrong = "%d floors for %d sessions" % [level.floors.size(), c[0]]
+		elif stages[-1] != 1.0 or stages.size() < 8:
+			wrong = "progress was %s" % [stages]
+		for i in range(1, stages.size()):
+			if stages[i] < stages[i - 1]:
+				wrong = "progress goes back: %s" % [stages]
+		var seen := {}
+		for r: Room in level.rooms():
+			var key := str((r.global_position * 10.0).round())
+			if seen.has(key):
+				wrong = "two rooms at " + key
+			seen[key] = true
+			if level.room_at(r.global_transform * Vector3(0, 1, -10)) != r:
+				wrong = "room_at misses " + str(r.session["id"])
+			var d := level.door_transform(r.session["id"])
+			if absf(d.origin.distance_to(r.global_position) - 2.7) > 0.1:
+				wrong = "door of %s is off" % r.session["id"]
+		await _drop(level)
+		if wrong != "":
+			return wrong
+	return ""
+
+func test_walk_in_from_the_square() -> String:
+	var level: Level = await _common()
+	var w := _walker(level.spawn_transform().origin)
+	var wrong := ""
+	for p: Vector3 in [Vector3(0, 0, 50), Vector3(0, 0, 36), Vector3(0, 0, 24.4), Vector3(0, 0, 12.0), Vector3(5.6, 0, 10.8), Vector3(5.7, 0, 0)]:
+		if not await w.go(p, 14.0):
+			wrong = "stuck at %s on the way to %s" % [w.global_position, p]
+			break
+	if wrong == "" and absf(w.global_position.y) > 0.1:
+		wrong = "ends at height %.2f" % w.global_position.y
+	w.queue_free()
+	return wrong
+
+func test_door_opens_for_a_body_and_closes_behind_it() -> String:
+	var level: Level = await _common()
+	var id := "t0"
+	var p := level.portal(id)
+	# The stub has no floor of its own.
+	var ground := StaticBody3D.new()
+	KeepParts.collide_box(ground, Vector3(0, -0.1, -10), Vector3(13, 0.2, 20))
+	level.room(id).add_child(ground)
+	var entered: Array[String] = []
+	var note := func(s: String) -> void: entered.append(s)
+	Bus.room_entered.connect(note)
+	var w := _walker(level.door_transform(id).origin)
+	level.viewer = w
+	var wrong := ""
+	if not await _until(func() -> bool: return p.open_amount >= 1.0, 6.0):
+		wrong = "the door stays shut"
+	elif not await w.go(p.global_transform * Vector3(0, 0, -6), 6.0):
+		wrong = "cannot walk through the door, at %s" % (p.global_transform.affine_inverse() * w.global_position)
+	elif not await _until(func() -> bool: return p.open_amount <= 0.0, 8.0):
+		wrong = "the door does not close"
+	elif not await _until(func() -> bool: return entered == [id], 3.0):
+		wrong = "room_entered gave %s" % [entered]
+	elif not level.room(id).is_visible_in_tree():
+		wrong = "the room that one stands in is hidden"
+	Bus.room_entered.disconnect(note)
+	level.viewer = null
+	w.queue_free()
+	return wrong
+
+func test_lift_carries_a_body_up_and_down() -> String:
+	var level: Level = await _common()
+	var w := _walker(Vector3(-9.6, 0.1, 0))
+	var wrong := ""
+	await w.stand(40)
+	if not await w.go(Vector3(KeepLift.X, 0, 0), 5.0):
+		wrong = "cannot step on the platform, at %s" % w.global_position
+	for i: int in [1, 0]:
+		if wrong != "":
+			break
+		level.lift.go_to(i)
+		for f in 60 * 12:
+			await w.stand(1)
+			if level.lift.storey == i and not level.lift.moving:
+				break
+		await w.stand(50)
+		if absf(w.global_position.y - i * 7.0) > 0.12 or absf(w.global_position.x - KeepLift.X) > 0.4:
+			wrong = "at stop %d the body is at %s" % [i, w.global_position]
+	if wrong == "" and not await w.go(Vector3(-10.5, 0, 0), 5.0):
+		wrong = "cannot step off, at %s" % w.global_position
+	w.queue_free()
+	return wrong
+
+func test_stairs_go_up_and_down() -> String:
+	var level: Level = await _common()
+	var wrong := ""
+	for corner: Vector3 in [Vector3(11.45, 0, -11.45), Vector3(-11.45, 0, 11.45)]:
+		var out := -corner.normalized()
+		var w := _walker(corner + out * 3.4 + Vector3(0, 0.1, 0))
+		await w.stand(10)
+		if not await w.go(corner + out * 1.35, 5.0):
+			wrong = "cannot enter the turret, at %s" % w.global_position
+		# Round the newel until the next storey is under the feet.
+		var a := 0.0
+		var step := 0
+		while wrong == "" and w.global_position.y < 6.95 and step < 90:
+			step += 1
+			a += TAU / 24.0
+			var d := out.rotated(Vector3.UP, a) * 1.2
+			if not await w.go(corner + d, 2.0):
+				wrong = "stuck on the stairs at %s" % w.global_position
+		if wrong == "" and w.global_position.y < 6.9:
+			wrong = "the stairs end at %s" % w.global_position
+		if wrong == "" and not await w.go(corner + out * 3.6, 6.0):
+			wrong = "cannot leave the turret upstairs, at %s" % w.global_position
+		if wrong == "" and absf(w.global_position.y - 7.0) > 0.15:
+			wrong = "leaves the turret at height %.2f" % w.global_position.y
+		w.queue_free()
+		if wrong != "":
+			break
+	return wrong
+
+func test_paths_lead_to_every_door_and_up_the_stairs() -> String:
+	var level: Level = await _common()
+	await get_tree().create_timer(0.5).timeout
+	var map := level.get_world_3d().navigation_map
+	NavigationServer3D.map_force_update(map)
+	var wrong := ""
+	for r: Room in level.rooms():
+		var id: String = r.session["id"]
+		var at := level.floor_of(id)
+		var to := level.door_transform(id).origin
+		var from := Vector3(0.4, at * 7.0 + 0.1, 11.0)
+		var path := NavigationServer3D.map_get_path(map, from, to, true)
+		if path.is_empty() or path[-1].distance_to(to) > 0.6:
+			wrong = "no path on floor %d to %s: ends at %s, wants %s" % [at, id, path[-1] if path else "nowhere", to]
+	# From the castle door to the gallery upstairs, by the stairs.
+	var up := NavigationServer3D.map_get_path(map, Vector3(0, 0.1, 29.0), Vector3(0.4, 7.1, 11.0), true)
+	if wrong == "" and (up.is_empty() or up[-1].distance_to(Vector3(0.4, 7.0, 11.0)) > 0.6):
+		wrong = "no path up the stairs: ends at %s" % (up[-1] if up else "nowhere")
+	return wrong
+
+func test_sessions_come_and_go() -> String:
+	var level: Level = await _alone(9)
+	var sealed: Array[String] = []
+	level.room_sealed.connect(func(id: String) -> void: sealed.append(id))
+	var wrong := ""
+	Store.apply_world(_with(range(1, 10)))
+	if not await _until(func() -> bool: return level.room("t9") != null and level.room("t0") == null and sealed == ["t0"], 25.0):
+		wrong = "after a change: t9 %s, t0 %s, sealed %s" % [level.room("t9"), level.room("t0"), sealed]
+	elif not await _until(func() -> bool: return level.portal("t9").mode == RoomPortal.Mode.LIVE, 15.0):
+		wrong = "the new door is not live"
+	else:
+		# More than the floors hold: the keep grows.
+		var storeys := level.floors.size()
+		Store.apply_world(_with(range(1, 24)))
+		if not await _until(func() -> bool: return level.rooms().size() == 23, 60.0):
+			wrong = "%d of 23 rooms" % level.rooms().size()
+		elif level.floors.size() <= storeys:
+			wrong = "no new floor"
+	await get_tree().create_timer(1.0).timeout
+	await _drop(level)
+	return wrong
+
+## One window more than the room has desks for: the level builds the room anew, behind the closed door.
+func test_a_full_room_is_rebuilt() -> String:
+	var level: Level = await _alone(3)
+	var place := level.room("t1").global_transform
+	var world := _world(3)
+	for i in 14:
+		world["sessions"][1]["windows"].append({"id": "more%d" % i, "session": "t1", "title": "more", "workspace": 1})
+	Store.apply_world(world)
+	var wrong := ""
+	if not await _until(func() -> bool: return level.station("more13") != null, 25.0):
+		wrong = "no desk for the last window"
+	elif not await _until(func() -> bool: return level.portal("t1").mode == RoomPortal.Mode.LIVE, 15.0):
+		wrong = "the door stayed shut"
+	elif level.room("t1").global_transform != place:
+		wrong = "the new room stands somewhere else"
+	await get_tree().create_timer(1.0).timeout
+	await _drop(level)
+	return wrong
+
+func _with(ids: Array) -> Dictionary:
+	return {"type": "world", "rev": 2, "sessions": ids.map(func(i: int) -> Dictionary: return _session(i))}
+
+func test_nobody_falls_out_of_the_square() -> String:
+	var level: Level = await _common()
+	var wrong := ""
+	var w := _walker(Vector3(0, 0.1, 66))
+	for i in 9:
+		var a := TAU * i / 9.0 + 0.13
+		w.global_position = Vector3(sin(a) * 6.0, 0.1, 66 + cos(a) * 6.0)
+		await w.go(Vector3(sin(a) * 30.0, 0, 66 + cos(a) * 30.0), 2.0)
+		if w.global_position.y < -0.3 or Vector2(w.global_position.x, w.global_position.z - 66.0).length() > 23.0:
+			wrong = "out at %s" % w.global_position
+	w.queue_free()
+	return wrong
