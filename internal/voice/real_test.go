@@ -178,12 +178,19 @@ func TestRealLoad(t *testing.T) {
 		}
 		wg.Wait()
 	}
-	say(25) // the memory pool of the runtime grows for about a hundred lines, then it only creeps
-	before := resident()
-	say(20)
-	if grown := resident() - before; before > 0 && grown > 40 { // a lost buffer would cost more than half a megabyte a line
-		t.Errorf("80 lines grew the process by %d MB", grown)
+	// The memory pool of the runtime grows in jumps, most of them in the first hundred lines, a few later. A buffer that is
+	// lost with every line makes every round grow. So one quiet round is enough, and a leak never has one.
+	say(25)
+	var grown []int
+	for range 5 {
+		before := resident()
+		say(20)
+		grown = append(grown, resident()-before)
+		if before == 0 || grown[len(grown)-1] <= 5 {
+			return
+		}
 	}
+	t.Errorf("every round of 80 lines makes the process grow, in MB: %v", grown)
 }
 
 // resident is the memory of this process in MB, or 0 where the system does not say.
