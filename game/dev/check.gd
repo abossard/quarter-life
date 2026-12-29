@@ -2,6 +2,7 @@ extends SceneTree
 ## Loads every script and scene, then runs every res://**/tests/test_*.gd: a RefCounted or Node with test_* methods
 ## that return "" when good, or what is wrong. Methods may be coroutines.
 ## After --: --only=ui,level runs the tests of these folders alone and loads nothing else, --only=none only loads.
+## --test=sleep runs only tests with "sleep" in the name of the file or the method.
 
 func _initialize() -> void:
 	_go.call_deferred()
@@ -10,9 +11,12 @@ func _go() -> void:
 	var bad := 0
 	var count := 0
 	var only := PackedStringArray()
+	var part := ""
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--only="):
 			only = a.trim_prefix("--only=").split(",")
+		elif a.begins_with("--test="):
+			part = a.trim_prefix("--test=")
 	for f in _files("res://"):
 		if not only.is_empty() and only[0] != "none":
 			break
@@ -31,9 +35,13 @@ func _go() -> void:
 			if t is Node:
 				root.add_child(t)
 			for m in t.get_method_list():
-				if (m["name"] as String).begins_with("test_"):
+				if (m["name"] as String).begins_with("test_") and (part == "" or part in (m["name"] as String) or part in f.get_file()):
 					ran += 1
+					print("> ", f, " ", m["name"])
+					var began := Time.get_ticks_msec()
 					var res: Variant = await t.call(m["name"])
+					if Time.get_ticks_msec() - began > 20000:
+						print("slow: ", m["name"], " took ", (Time.get_ticks_msec() - began) / 1000, " s")
 					if res is String and res != "":
 						bad += 1
 						printerr("FAIL ", f, " ", m["name"], ": ", res)

@@ -1,8 +1,10 @@
 // Package voice turns text into speech and speech into text, offline.
 //
-// Speech comes from a Piper model with 904 speakers, so every agent has a voice of its own, and it carries the
-// mouth shapes that fit it. Recordings are written down by a multilingual NVIDIA Parakeet model. Both run on the
-// CPU through sherpa-onnx. A build without cgo, or with the tag novoice, falls back to the voice of the system.
+// Speech comes from two Piper models, one with 904 American readers and one with 109 speakers from Britain, Ireland,
+// India, South Africa and other places, so every agent has a voice of its own. It carries the mouth shapes that fit it,
+// and it can sound older, slower or lower. Recordings are written down by a multilingual NVIDIA Parakeet model, which
+// may be told the names of those who are present. All of it runs on the CPU through sherpa-onnx. A build without cgo, or
+// with the tag novoice, falls back to the voice of the system.
 package voice
 
 import (
@@ -36,8 +38,9 @@ type Options struct {
 	Download bool
 	// NoTTS and NoSTT leave that half out.
 	NoTTS, NoSTT bool
-	// Light picks the smaller speech recognition model. It needs a fifth of the disk, a third of the memory and half
-	// of the time, but it only knows English and makes up to twice as many mistakes.
+	// Light picks the smaller speech recognition model and leaves out the second voice model. The recognition needs a
+	// fifth of the disk, a third of the memory and half of the time, but it only knows English and makes up to twice as
+	// many mistakes. Voices from 1000 on are then spoken by a stand-in, so everybody sounds American.
 	Light bool
 	// Threads is the number of CPU threads for one job. 0 picks half of the cores, at most 4.
 	Threads int
@@ -82,7 +85,7 @@ func (s *Speech) Duration() time.Duration {
 // Announcer is the voice of the keep's public address system.
 const Announcer = -2
 
-// synth makes sound from respelled text. speaker is a number of the Piper model.
+// synth makes sound from respelled text. speaker is a number of its model.
 type synth interface {
 	speak(text string, speaker int, speed float32) (samples []float32, rate int, err error)
 	close()
@@ -106,10 +109,12 @@ type Engine struct {
 	ready  chan struct{}
 
 	tts, stt half
+	accents  accentHalf
 	// use guards the models: a job holds it for reading, a swap and Close for writing.
-	use   sync.RWMutex
-	voice synth
-	ears  scribe
+	use         sync.RWMutex
+	voice       synth
+	accentVoice synth // nil until it is needed
+	ears        scribe
 
 	speaking, hearing chan struct{} // slots
 	lines             *lineCache
@@ -191,8 +196,10 @@ func Open(ctx context.Context, o Options) (*Engine, error) {
 	e := newEngine(ctx, o)
 	go func() {
 		defer close(e.ready)
-		// The voice first: it is small, and the castle talks before anyone talks to it.
-		e.loadVoice()
+		// The voices first: they are small, and the castle talks before anyone talks to it.
+		if e.loadVoice() && !o.Light {
+			e.getAccents()
+		}
 		e.loadEars()
 	}()
 	return e, nil
@@ -204,7 +211,8 @@ func newEngine(ctx context.Context, o Options) *Engine {
 		lines: newLineCache(cacheBytes),
 	}
 	e.ctx, e.cancel = context.WithCancel(ctx)
-	e.tts.changed, e.stt.changed = make(chan struct{}), make(chan struct{})
+	e.tts.changed, e.stt.changed, e.accents.changed = make(chan struct{}), make(chan struct{}), make(chan struct{})
+	e.accents.state, e.accents.open = stateOff, newPiper
 	return e
 }
 
@@ -215,13 +223,14 @@ func (e *Engine) Ready() <-chan struct{} { return e.ready }
 func (e *Engine) Status() Status {
 	ts, tname, terr, _ := e.tts.get()
 	ss, sname, serr, _ := e.stt.get()
-	st := Status{
-		TTS: ts == stateReady, STT: ss == stateReady,
-		Loading: ts == stateLoading || ts == stateDownloading || ss == stateLoading || ss == stateDownloading,
+	as, aname, aerr, _ := e.accents.get()
+	st := Status{TTS: ts == stateReady, STT: ss == stateReady}
+	for _, s := range []state{ts, ss, as} {
+		st.Loading = st.Loading || s == stateLoading || s == stateDownloading
 	}
 	var names, problems []string
 	if st.TTS {
-		names = append(names, tname)
+		names = append(names, tname+aname)
 	}
 	if st.STT {
 		names = append(names, sname)
@@ -230,7 +239,7 @@ func (e *Engine) Status() Status {
 	if st.Engine == "" {
 		st.Engine = "none"
 	}
-	for _, err := range []error{terr, serr} {
+	for _, err := range []error{terr, aerr, serr} {
 		if err != nil {
 			problems = append(problems, err.Error())
 		}
@@ -249,10 +258,15 @@ func (e *Engine) Close() error {
 		e.voice.close()
 		e.voice = nil
 	}
+	if e.accentVoice != nil {
+		e.accentVoice.close()
+		e.accentVoice = nil
+	}
 	if e.ears != nil {
 		e.ears.close()
 		e.ears = nil
 	}
+	e.accents.set(stateOff, "", nil)
 	e.tts.set(stateOff, "", ErrOff)
 	e.stt.set(stateOff, "", ErrOff)
 	e.lines.clear()
@@ -270,16 +284,31 @@ func (e *Engine) setVoice(s synth) {
 	}
 }
 
-func (e *Engine) loadVoice() {
+// getVoice returns the folder of the first voice model, and whether the second can speak next to it.
+func (e *Engine) getVoice(downloading func()) (dir string, both bool, err error) {
+	if dir, err = e.fetch(voiceModel, &e.tts, downloading); err == nil {
+		return dir, true, nil
+	}
+	// It may come from a version that had one model, on a machine that is offline now.
+	f := fetcher{}
+	if old, missing := f.ensure(e.ctx, e.opt.Dir, voiceModel.without(britishVoice), false); missing == nil {
+		return old, false, nil
+	}
+	return "", false, err
+}
+
+// loadVoice returns whether the first voice model speaks now and the second may.
+func (e *Engine) loadVoice() bool {
 	if e.opt.NoTTS {
 		e.tts.set(stateOff, "", nil)
-		return
+		return false
 	}
 	stopgap, sysName, _ := findSystemVoice()
 	var err error
 	if neural {
 		var dir string
-		dir, err = e.fetch(voiceModel, &e.tts, func() {
+		var both bool
+		dir, both, err = e.getVoice(func() {
 			if stopgap != nil { // better than silence while the model comes down
 				e.setVoice(stopgap)
 				e.tts.set(stateReady, sysName, nil)
@@ -290,23 +319,24 @@ func (e *Engine) loadVoice() {
 			if s, err = newPiper(dir, e.opt.Threads); err == nil {
 				e.setVoice(s)
 				e.tts.set(stateReady, "piper libritts_r", nil)
-				return
+				return both
 			}
 		}
 		if e.ctx.Err() != nil {
 			e.tts.set(stateOff, "", ErrOff)
-			return
+			return false
 		}
 	}
 	if stopgap != nil {
 		e.setVoice(stopgap)
 		e.tts.set(stateReady, sysName, err)
-		return
+		return false
 	}
 	if err == nil {
 		err = errors.New("this build has no speech engine and the system has no voice")
 	}
 	e.tts.set(stateOff, "", fmt.Errorf("%w: %w", ErrOff, err))
+	return false
 }
 
 func (e *Engine) loadEars() {

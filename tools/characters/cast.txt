@@ -1,26 +1,38 @@
-# The cast: Rocketbox folder and avatar name. The id in the game is the name in lower case.
+// The cast: Rocketbox folder and avatar name. The id in the game is the name in lower case.
+//   skin= hair= eyes=   a complexion of one's own, where the library uses a face twice (textures.py)
+//   build=              how much fuller than the library's one figure the body is: 1 is a lot (build.gd)
+//   hair_from=          long hair over the shoulders begins so far from the middle of the neck, metres (fit.gd)
 Professions Medical_Male_01
-Professions Medical_Male_02
-Professions Medical_Male_03
-Professions Medical_Female_01
+Professions Medical_Male_03 build=0.55
+Professions Medical_Female_01 build=0.35
 Professions Medical_Female_02
-Professions Medical_Female_03
-Professions Construction_Male_02
+Professions Medical_Female_03 skin=#74492f hair=#17110d eyes=#2e1a0e
 Professions Construction_Male_03
-Professions Construction_Male_05
-Professions Construction_Female_01
-Professions Pilot_Male_01
-Professions Pilot_Female_01
-Professions Business_Male_04
-Professions Business_Male_06
-Professions Business_Female_02
+Professions Construction_Female_01 skin=#94613f hair=#2a1e16 eyes=#3a2212 build=0.5
+Professions Pilot_Female_01 skin=#a87349 hair=#1b1410 eyes=#3a2212
+Professions Business_Male_04 skin=#63402c eyes=#2c190d
+Professions Business_Male_05
+Professions Business_Male_07
+Professions Business_Female_01
+Professions Business_Female_02 build=0.8
+Professions Business_Female_03
 Professions Security_Male_01
 Professions Security_Female_01
-Professions Chef_Female_01
+Professions Chef_Female_01 build=0.5
 Professions Delivery_Male_01
-Professions Wood_Male_01
+Professions Wood_Male_01 build=0.4
+Adults Male_Adult_04
 Adults Male_Adult_05
-Adults Male_Adult_12
+Adults Male_Adult_09 build=-0.25
+Adults Male_Adult_12 build=-0.2
+Adults Male_Adult_15 build=0.35
 Adults Male_Adult_16
+Adults Female_Adult_01
+Adults Female_Adult_04
 Adults Female_Adult_05
-Adults Female_Adult_09
+Adults Female_Adult_06
+Adults Female_Adult_09 build=0.3
+Adults Female_Adult_11 skin=#8a5a3c eyes=#2e1a0e
+Adults Female_Adult_12 build=-0.2
+Adults Female_Adult_13
+Adults Female_Adult_15 build=0.65 hair_from=0.085

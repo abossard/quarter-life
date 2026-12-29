@@ -21,6 +21,7 @@ import (
 
 	"quarterlife/demo"
 	"quarterlife/internal/tuios"
+	"quarterlife/internal/voice"
 )
 
 // The crew of the demo is this program under another name.
@@ -70,6 +71,26 @@ func TestCommandLine(t *testing.T) {
 	var out output
 	if err := run(context.Background(), []string{"help"}, &out, &out); err != nil || !strings.Contains(out.String(), "-seed") {
 		t.Errorf("help: %v\n%s", err, out.String())
+	}
+}
+
+func TestDoctorTellsOfTheModuleCache(t *testing.T) {
+	const cache = "/home/me/go/pkg/mod/github.com/k2-fsa/sherpa-onnx-go-linux@v1.12.40/lib/x86_64-unknown-linux-gnu"
+	if got := strings.Join(aboutLibrary(cache), "\n"); !strings.Contains(got, cache) || !strings.Contains(got, "tools/dist.sh") {
+		t.Errorf("%q", got)
+	}
+	for _, dir := range []string{"", "/usr/lib"} {
+		if got := aboutLibrary(dir); got != nil {
+			t.Errorf("%s: %q", dir, got)
+		}
+	}
+	// A test is linked like the program that go build makes.
+	if f := checkVoices(context.Background(), options{noVoice: true}); voice.Library() != "" && len(f.details) != 3 {
+		t.Errorf("%+v", f)
+	}
+	// go test -tags novoice
+	if f := checkVoices(context.Background(), options{}); !voice.Neural && !strings.HasPrefix(f.text, "this build") {
+		t.Errorf("a build without voices: %+v", f)
 	}
 }
 
@@ -367,6 +388,14 @@ func TestDemo(t *testing.T) {
 
 	v.send(map[string]any{"type": "manager_set", "req_id": "m1", "manager": map[string]any{"mode": "agent", "harness": "claude-code"}})
 	v.result("m1")
+	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if _, err := os.Stat(tokenFile); os.IsNotExist(err) {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("a game is there, and the token file still lies around")
+		}
+	}
 	v.until("a manager who is not hired in a demo", func(m message) bool {
 		return m.Type == "manager" && m.Mode == "agent" && strings.Contains(v.last[len(v.last)-1], "This is the demo")
 	})
@@ -407,7 +436,7 @@ func TestDemo(t *testing.T) {
 		t.Errorf("approve: %s", r.Error)
 	}
 	held := v.prompt(id("scriptorium/writer"), func(m message) bool { return m.Request != "" })
-	v.send(map[string]any{"type": "respond", "req_id": "a3", "window": held.window(), "action": "approve", "request_id": held.Request})
+	v.send(map[string]any{"type": "respond", "req_id": "a3", "window": held.window(), "action": "approve", "prompt_id": held.PromptID, "request_id": held.Request})
 	if r := v.result("a3"); !r.OK {
 		t.Errorf("approve a plan: %s", r.Error)
 	}

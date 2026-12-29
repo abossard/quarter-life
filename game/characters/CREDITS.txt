@@ -4,9 +4,10 @@ Avatars and animations: Microsoft Rocketbox Avatar Library, https://github.com/m
 Commit 0943055db6ec570bcef9f2c8b41c9e5467c808f9. MIT License, Copyright (c) Microsoft Corporation.
 Made by Rocketbox Studios GmbH; released by Microsoft Research.
 Converted by tools/characters (textures scaled and repacked, blend shapes chosen and combined, clips resampled,
-two clips mirrored). The facial shapes come from the *_facial.fbx files of the same library.
+two clips mirrored). The facial shapes come from the *_facial.fbx files of the same library. Some people were given
+another complexion, hair or eyes, and some a fuller or a slighter build than in the library: tools/characters/cast.txt.
 
-Files: avatars/<id>/ (25 avatars), anim/m.res, anim/f.res
+Files: avatars/<id>/ (34 avatars), anim/m.res, anim/f.res
 
 MIT License
 
@@ -23,4 +24,9 @@ WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEM
 COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
 OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
-Mug, clipboard, headphones and cordless handset are built in code (hand_props.gd) and belong to this project.
+Mug, clipboard, headphones and cordless handset are built in code (hand_props.gd) and belong to this project. So do
+lanyards, badges, armbands, caps and eyeshades (tools/characters/fit.gd, wear*.gd, wear/), and the models that
+tools/characters/models.py makes: goggles, headset, head lamp and clip (wear/kit.glb) and the wheelchair
+(wheelchair/wheelchair.glb).
+
+Font on the badges: Rajdhani, Indian Type Foundry, SIL Open Font License 1.1 (game/assets/fonts).

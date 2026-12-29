@@ -60,8 +60,10 @@ type pastLook struct {
 	By   string `json:"by"`
 }
 
-// roomState is what is saved about a room.
+// roomState is what is saved about a room. It is found by the name of the session, so that one that is made again gets
+// it back, and follows the id to another name.
 type roomState struct {
+	ID   string     `json:"id,omitempty"`
 	Look Look       `json:"look"`
 	By   string     `json:"by"`
 	Rev  int        `json:"rev"`

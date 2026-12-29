@@ -142,7 +142,10 @@ func _orrery(b: MeshBatch) -> void:
 	for i in 41:
 		var a := lerpf(-1.15, 1.15, i / 40.0)
 		rope.append(o + Vector3(sin(a) * 2.42, 0.85 - 0.17 * sin(PI * fposmod(i / 10.0, 1.0)), cos(a) * 2.42))
-	b.tube(Mats.plain(RoomSigns.dye(room.accent), 0.85), rope, 0.026, 8)
+	var velvet := StandardMaterial3D.new()
+	velvet.roughness = 0.85
+	dye(func(c: Color) -> void: velvet.albedo_color = RoomSigns.dye(c))
+	b.tube(velvet, rope, 0.026, 8)
 	RoomKit.collider(self, o + Vector3(0, 0.5, 2.35), Vector3(2.8, 1.0, 0.15))
 	var plate := RoomKit.sign(self, o + Vector3(0, 0.62, 2.46), Vector2(0.66, 0.24), Color("#4A3513"), [["ORRERY No. 4", 0.055, Color("#F0D79A"), RoomKit.CINZEL], ["ONE WORLD PER WINDOW", 0.034, Color("#D9BE84")], ["%d IN ORBIT TONIGHT" % windows.size(), 0.034, Color("#D9BE84")]])
 	plate.rotation.x = -0.5

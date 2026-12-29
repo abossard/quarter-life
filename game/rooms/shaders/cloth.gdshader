@@ -8,6 +8,7 @@ uniform float amplitude = 0.05;
 uniform float phase = 0.0;
 uniform vec2 size = vec2(1.0, 3.0);
 uniform float glow = 0.0;
+uniform vec3 dye : source_color = vec3(0.2, 0.02, 0.03);   // takes the place of pure blue in the face
 varying float fold;
 
 void vertex() {
@@ -30,6 +31,8 @@ void fragment() {
 	if (t.a < 0.5) {
 		discard;
 	}
+	float wool = clamp(t.b - max(t.r, t.g), 0.0, 1.0);
+	t.rgb = vec3(t.rg, t.b - wool) + dye * wool;
 	ALBEDO = t.rgb;
 	NORMAL_MAP = texture(weave, UV * size * 1.8).rgb;
 	NORMAL_MAP_DEPTH = 0.8;

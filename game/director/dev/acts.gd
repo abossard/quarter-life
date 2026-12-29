@@ -17,6 +17,7 @@ func _process(_delta: float) -> void:
 
 func _ready() -> void:
 	main = Main.instantiate()
+	main.greets = false
 	add_child(main)
 	_d = main.director
 

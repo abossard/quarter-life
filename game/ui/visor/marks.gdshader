@@ -4,6 +4,7 @@ shader_type canvas_item;
 
 uniform vec2 view_size = vec2(1600.0, 900.0);
 uniform vec2 sway = vec2(0.0);
+uniform float ui_scale = 1.0;   // of the canvas under this one; what is bent here is bent before that scale
 uniform float power = 1.0;      // 0 off, 1 on; the start-up sweep and the fade
 uniform float flicker = 0.0;
 
@@ -14,7 +15,7 @@ void vertex() {
 	vec2 p = at / view_size * 2.0 - 1.0;
 	// Columns lean out at the sides, rows arch towards the middle.
 	vec2 bend = vec2(-p.x * p.y * p.y * 0.012 * view_size.x, p.y * p.x * p.x * -0.024 * view_size.y);
-	VERTEX += bend + sway * (0.6 + 0.4 * dot(p, p));
+	VERTEX += (bend + sway * (0.6 + 0.4 * dot(p, p))) / ui_scale;
 	spot = p;
 }
 

@@ -15,6 +15,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"quarterlife/internal/tuios"
@@ -26,6 +27,8 @@ const (
 	stopTimeout  = 5 * time.Second
 	// maxSocketPath is the longest path that every system takes for a socket.
 	maxSocketPath = 100
+	// folderName is how the name of a demo's folder begins.
+	folderName = "quarterlife-"
 )
 
 // Options says how to run the demo.
@@ -43,10 +46,13 @@ type Demo struct {
 	// Socket is where its daemon listens.
 	Socket string
 
-	dir    string
-	git    bool // Without git nobody has a branch, and the rooms of the branches are not there.
-	daemon *exec.Cmd
-	done   chan struct{}
+	dir string
+	git bool // Without git nobody has a branch, and the rooms of the branches are not there.
+
+	tell    io.WriteCloser // to the guard
+	guarded chan struct{}  // closed when the guard ended
+	done    chan struct{}  // closed when the daemon ended
+	pid     atomic.Int64   // of the daemon, once it runs
 }
 
 // room is one session of the demo.
@@ -98,7 +104,7 @@ func Program(o Options) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("the demo needs the tuios program: %w", err)
 	}
-	return path, nil
+	return filepath.Abs(path) // It starts in another folder.
 }
 
 // Start starts the daemon and fills it. Stop ends it and removes everything again.
@@ -118,10 +124,13 @@ func Start(ctx context.Context, o Options) (running *Demo, err error) {
 			err = errors.Join(err, d.Stop())
 		}
 	}()
+	if err := d.startGuard(program, o); err != nil {
+		return nil, err
+	}
 	if err := d.prepare(ctx, o); err != nil {
 		return nil, err
 	}
-	if err := d.startDaemon(ctx, program, o); err != nil {
+	if err := d.startDaemon(ctx); err != nil {
 		return nil, err
 	}
 	client := tuios.New(d.Socket)
@@ -145,7 +154,7 @@ func (d *Demo) Folders() (config, state, run string) {
 }
 
 func workDir() (string, error) {
-	dir, err := os.MkdirTemp("", "quarterlife-")
+	dir, err := os.MkdirTemp("", folderName)
 	if err != nil {
 		return "", err
 	}
@@ -155,7 +164,7 @@ func workDir() (string, error) {
 	if err := os.Remove(dir); err != nil {
 		return "", err
 	}
-	return os.MkdirTemp("/tmp", "quarterlife-")
+	return os.MkdirTemp("/tmp", folderName)
 }
 
 func (d *Demo) prepare(ctx context.Context, o Options) error {
@@ -236,25 +245,10 @@ func (d *Demo) environ(o Options) []string {
 	return append(env, envSeed+"="+strconv.FormatUint(o.Seed, 10), envPace+"="+strconv.FormatFloat(pace, 'f', -1, 64))
 }
 
-func (d *Demo) startDaemon(ctx context.Context, program string, o Options) error {
-	log, err := os.Create(filepath.Join(d.dir, "daemon.log"))
-	if err != nil {
-		return err
-	}
-	defer log.Close()
-	d.daemon = exec.Command(program, "daemon", "--no-restore")
-	d.daemon.Env = d.environ(o)
-	d.daemon.Dir = filepath.Join(d.dir, "home")
-	d.daemon.Stdout, d.daemon.Stderr = log, log
-	detach(d.daemon) // Ctrl+C goes to quarterlife, which then ends the daemon in order.
-	if err := d.daemon.Start(); err != nil {
-		d.daemon = nil
+func (d *Demo) startDaemon(ctx context.Context) error {
+	if _, err := fmt.Fprintln(d.tell, guardGo); err != nil {
 		return fmt.Errorf("the TUIOS daemon of the demo did not start: %w", err)
 	}
-	go func() {
-		_ = d.daemon.Wait()
-		close(d.done)
-	}()
 	deadline := time.After(startTimeout)
 	for !tuios.Alive(d.Socket) {
 		select {
@@ -336,29 +330,4 @@ func (d *Demo) furnish(ctx context.Context, c *tuios.Client, r room) error {
 // command is what a member of the crew runs as.
 func (d *Demo) command(m *member) []string {
 	return []string{filepath.Join(d.dir, "bin", programs[m.harness]), playFlag, m.name}
-}
-
-// Stop ends the daemon and with it the crew, and deletes the folder of the demo.
-func (d *Demo) Stop() error {
-	if d.daemon != nil {
-		if err := terminate(d.daemon.Process); err != nil && !errors.Is(err, os.ErrProcessDone) {
-			_ = d.daemon.Process.Kill()
-		}
-		select {
-		case <-d.done:
-		case <-time.After(stopTimeout):
-			_ = d.daemon.Process.Kill()
-			<-d.done
-		}
-		d.daemon = nil
-	}
-	// A member of the crew that is just writing its record can put a file back.
-	var err error
-	for range 20 {
-		if err = os.RemoveAll(d.dir); err == nil {
-			return nil
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	return err
 }

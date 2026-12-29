@@ -3,13 +3,8 @@ package voice
 // The numbers in this file were measured on 256 lines by as many speakers of the voice model, cut with the
 // durations that the model itself predicts (its Ceil node, which the runtime does not expose).
 
-// averageShape is the mean spectrum of a speaking voice in log10 per band.
-var averageShape = [len(bandEdges) - 1]float32{-0.10, -0.16, -0.38, -0.41, -0.46, -0.58}
-
-// stressLength is how much longer a stressed vowel is, on the log scale.
-const stressLength = 0.70
-
-var acoustics = [classes]acoustic{
+// readers are the sounds of the first voice model.
+var readers = sounds{runUp: "Yes, ", quiet: 0.02, average: [len(bandEdges) - 1]float32{-0.10, -0.16, -0.38, -0.41, -0.46, -0.58}, stress: 0.70, class: [classes]acoustic{
 	cSil: {mean: frame{-3.88, 0.05, -0.33, 0.34, 0.44, 0.41, 0.61, -0.70}, dev: frame{0.85, 0.67, 0.57, 0.70, 0.78, 0.85, 0.95, 1.00}},
 	cPB:  {mean: frame{-2.78, 0.36, -0.46, -0.41, -0.54, -0.53, -0.14, 0.40}, dev: frame{1.44, 0.28, 0.59, 1.09, 1.39, 1.42, 1.45, 2.03}, length: 1.42, spread: 0.38},
 	cM:   {mean: frame{-0.52, 0.39, -0.33, -0.93, -1.31, -1.91, -1.99, 0.07}, dev: frame{0.77, 0.27, 0.46, 0.79, 0.78, 0.95, 0.97, 0.98}, length: 1.33, spread: 0.36},
@@ -32,4 +27,4 @@ var acoustics = [classes]acoustic{
 	cI:   {mean: frame{-0.72, 0.18, 0.14, -0.74, -0.17, -0.13, -0.64, 0.03}, dev: frame{1.18, 0.38, 0.45, 0.83, 0.78, 0.85, 1.08, 1.15}, length: 1.49, spread: 0.55},
 	cO:   {mean: frame{-0.31, -0.00, 0.38, 0.55, -0.90, -0.95, -1.23, 0.38}, dev: frame{0.80, 0.35, 0.30, 0.62, 0.89, 0.90, 1.01, 1.03}, length: 1.58, spread: 0.45},
 	cU:   {mean: frame{-0.37, 0.12, 0.22, -0.48, -0.77, -0.93, -1.24, 0.02}, dev: frame{0.69, 0.45, 0.43, 0.86, 0.95, 0.93, 1.00, 1.01}, length: 1.43, spread: 0.59},
-}
+}}

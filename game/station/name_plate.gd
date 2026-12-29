@@ -82,14 +82,20 @@ func write(title: String, job: String, branch: String) -> void:
 static func shorten(text: String, font: Font, size: int, wide: float) -> String:
 	if font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x <= wide:
 		return text
-	var keep := text.length() - 1
-	while keep > 4:
+	# In halves: to measure a text whose letters this machine has to look for takes a while, and any program may set a title.
+	var best := text.left(3) + "\u2026"
+	var low := 5
+	var high := text.length() - 1
+	while low <= high:
+		var keep := (low + high) / 2
 		var head := ceili(keep * 0.5)
 		var cut := text.left(head).strip_edges(false, true) + "\u2026" + text.right(keep - head)
 		if font.get_string_size(cut, HORIZONTAL_ALIGNMENT_LEFT, -1, size).x <= wide:
-			return cut
-		keep -= 1
-	return text.left(3) + "\u2026"
+			best = cut
+			low = keep + 1
+		else:
+			high = keep - 1
+	return best
 
 func set_state(new_state: String, at_once := false) -> void:
 	state = new_state

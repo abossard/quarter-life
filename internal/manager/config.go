@@ -98,7 +98,7 @@ type setter func(c *Config, raw json.RawMessage) error
 var settings = map[string]map[string]setter{
 	"manager": {
 		"mode":         oneOf(func(c *Config) *string { return &c.Manager.Mode }, ModeAsk, ModeAgent, ModeBuiltin, ModeOff),
-		"harness":      word(func(c *Config) *string { return &c.Manager.Harness }, true),
+		"harness":      setHarness,
 		"command":      command,
 		"model":        word(func(c *Config) *string { return &c.Manager.Model }, true),
 		"effort":       word(func(c *Config) *string { return &c.Manager.Effort }, true),
@@ -340,6 +340,9 @@ func patchConfig(data []byte, section string, partial json.RawMessage) ([]byte, 
 		}
 		inner.set(key, raw)
 	}
+	if section == "manager" && patch.has("harness") && !patch.has("command") && outdated(inner) {
+		inner.remove("command")
+	}
 	raw, err := json.Marshal(inner)
 	if err != nil {
 		return nil, Config{}, err
@@ -359,6 +362,15 @@ func patchConfig(data []byte, section string, partial json.RawMessage) ([]byte, 
 		return nil, Config{}, refuse("bad_config", "%s.", c.unclear)
 	}
 	return b.Bytes(), cfg, err
+}
+
+// outdated says that the command in the settings starts another program than the harness that the person chose just now.
+func outdated(settings *object) bool {
+	var c Config
+	if !settings.has("harness") || !settings.has("command") || setHarness(&c, settings.vals["harness"]) != nil || c.Manager.Harness == "" {
+		return false
+	}
+	return command(&c, settings.vals["command"]) != nil || c.Manager.runs() != c.Manager.Harness
 }
 
 func (o *object) remove(key string) {

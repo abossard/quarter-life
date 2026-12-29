@@ -95,7 +95,7 @@ func _drive_bridge(bridge: Bridge, net: Node) -> String:
 		return "no hello from the game"
 	if not "token=a%20token" in bridge.peer.get_requested_url():
 		return "the token is not in " + bridge.peer.get_requested_url()
-	bridge.send({"type": "hello", "v": 1, "tuios": {"connected": true}, "voice": {"tts": false}})
+	bridge.send({"type": "hello", "v": 1, "tuios": {"connected": true}, "voice": {"tts": false}, "token": "the next"})
 	bridge.send({"type": "from the future", "x": null})
 	bridge.send({"type": "notice", "level": "info", "text": "The voices are ready.", "voice": {"tts": true, "stt": true}})
 	if not _until(net, bridge, func() -> bool: return _got("notice").size() == 1):
@@ -155,7 +155,28 @@ func _drive_bridge(bridge: Bridge, net: Node) -> String:
 		return "no second call"
 	if bridge.last("watch")["windows"] != ["a", "b"]:
 		return "watches %s" % [bridge.last("watch")["windows"]]
+	if not "token=the%20next" in bridge.peer.get_requested_url():
+		return "the first token opened the line, and the second call came with " + bridge.peer.get_requested_url()
+	if Store.hello.has("token") or _got("connected").any(func(h: Array) -> bool: return (h[1] as Dictionary).has("token")):
+		return "the whole game gets to see the token"
 	return ""
+
+## The bridge hands the token over on stdin, so this starts a game with a pipe there.
+func test_the_token_comes_on_stdin() -> String:
+	OS.set_environment("QUARTERLIFE_TOKEN", "from the environment")
+	var wrong := ""
+	for c: Array in [["--token-on-stdin", "a secret"], ["", "from the environment"]]:
+		var args := PackedStringArray(["--headless", "--path", ProjectSettings.globalize_path("res://"), "--script", "res://net/tests/token.gd", "--", c[0]])
+		var p := OS.execute_with_pipe(OS.get_executable_path(), args)
+		(p["stdio"] as FileAccess).store_line("a secret")
+		(p["stdio"] as FileAccess).flush()
+		var said := (p["stderr"] as FileAccess).get_line()
+		while said != "" and not said.begins_with("token"):
+			said = (p["stderr"] as FileAccess).get_line()
+		if said != "token '%s', then ''" % c[1]:
+			wrong = "with '%s' the game has %s" % [c[0], said]
+	OS.unset_environment("QUARTERLIFE_TOKEN")
+	return wrong
 
 func test_nobody_there() -> String:
 	var net: Node = NetScript.new()
@@ -173,6 +194,27 @@ func test_nobody_there() -> String:
 	if early > 0 or done.size() != 1 or done[0][1] != a or done[0][3]["code"] != "offline" or failed.size() != 1 or failed[0][1] != b:
 		return "%s %s" % [done, failed]
 	return ""
+
+## Keys have no answer, so somebody has to say that they are lost: once, not for every key.
+func test_lost_keys_are_told_once() -> String:
+	var net: Node = NetScript.new()
+	add_child(net)
+	net.set_process(false)
+	_listen(["notice"])
+	for c in "make":
+		net.term("w", c)
+	var first := _got("notice").size()
+	net.mode = "fixture"      # a line that is open again, and breaks again
+	net._fixture = preload("res://net/fixture.gd").new(net)
+	net._greet()
+	net.term("w", "a")
+	net.online = false
+	net.term("w", "b")
+	net.term("w", "c")
+	var told := _got("notice")
+	_deaf()
+	net.queue_free()
+	return "" if first == 1 and told.size() == 2 and told[0][1] == "warn" else "%d, then %s" % [first, told]
 
 func test_patience_ends() -> String:
 	var net: Node = NetScript.new()
@@ -241,7 +283,7 @@ func test_fixture_prompt() -> String:
 	_run(2.0)
 	if Store.prompts.has("w-deploy") == false or _got("prompt_status").size() != 1:
 		wrong = "deploy should wait: %s" % [_heard]
-	var id: String = Net.respond("w-deploy", "approve")
+	var id: String = Net.respond("w-deploy", "approve", "", [], Store.prompts.get("w-deploy", {}))
 	_run(0.5)
 	if Store.prompts.has("w-deploy") or Store.agent("w-deploy")["state"] != "working":
 		wrong = "approval did not work"

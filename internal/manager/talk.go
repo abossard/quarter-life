@@ -244,26 +244,25 @@ func (m *Manager) converse(u *turn) {
 			if f.state != "idle" && f.state != "done" && f.state != "unknown" {
 				break
 			}
-			if answer, ok := m.readAnswer(p, u.mark); ok {
+			answer, ok := m.readAnswer(p, u.mark)
+			// Without a transcript only the screen has the answer. Some time at rest after work means that the turn is
+			// over; a queued prompt is typed within two seconds.
+			if rests++; !ok && worked && rests > 6 {
+				answer, ok = m.readScreen(p, prompt), true
+			}
+			if ok {
 				m.do(func() {
 					if u.over {
 						return
 					}
 					line := short(answer, maxSpoken)
-					if line == "" || m.talk.heard(line) {
+					// What it wrote may be what it said a moment ago with speak, as the answer to something else that was open.
+					if line == "" || m.talk.answeredAt.After(sentAt) && m.talk.heard(line) {
 						line = m.talk.phrase("silent")
 					}
 					m.talk.end(u)
 					m.say(line, u.req, "normal")
 				})
-				return
-			}
-			// Without a transcript nothing says what the answer was. Some time at rest after work means that the turn is
-			// over; a queued prompt is typed within two seconds.
-			if rests++; worked && rests > 6 {
-				line := ""
-				m.do(func() { line = m.talk.phrase("silent") })
-				finish(line)
 				return
 			}
 		}
@@ -310,6 +309,16 @@ func (m *Manager) readAnswer(p *post, mark string) (string, bool) {
 	ctx, cancel := context.WithTimeout(m.ctx, callTimeout)
 	defer cancel()
 	return m.o.Daemon.Answer(ctx, p.Session, p.Window, "(note "+mark+")")
+}
+
+// readScreen gives what stands on the screen of the hired agent after prompt.
+func (m *Manager) readScreen(p *post, prompt string) string {
+	if p == nil {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(m.ctx, callTimeout)
+	defer cancel()
+	return m.o.Daemon.OnScreen(ctx, p.Session, p.Window, prompt)
 }
 
 // takeBack drops a prompt that the agent never got, so that it does not answer hours later.

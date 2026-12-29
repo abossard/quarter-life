@@ -19,6 +19,7 @@ var floors: Array[KeepFloor] = []
 var core := CoreShaft.new()
 var lift := KeepLift.new()
 var gatehouse := Gatehouse.new()
+var office := ManagerOffice.new()   ## what stands in the office behind the hall
 var forecourt := Forecourt.new()
 var environment: Environment
 ## Whose eyes decide what is drawn. The active camera when it is not set.
@@ -31,6 +32,7 @@ var _built := false
 var _room_now := ""
 var _floor_now := NOWHERE
 var _mood_key := "?"
+var _painted := {}          ## session -> what its door says and in which colours
 var _mood_node: Node
 var _tick := 0
 var _stale_directory := true
@@ -58,6 +60,8 @@ func build() -> void:
 	await _stage("Hanging the castle door", 0.33, "two leaves, one opinion")
 	add_child(gatehouse)
 	gatehouse.build()
+	add_child(office)
+	office.build(plan)
 	await _stage("Letting the night in", 0.36, "moor, ravine, moon")
 	add_child(forecourt)
 	forecourt.build(count)
@@ -80,6 +84,13 @@ func build() -> void:
 		await get_tree().process_frame
 	_connect()
 	_built = true
+	# TUIOS went on while all this was being built.
+	for s: Dictionary in sessions:
+		if not _rooms.has(s["id"]):
+			plan.remove(s["id"])
+	for id: String in _rooms.keys():
+		if Store.sessions.has(id):
+			_catch_up(id)
 	refresh_signs()
 	_update_view(true)
 	await _stage("Lighting the torches", 0.99, "mind the quarter")
@@ -92,8 +103,7 @@ func _stage(stage: String, fraction: float, detail: String) -> void:
 	await get_tree().process_frame
 
 func _name_of(s: Dictionary) -> String:
-	var label: String = str(s.get("label", ""))
-	return KeepSigns.clean(label if label != "" else str(s.get("name", "a room")))
+	return KeepSigns.clean(Looks.name_of(s))
 
 func _floor_detail(i: int) -> String:
 	var names: Array[String] = []
@@ -154,7 +164,14 @@ func _new_room(s: Dictionary, storey: int, slot: String) -> Room:
 	var room := RoomFactory.create(s, Palette.theme_for(str(s.get("name", s["id"])), taken))
 	add_child(room)
 	room.global_transform = floors[storey].global_transform * KeepFloor.slot_transform(slot)
+	_follow_mood(room)
 	return room
+
+## The air follows a room that changes while the person is in it.
+func _follow_mood(room: Room) -> void:
+	room.mood_changed.connect(func(seconds: float) -> void:
+		if _mood_key == "room:" + str(room.session.get("id", "")):
+			_set_mood(room.mood(), seconds))
 
 func _hide_room(id: String, room: Room) -> void:
 	room.set_visible_for_player(false)
@@ -162,7 +179,9 @@ func _hide_room(id: String, room: Room) -> void:
 
 func _navigate(f: KeepFloor) -> void:
 	if f.index == 0:
-		f.bake_navigation(KeepFloor.rect_faces(Rect2(-4.4, 13.0, 8.8, 21.0), 0.0), gatehouse.obstacles() + [[Vector3.ZERO, Vector2(7.8, 7.8), Basis.IDENTITY], [Vector3(-6.6, 0, 0), Vector2(3.0, 3.1), Basis.IDENTITY], [Vector3(-3.3, 0, 13.9), Vector2(1.5, 0.8)], [Vector3(3.3, 0, 13.9), Vector2(1.5, 0.8)]])
+		var ground := KeepFloor.rect_faces(Rect2(-4.4, 13.0, 8.8, 21.0), 0.0)
+		ground.append_array(OfficeShell.floor_faces())
+		f.bake_navigation(ground, gatehouse.obstacles() + office.obstacles() + [[Vector3.ZERO, Vector2(7.8, 7.8), Basis.IDENTITY], [Vector3(-6.6, 0, 0), Vector2(3.0, 3.1), Basis.IDENTITY], [Vector3(-3.3, 0, 13.9), Vector2(1.5, 0.8)], [Vector3(3.3, 0, 13.9), Vector2(1.5, 0.8)]])
 	else:
 		f.bake_navigation()
 
@@ -183,6 +202,8 @@ func room_at(pos: Vector3) -> Room:
 	return null
 
 func station(window_id: String) -> Workstation:
+	if window_id == "manager":
+		return office.desk
 	var r := room(Store.window(window_id).get("session", ""))
 	return r.station(window_id) if r else null
 
@@ -252,6 +273,8 @@ func _update_view(all := false) -> void:
 	var deep := here != null and (here.global_transform.affine_inverse() * pos).z < -3.0
 	forecourt.visible = outside or (gate and at == 0 and not alone)
 	gatehouse.visible = outside or hall or (at == 0 and not alone)
+	# Through the door of the hall one sees the office from the hall and from the arch at the end of the gallery only.
+	office.visible = hall or (outside and gate) or (gatehouse.visible and pos.z > 6.0 and absf(pos.x) < 9.0)
 	var inside := (not outside or gate) and not alone
 	core.visible = inside
 	lift.visible = inside
@@ -313,12 +336,15 @@ func _choose_mood(key: String, here: Room) -> void:
 		mood = Forecourt.MOOD
 	elif here:
 		mood = here.mood()
+	_set_mood(mood, 0.0 if first else 1.4)
+
+func _set_mood(mood: Dictionary, seconds: float) -> void:
 	# The tweens of the last change go with their node.
 	if _mood_node:
 		_mood_node.queue_free()
 	_mood_node = Node.new()
 	add_child(_mood_node)
-	Moods.set_mood(environment, mood, 0.0 if first else 1.4, _mood_node)
+	Moods.set_mood(environment, mood, seconds, _mood_node)
 
 ## Nobody should get below the keep. If they do, they find themselves in front of the nearest arch.
 func _catch_the_fallen() -> void:
@@ -339,8 +365,9 @@ func _connect() -> void:
 	Bus.session_changed.connect(_on_session_changed)
 	Bus.window_added.connect(_on_window_added)
 	Bus.window_removed.connect(_on_window_removed)
-	Bus.window_changed.connect(func(w: Dictionary) -> void: _touch(w.get("session", "")))
+	Bus.window_changed.connect(_on_window_changed)
 	Bus.agent_changed.connect(_on_agent_changed)
+	Bus.look_changed.connect(_on_look_changed)
 
 func _on_session_changed(s: Dictionary) -> void:
 	var id: String = s["id"]
@@ -355,11 +382,23 @@ func _on_session_changed(s: Dictionary) -> void:
 		r.call("apply_session", s)
 	else:
 		r.session = s
-	var p := portal(id)
-	var restyled := p.accent != Palette.accent_of(s)
-	p.restyle(s)
-	if restyled:
-		floors[floor_of(id)].dress()
+	_repaint(s)
+
+## The room does its own part, see Director. Here: what one sees of it from outside.
+func _on_look_changed(id: String, _look: Dictionary, _by: String) -> void:
+	if _rooms.has(id) and not _busy.has(id):
+		_repaint(Store.session(id))
+
+func _repaint(s: Dictionary) -> void:
+	var p := portal(s["id"])
+	var look := Looks.of(s)
+	var recoloured := p.accent != Looks.accent_of(s)
+	var writing := [_name_of(s), Looks.small_line(s), look["theme"], Looks.accent_of(s), s.get("label"), s.get("space")]
+	if _painted.get(s["id"]) != writing:
+		_painted[s["id"]] = writing
+		p.restyle(s, look["theme"] if look["theme"] != "" else (_rooms[s["id"]] as Room).own_theme)
+	if recoloured:
+		floors[floor_of(s["id"])].dress()
 	refresh_signs()
 
 func _on_window_added(w: Dictionary) -> void:
@@ -373,9 +412,20 @@ func _on_window_removed(window_id: String, session_id: String) -> void:
 	if _rooms.has(session_id):
 		(_rooms[session_id] as Room).remove_window(window_id)
 
+func _on_window_changed(w: Dictionary) -> void:
+	_touch(w.get("session", ""))
+	_ask_for_desk(w["id"])
+
+## A window that waits for a desk has another title now, or somebody works in it.
+func _ask_for_desk(window_id: String) -> void:
+	var id: String = Store.window(window_id).get("session", "")
+	if _rooms.has(id) and not _busy.has(id) and (_rooms[id] as Room).station(window_id) == null:
+		_fit(id)
+
 func _on_agent_changed(window_id: String, agent: Dictionary, previous: String) -> void:
 	var id: String = Store.window(window_id).get("session", "")
 	_touch(id)
+	_ask_for_desk(window_id)
 	var state: String = agent.get("state", "")
 	if state != previous and state in ["needs_input", "errored"]:
 		core.surge(Palette.state_color(state))
@@ -388,13 +438,24 @@ func _touch(session_id: String) -> void:
 	core.refresh_pulses()
 	_stale_directory = true
 
-## Gives every window of a room its station; a room that is full is built again.
+## Gives every window of a room its station; a room that is full is built again, unless it has the most desks already.
 func _fit(id: String) -> void:
+	if not _fits(id):
+		_rebuild(id)
+
+func _fits(id: String) -> bool:
+	return (_rooms[id] as Room).keep_up(Store.session(id).get("windows", []))
+
+## A room was built from what the daemon said when the work began. Whatever it said since is done now.
+func _catch_up(id: String) -> void:
+	var s := Store.session(id)
 	var r: Room = _rooms[id]
-	for w: Dictionary in Store.session(id).get("windows", []):
-		if r.station(w["id"]) == null and r.add_window(w) == null:
-			_rebuild(id)
-			return
+	r.restyle(Store.look(id))
+	if r.session != s:
+		r.apply_session(s)
+	_painted.erase(id)
+	_repaint(s)
+	_fit(id)
 
 ## Starts whatever is needed so that the keep has the rooms that the daemon has sessions. Safe to call at any time.
 func _reconcile() -> void:
@@ -416,31 +477,32 @@ func _open(id: String) -> void:
 	var p: RoomPortal = floors[at[0]].portals[at[1]]
 	while p.mode != RoomPortal.Mode.FREE:
 		await get_tree().create_timer(0.3).timeout
+	if Store.sessions.has(id):
+		s = Store.session(id)
 	var r := _new_room(s, at[0], at[1])
 	r.set_visible_for_player(false)
 	p.assign(s, r.theme)
 	await r.build()
 	_hide_room(id, r)
 	_rooms[id] = r
-	_fit_quietly(id)
+	if Store.sessions.has(id):
+		_fits(id)
 	floors[at[0]].dress()
 	room_opened.emit(id)
 	await p.open_with_ceremony()
 	_settle(id)
 
-## Windows that came while the room was being built.
-func _fit_quietly(id: String) -> void:
-	var r: Room = _rooms[id]
-	for w: Dictionary in Store.session(id).get("windows", []):
-		if r.station(w["id"]) == null:
-			r.add_window(w)
-
 func _close(id: String) -> void:
 	_busy[id] = true
 	var p := portal(id)
 	var r: Room = _rooms[id]
-	await _clear_out(r, p)
+	var gone := func() -> bool: return not Store.sessions.has(id) or plan.has_moved(Store.session(id))
+	if not await _clear_out(r, p, gone):
+		_settle(id)        # it came back while somebody was still inside
+		return
 	await p.seal_with_ceremony()
+	for body in _people_in(r):
+		body.call("place", door_transform(id))
 	_rooms.erase(id)
 	_shown.erase(id)
 	var storey := floor_of(id)
@@ -458,17 +520,20 @@ func _rebuild(id: String) -> void:
 	_busy[id] = true
 	var p := portal(id)
 	var old: Room = _rooms[id]
-	await _clear_out(old, p)
-	p.lock()
-	while p.open_amount > 0.0:
-		await get_tree().process_frame
+	var too_small := func() -> bool: return not Store.sessions.has(id) or not _fits(id)
+	if not await _clear_out(old, p, too_small):
+		_settle(id)        # somebody inside, and meanwhile a window closed
+		return
 	if not Store.sessions.has(id):
 		_busy.erase(id)
 		_reconcile()
 		return
 	var at := plan.place_of(id)
-	var r := RoomFactory.create(Store.session(id), old.theme)
+	while old.is_restyling():
+		await old.settled
+	var r := RoomFactory.create(Store.session(id), old.own_theme)
 	add_child(r)
+	_follow_mood(r)
 	r.set_visible_for_player(false)
 	r.global_transform = old.global_transform
 	await r.build()
@@ -476,27 +541,46 @@ func _rebuild(id: String) -> void:
 	_rooms[id] = r
 	old.queue_free()
 	room_rebuilt.emit(id)
-	p.assign(Store.session(id), r.theme)
+	p.assign(Store.session(id) if Store.sessions.has(id) else r.session, r.theme)
 	p.go_live()
 	floors[at[0]].dress()
 	_settle(id)
 
-## The room is ready. Whatever the daemon said about it meanwhile is done now.
+## The room is ready.
 func _settle(id: String) -> void:
 	_busy.erase(id)
 	_touch(id)
 	_reconcile()
 	if _rooms.has(id) and not _busy.has(id) and Store.sessions.has(id):
-		_fit(id)
+		_catch_up(id)
 
-## Nobody is walled in: the door stays open until the person has left.
-func _clear_out(r: Room, p: RoomPortal) -> void:
-	while _room_now != "" and _room_now == r.session["id"]:
-		p.held_open = true
-		p.hail(true)
-		await get_tree().create_timer(0.4).timeout
-	p.held_open = false
-	p.hail(false)
+## Shuts the door of a room with nobody in it: it stays open until the person has left, and opens again for one who slips in
+## while it shuts. False when there is no need any more; then the door is as it was.
+func _clear_out(r: Room, p: RoomPortal, needed: Callable) -> bool:
+	while true:
+		while _is_somebody_in(r):
+			p.held_open = true
+			p.hail(true)
+			await get_tree().create_timer(0.4).timeout
+			if not needed.call():
+				p.held_open = false
+				p.hail(false)
+				return false
+		p.held_open = false
+		p.hail(false)
+		p.lock()
+		while p.open_amount > 0.0:
+			await get_tree().process_frame
+		if not _is_somebody_in(r):
+			return true
+		p.go_live()
+	return true
+
+func _is_somebody_in(r: Room) -> bool:
+	return (_room_now != "" and _room_now == r.session["id"]) or not _people_in(r).is_empty()
+
+func _people_in(r: Room) -> Array[Node]:
+	return get_tree().get_nodes_in_group("player").filter(func(n: Node) -> bool: return n.has_method("place") and room_at((n as Node3D).global_position) == r)
 
 ## New storeys on top, when the plan has more than the keep.
 func _grow() -> void:
@@ -519,7 +603,7 @@ func refresh_signs() -> void:
 		for slot: String in ["S1", "S2"]:
 			if f.index > 0:
 				var id: String = plan.storeys[f.index].slots.get(slot, "")
-				forecourt.set_window(f.index, slot, Palette.accent_of(Store.session(id)), id != "")
+				forecourt.set_window(f.index, slot, Looks.accent_of(Store.session(id)), id != "")
 	lift.set_storeys(floors.size(), _titles())
 	core.refresh_pulses()
 	_stale_directory = true

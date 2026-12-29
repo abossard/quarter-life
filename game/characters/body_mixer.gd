@@ -13,6 +13,7 @@ const UPPER_BONES: Array[String] = ["Bip01 Spine1", "Bip01 Spine2", "Bip01 Neck"
 var tree := AnimationTree.new()
 var base_clip := &""
 var upper_clip := &""
+var pace := 1.0           ## of everything that play and upper start; old people move slower
 
 var _library: AnimationLibrary
 var _root := AnimationNodeBlendTree.new()
@@ -127,11 +128,11 @@ func _start(layer: StringName, slots: Array, id: StringName, fade: float, rate: 
 			slot = s
 	_live[layer] = slot
 	(_nodes[slot] as AnimationNodeAnimation).animation = id
-	_send("parameters/%s_rate/scale" % slot, rate)
+	_send("parameters/%s_rate/scale" % slot, rate * pace)
 	tree.set("parameters/%s_seek/seek_request" % slot, from)
 	_fade[layer] = 0.0
 	_fade_rate[layer] = 1.0 / maxf(fade, 0.001)
-	return (length(id) - from) / maxf(rate, 0.01)
+	return (length(id) - from) / maxf(rate * pace, 0.01)
 
 ## Raises the live slot along a smooth curve and lowers the others in proportion, so that the sum stays 1.
 func _step(layer: StringName, slots: Array, delta: float) -> void:

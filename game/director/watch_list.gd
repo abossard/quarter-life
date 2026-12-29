@@ -40,6 +40,10 @@ func visible_windows() -> Array:
 				ranked.append([_d.ears.rank(at), ws.window_id])
 	ranked.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
 	var out: Array = []
+	# The manager's pane is in no room and in no session.
+	var office := _d.level.station("manager")
+	if office and Store.manager.get("mode", "") == "agent" and me.distance_to(office.global_position) < FAR and absf(office.global_position.y - me.y) < 4.5:
+		ranked.push_front([0.0, "manager"])
 	for w: String in [_terminal, _focus, _d.talk.partner]:
 		if w != "" and Store.windows.has(w):
 			out.append(w)

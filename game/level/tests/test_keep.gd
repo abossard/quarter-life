@@ -291,6 +291,48 @@ func test_a_full_room_is_rebuilt() -> String:
 func _with(ids: Array) -> Dictionary:
 	return {"type": "world", "rev": 2, "sessions": ids.map(func(i: int) -> Dictionary: return _session(i))}
 
+## The largest room has twenty desks. What comes after that waits on a board, and the room is left alone.
+func test_the_largest_room_is_not_rebuilt_again_and_again() -> String:
+	var level: Level = await _alone(2)
+	var built := {"n": 0}
+	level.room_rebuilt.connect(func(_id: String) -> void: built["n"] += 1)
+	var world := _world(2)
+	for i in range(1, 23):
+		world["sessions"][0]["windows"].append({"id": "t0-w%d" % i, "session": "t0", "title": "sh", "kind": "shell"})
+	Store.apply_world(world)
+	await _until(func() -> bool: return built["n"] > 0, 60.0)
+	await _until(func() -> bool: return built["n"] > 1, 3.0)
+	var r := level.room("t0")
+	var wrong := ""
+	if built["n"] != 1 or r.stations().size() != RoomLayout.MOST or r.layout.left_over.size() != 3:
+		wrong = "built %d times, %d desks, %d wait" % [built["n"], r.stations().size(), r.layout.left_over.size()]
+	await _drop(level)
+	return wrong
+
+## Who gives a room a name, a colour or another theme sees it from the corridor as well.
+func test_a_look_shows_outside() -> String:
+	var level: Level = await _alone(3)
+	var id := "t1"
+	var p := level.portal(id)
+	var theme := level.room(id).own_theme
+	var other := "foundry" if theme != "foundry" else "archive"
+	Store.apply_look(id, {"theme": other, "accent": "#46E3B7", "name": "Lab of Last Resort", "motto": "Try turning it off"}, "person")
+	var wrong := ""
+	if p.accent != Color("#46E3B7") or p.theme != other:
+		wrong = "the door has %s and %s" % [p.accent, p.theme]
+	var words := PackedStringArray()
+	for m: MeshInstance3D in p.find_children("*", "MeshInstance3D", true, false):
+		if m.mesh is TextMesh and not m.is_queued_for_deletion():
+			words.append((m.mesh as TextMesh).text)
+	for part: String in ["Last Resort", "Name 1", "Try turning it off"]:
+		if not "\n".join(words).to_lower().contains(part.to_lower()):
+			wrong = "the door says %s" % [words]
+	Store.apply_look(id, {}, "person")
+	if p.accent != Color("#ffaa55") or p.theme != theme:
+		wrong = "an empty look left %s and %s" % [p.accent, p.theme]
+	await _drop(level)
+	return wrong
+
 func test_nobody_falls_out_of_the_square() -> String:
 	var level: Level = await _common()
 	var wrong := ""

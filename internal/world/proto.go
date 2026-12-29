@@ -228,10 +228,11 @@ type Mail struct {
 	At      int64  `json:"at"`
 }
 
-// Option is one numbered answer.
+// Option is one numbered answer. A lasting one may allow more than this one time.
 type Option struct {
-	N     int    `json:"n"`
-	Label string `json:"label"`
+	N       int    `json:"n"`
+	Label   string `json:"label"`
+	Lasting bool   `json:"lasting,omitempty"`
 }
 
 // Risk is a risk rule that a call matched.
@@ -240,7 +241,8 @@ type Risk struct {
 	Why  string `json:"why"`
 }
 
-// Prompt is what a blocked agent waits on. With Open false it is gone.
+// Prompt is what a blocked agent waits on. With Open false it is gone. PromptID stands for all that there is to read
+// and to press, see openPrompt.seal, and Always says what approve_always allows from now on.
 type Prompt struct {
 	Type      string   `json:"type"`
 	Window    string   `json:"window"`
@@ -250,6 +252,7 @@ type Prompt struct {
 	Lines     []string `json:"lines"`
 	Options   []Option `json:"options"`
 	Actions   []string `json:"actions"`
+	Always    []string `json:"always"`
 	PromptID  string   `json:"prompt_id"`
 	RequestID string   `json:"request_id"`
 	Risk      []Risk   `json:"risk"`

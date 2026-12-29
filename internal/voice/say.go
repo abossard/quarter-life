@@ -21,6 +21,11 @@ const (
 // Say speaks text that Speakable has cleaned. voice is a speaker number, or Announcer.
 // It returns as soon as the sentence in progress is done if ctx ends.
 func (e *Engine) Say(ctx context.Context, text string, voice int) (*Speech, error) {
+	return e.SayAs(ctx, text, voice, Manner{})
+}
+
+// SayAs is Say in a certain manner. The announcer has their own, whatever it says.
+func (e *Engine) SayAs(ctx context.Context, text string, voice int, manner Manner) (*Speech, error) {
 	text = clip(strings.Join(strings.Fields(text), " "), maxLine)
 	if !hasSpeech(text) {
 		return nil, ErrNothingToSay
@@ -29,7 +34,16 @@ func (e *Engine) Say(ctx context.Context, text string, voice int) (*Speech, erro
 		return nil, err
 	}
 	m := memberOf(voice)
-	key := lineKey{m.id, voice == Announcer, text}
+	if m.id >= accentBase {
+		if s, _, _, _ := e.accents.get(); s != stateReady {
+			m = standIn(m)
+		}
+	}
+	if voice == Announcer {
+		manner = Manner{}
+	}
+	how := manner.delivery()
+	key := lineKey{m.id, voice == Announcer, how, text}
 	if s := e.lines.get(key); s != nil {
 		return s, nil
 	}
@@ -42,6 +56,15 @@ func (e *Engine) Say(ctx context.Context, text string, voice int) (*Speech, erro
 		return nil, ErrOff
 	}
 
+	if m.id >= accentBase && !e.wakeAccents() {
+		m = standIn(m)
+		key.speaker = m.id
+	}
+	known := &readers
+	if m.id >= accentBase {
+		known = &accented
+	}
+	m.speed *= how.speed
 	var pcm []float32
 	var mouth []Viseme
 	rate, gap := 0, 0
@@ -55,14 +78,14 @@ func (e *Engine) Say(ctx context.Context, text string, voice int) (*Speech, erro
 			return nil, err
 		}
 		rate = r
-		samples = trimSilence(samples, rate)
+		samples = trimSilence(samples, rate, known.quiet)
 		if voice == Announcer {
 			samples = announce(samples, rate)
 		}
 		pcm = append(pcm, make([]float32, gap*rate/1000)...)
-		mouth = joinVisemes(mouth, visemes(said, samples, rate), len(pcm)*1000/rate)
-		pcm = append(pcm, samples...)
-		gap = p.pause
+		mouth = joinVisemes(mouth, known.visemes(said, samples, rate), len(pcm)*1000/rate)
+		pcm = append(pcm, how.colour(samples, rate, uint64(m.id))...)
+		gap = int(float32(p.pause) / how.speed)
 	}
 	s := &Speech{PCM: finish(pcm, rate), Rate: rate, Spoken: text, Visemes: mouth}
 	e.lines.put(key, s)
@@ -75,7 +98,20 @@ func (e *Engine) speakOnce(said string, m member) ([]float32, int, error) {
 	if e.voice == nil || e.ctx.Err() != nil {
 		return nil, 0, ErrOff
 	}
-	return e.voice.speak(said, m.id, m.speed)
+	if v, ok := e.voice.(*systemVoice); ok { // it needs no help
+		return v.speak(said, m.id, m.speed)
+	}
+	if m.id < accentBase {
+		return readers.speak(e.voice, said, m.id, m.speed)
+	}
+	if e.accentVoice == nil {
+		return nil, 0, ErrOff
+	}
+	x, rate, err := accented.speak(e.accentVoice, said, m.id-accentBase, m.speed)
+	if err != nil {
+		return nil, 0, err
+	}
+	return shortenPauses(x, rate, accented.quiet, longestPause), rate, nil
 }
 
 type phrase struct {
@@ -157,6 +193,7 @@ type lineCache struct {
 type lineKey struct {
 	speaker  int
 	announce bool
+	how      delivery
 	text     string
 }
 

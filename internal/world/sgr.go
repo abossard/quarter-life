@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
 type rgb [3]uint8
@@ -103,7 +104,7 @@ func reduce(content string) string {
 	var out strings.Builder
 	out.Grow(len(content))
 	var st style
-	lines := strings.Split(strings.ReplaceAll(content, "\r", ""), "\n")
+	lines := strings.Split(strings.ReplaceAll(strings.ToValidUTF8(content, ""), "\r", ""), "\n")
 	for i, l := range lines {
 		if i > 0 {
 			out.WriteByte('\n')
@@ -121,8 +122,9 @@ type run struct {
 
 func reduceLine(out *strings.Builder, l string, st style) style {
 	var runs []run
+	marks := 0
 	add := func(text string) {
-		if text = visible(text); text == "" {
+		if text, marks = cells(text, marks); text == "" {
 			return
 		}
 		if st.conceal {
@@ -174,6 +176,31 @@ func reduceLine(out *strings.Builder, l string, st style) style {
 		out.WriteString("\x1b[0m")
 	}
 	return st
+}
+
+// maxMarks is how many marks one character of a screen may carry. No language needs more. The game draws every
+// different stack once and keeps it, so a page of endless stacks is an attack on it.
+const maxMarks = 4
+
+// cells is visible for a screen, where the characters after one stand in their columns only when it is still there.
+// So what draws as a blank stays, and the private characters that prompts use as icons, and what joins several emoji
+// into one or keeps two letters of an Indian script apart. marks is how many the last character of the line has so far.
+func cells(s string, marks int) (string, int) {
+	return strings.Map(func(r rune) rune {
+		switch {
+		case r == 0x200c, r == 0x200d, r >= 0xe0020 && r <= 0xe007f: // The joiners, and the letters in the flags of regions.
+			return r
+		case unicode.IsControl(r), unicode.In(r, unicode.Cf, unicode.Zl, unicode.Zp):
+			return -1
+		case unicode.In(r, unicode.Mn, unicode.Me):
+			if marks++; marks > maxMarks {
+				return -1
+			}
+			return r
+		}
+		marks = 0
+		return r
+	}, s), marks
 }
 
 // plainer keeps the style before a blank when the blank would look the same in it.

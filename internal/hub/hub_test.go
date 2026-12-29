@@ -260,17 +260,74 @@ func TestOnlyTheGameGetsIn(t *testing.T) {
 	if _, status, err := r.dial(r.hub.Token(), nil); err == nil || status != http.StatusConflict {
 		t.Errorf("a second game: %d, %v", status, err)
 	}
-	_ = first.c.Close(websocket.StatusNormalClosure, "")
-	for deadline := time.Now().Add(10 * time.Second); ; time.Sleep(10 * time.Millisecond) {
-		c, _, err := r.dial(r.hub.Token(), nil)
-		if err == nil {
-			_ = c.CloseNow()
-			break
-		}
+	first.leave(r)
+	r.play(t)
+}
+
+// leave ends the connection and waits until the seat is free again.
+func (p player) leave(r *rig) {
+	p.t.Helper()
+	_ = p.c.CloseNow()
+	for deadline := time.Now().Add(10 * time.Second); !r.hub.seat.TryLock(); time.Sleep(10 * time.Millisecond) {
 		if time.Now().After(deadline) {
-			t.Fatalf("no game gets in after the first one left: %v", err)
+			p.t.Fatal("the seat stays taken")
 		}
 	}
+	r.hub.seat.Unlock()
+}
+
+// Whoever reads the token of a game that is there already, in its environment or in a file, gets nowhere with it.
+func TestATokenOpensOneConnection(t *testing.T) {
+	r := newRig(t)
+	stolen := r.hub.Token()
+	refused := func(when, token string) {
+		t.Helper()
+		if _, status, err := r.dial(token, nil); err == nil || status != http.StatusUnauthorized {
+			t.Errorf("%s: %d, %v", when, status, err)
+		}
+	}
+	with := func(token string) player {
+		t.Helper()
+		c, _, err := r.dial(token, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return player{t, c}
+	}
+
+	// A line that breaks before the game said anything: it cannot know the next token, so the first one still counts.
+	p := with(stolen)
+	unheard, _ := p.until("hello")["token"].(string)
+	p.leave(r)
+	select {
+	case <-r.hub.Met():
+		t.Error("the token counts as used, but nobody said hello")
+	default:
+	}
+
+	p = with(stolen)
+	next, _ := p.until("hello")["token"].(string)
+	if next == "" || next == stolen || next == unheard {
+		t.Fatalf("the next token is %q after %q and %q", next, stolen, unheard)
+	}
+	p.send(`{"type":"hello","v":1,"client":"test"}`)
+	select {
+	case <-r.hub.Met():
+	case <-time.After(10 * time.Second):
+		t.Fatal("nobody hears that the token was used")
+	}
+	refused("the first token while the game is there", stolen)
+	p.leave(r)
+	refused("the first token after the game left", stolen)
+	refused("a token that nobody got to use", unheard)
+
+	p = with(next)
+	if again := p.until("hello")["token"]; again == next || again == "" {
+		t.Errorf("the token after that is %q", again)
+	}
+	p.leave(r)
+	p = with(next) // It said nothing either.
+	p.leave(r)
 }
 
 func TestConversation(t *testing.T) {

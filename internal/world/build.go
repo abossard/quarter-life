@@ -24,16 +24,6 @@ const (
 	frame = 2
 )
 
-// harnessLabels are the display names of the harnesses that tuios knows.
-var harnessLabels = map[string]string{
-	"aider": "Aider", "amp": "Amp", "antigravity": "Antigravity", "claude-code": "Claude Code", "cline": "Cline",
-	"codex": "Codex", "copilot": "GitHub Copilot", "crush": "Crush", "cursor-agent": "Cursor Agent", "devin": "Devin",
-	"droid": "Droid", "gemini-cli": "Gemini CLI", "goose": "goose", "grok": "Grok", "hermes": "Hermes",
-	"kilo": "Kilo Code", "kimi": "Kimi", "kiro": "Kiro", "letta": "Letta", "maki": "Maki", "omh": "Oh My Hermes",
-	"omp": "oh-my-pi", "opencode": "opencode", "pi": "Pi", "qoder": "Qoder", "qwen": "Qwen Code", "rovo": "Rovo CLI",
-	"vibe": "Mistral Vibe",
-}
-
 // shells are the programs that only offer a prompt.
 var shells = map[string]bool{
 	"sh": true, "bash": true, "zsh": true, "fish": true, "dash": true, "ksh": true, "tcsh": true, "csh": true,
@@ -95,6 +85,11 @@ func (b *builder) build() (sessions []Session, own *Agent) {
 	sessions = make([]Session, 0, len(b.sessions))
 	live := map[string]bool{}
 	_, desk, _ := b.keeper.Pane()
+	names := make(map[string]string, len(b.sessions))
+	for _, s := range b.sessions {
+		names[s.ID] = s.Name
+	}
+	b.keeper.Rooms(names)
 	for _, s := range b.sessions {
 		all := b.windowsOf(s.Name)
 		for _, w := range b.windows[s.Name] {
@@ -342,7 +337,7 @@ func (b *builder) buildAgent(a tuios.Agent) Agent {
 }
 
 func harnessLabel(id string) string {
-	if label, ok := harnessLabels[id]; ok {
+	if label := manager.HarnessLabel(id); label != "" {
 		return label
 	}
 	if line(id, maxName) == "" {

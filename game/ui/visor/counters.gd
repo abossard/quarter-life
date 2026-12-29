@@ -37,6 +37,9 @@ func _process(delta: float) -> void:
 
 func _draw() -> void:
 	var base := Vector2(40, size.y - 40)
+	if tight():
+		_small(Vector2(24, size.y - 24))
+		return
 	var names := ["WORKING", "WAITING", "FAILED"]
 	var colors := [Glass.ORANGE, Palette.state_color("needs_input"), Glass.RED]
 	for i in 3:
@@ -44,18 +47,30 @@ func _draw() -> void:
 		var live: bool = _n[i] > 0
 		var c: Color = colors[i] if live else Glass.FAINT
 		if live and i > 0:
-			c = Glass.fade(c, 0.72 + 0.28 * sin(_time * 5.0))
+			c = Glass.fade(c, Glass.beat(5.0, 0.44))
 		if _flash[i] > 0.0:
 			draw_rect(Rect2(x - 8, base.y - 74, CELL - 14, 84), Glass.fade(colors[i], 0.22 * _flash[i]))
 		Glass.text(self, Glass.RAJ_BOLD, Vector2(x + 36, base.y - 16), str(_n[i]), 64, c)
 		Glass.text(self, Glass.RAJ, Vector2(x, base.y + 8), names[i], 20, Glass.DIM if live else Glass.FAINT)
 		var icon := Vector2(x + 14, base.y - 38)
-		match i:
-			0: _cog(icon, c, _time * 1.4 if live else 0.0)
-			1: _hand(icon, c)
-			2: _bolt(icon, c)
+		_icon(i, icon, c, live)
 	draw_line(Vector2(base.x, base.y + 18), Vector2(base.x + CELL * 3 - 26, base.y + 18), Glass.FAINT, 1.5, true)
 	draw_line(Vector2(base.x, base.y + 18), Vector2(base.x + 46, base.y + 18), Glass.ORANGE, 3.0, true)
+
+func _icon(i: int, at: Vector2, c: Color, live: bool) -> void:
+	match i:
+		0: _cog(at, c, _time * 1.4 if live and not Settings.calm else 0.0)
+		1: _hand(at, c)
+		2: _bolt(at, c)
+
+## Icon and number only, for large text on a small glass.
+func _small(at: Vector2) -> void:
+	for i in 3:
+		var live: bool = _n[i] > 0
+		var c: Color = [Glass.ORANGE, Palette.state_color("needs_input"), Glass.RED][i] if live else Glass.FAINT
+		_icon(i, at + Vector2(14, -12), c, live)
+		Glass.text(self, Glass.RAJ_BOLD, at + Vector2(36, 0), str(_n[i]), 36, c)
+		at.x += 88.0
 
 func _cog(at: Vector2, c: Color, turn: float) -> void:
 	draw_arc(at, 9, 0, TAU, 24, c, 3.4, true)

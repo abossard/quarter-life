@@ -12,9 +12,9 @@ func build() -> void:
 		spot(Vector3(x + 1.8, 3.2, 2.6), Vector3(x, 1.1, 0), Color("#FFD9A8"), 7.0, 40.0)
 		spot(Vector3(x - 2.4, 2.8, 2.0), Vector3(x, 1.2, 0), Palette.TORCH, 4.0, 40.0, false)
 		spot(Vector3(x, 3.4, -3.0), Vector3(x, 1.2, 0), Palette.MOON, 7.0, 40.0, false)
-	await CharacterFactory.preload_for(["medical_male_03", "pilot_female_01", "business_female_02", "construction_male_05", "male_adult_12", "business_male_04", "medical_male_01", "medical_female_03", "delivery_male_01"])
+	await CharacterFactory.preload_for(["medical_male_03", "pilot_female_01", "business_female_02", "male_adult_16", "male_adult_12", "business_male_04", "medical_male_01", "medical_female_03", "delivery_male_01"])
 	_pair(person("medical_male_03", "unknown", at(-0.55, 0, -PI / 2), " "), person("pilot_female_01", "unknown", at(0.55, 0, PI / 2), " "))
-	var guest := person("construction_male_05", "unknown", Transform3D.IDENTITY, " ")
+	var guest := person("male_adult_16", "unknown", Transform3D.IDENTITY, " ")
 	var host := seated("business_female_02", "working", at(5.0, -0.6, PI), " ")
 	guest.global_transform = host.station.visitor.global_transform
 	_pair(guest, host)

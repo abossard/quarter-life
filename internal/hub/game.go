@@ -92,6 +92,7 @@ type hello struct {
 	Voice  world.Voice `json:"voice"`
 	Demo   bool        `json:"demo"`
 	Now    int64       `json:"now"`
+	Token  string      `json:"token"` // for the next connection
 }
 
 func (hello) MessageType() string { return "hello" }
@@ -120,6 +121,7 @@ type game struct {
 	calls chan struct{} // a semaphore
 	say   chan request
 	wg    sync.WaitGroup
+	leave context.CancelCauseFunc // sends the game of a page away; nil for the others
 
 	mic *recording // only the reader uses it
 }
@@ -129,11 +131,11 @@ func newGame(h *Hub, conn *websocket.Conn) *game {
 	return &game{hub: h, conn: conn, queue: newQueue(), calls: make(chan struct{}, maxCalls), say: make(chan request, speechQueue)}
 }
 
-func (g *game) run(ctx context.Context) {
+func (g *game) run(ctx context.Context, next string) {
 	ctx, cancel := context.WithCancel(ctx)
 	spoken := g.hub.speaker.Status()
 	g.hub.backend.Join(func(t world.Tuios, first []world.Message) {
-		g.queue.put(hello{Type: "hello", V: Protocol, Bridge: Version, Tuios: t, Voice: voiceOf(spoken), Demo: g.hub.Demo, Now: time.Now().UnixMilli()})
+		g.queue.put(hello{Type: "hello", V: Protocol, Bridge: Version, Tuios: t, Voice: voiceOf(spoken), Demo: g.hub.Demo, Now: time.Now().UnixMilli(), Token: next})
 		for _, m := range first {
 			g.queue.put(m)
 		}
@@ -160,7 +162,7 @@ func (g *game) write(ctx context.Context) {
 	for {
 		select {
 		case <-ctx.Done():
-			_ = g.conn.Close(websocket.StatusGoingAway, "the bridge is closing")
+			_ = g.conn.Close(farewell(ctx))
 			return
 		case <-g.queue.full:
 			_ = g.conn.Close(websocket.StatusPolicyViolation, "the game does not keep up")
@@ -222,6 +224,7 @@ func (g *game) read(ctx context.Context) {
 		if err != nil {
 			return
 		}
+		g.hub.spend()
 		if kind == websocket.MessageBinary {
 			g.hear(b)
 			continue

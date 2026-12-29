@@ -55,6 +55,16 @@ type acoustic struct {
 	length, spread float32
 }
 
+// sounds is what the aligner knows about the speakers of a voice model.
+type sounds struct {
+	average [len(bandEdges) - 1]float32 // the mean spectrum of a speaking voice in log10 per band
+	stress  float32                     // how much longer a stressed vowel is, on the log scale
+	class   [classes]acoustic
+	quiet   float64 // the level of its silence, as a share of the voice: some of the room is in it
+	runUp   string  // a word that the model may speak in front of a line, one that is easy to cut off
+	british bool    // the model reads its lines the southern English way
+}
+
 // segment is one sound of a line, in frames once aligned.
 type segment struct {
 	class      class
@@ -86,7 +96,7 @@ func segments(ps []phone) []segment {
 }
 
 // analyse turns audio into frames. The level is relative to the loud parts of the line, in units of 10 dB.
-func analyse(pcm []float32, rate int) []frame {
+func (k *sounds) analyse(pcm []float32, rate int) []frame {
 	hop := rate * hopMS / 1000
 	if hop == 0 || len(pcm) < hop {
 		return nil
@@ -143,7 +153,7 @@ func analyse(pcm []float32, rate int) []frame {
 	}
 	// The average spectrum of the speaker goes too; on a short line it leans on the general average.
 	const lean = 50
-	mean := averageShape
+	mean := k.average
 	for b := range mean {
 		mean[b] *= lean
 	}
@@ -201,7 +211,7 @@ func maxFrames(c class) int {
 }
 
 // align sets start and end of every segment. Together they cover all frames.
-func align(fs []frame, segs []segment) {
+func (k *sounds) align(fs []frame, segs []segment) {
 	T, J := len(fs), len(segs)
 	if T == 0 || J == 0 {
 		return
@@ -212,7 +222,7 @@ func align(fs []frame, segs []segment) {
 		if sums[s.class] != nil {
 			continue
 		}
-		a := &acoustics[s.class]
+		a := &k.class[s.class]
 		sum := make([]float32, T+1)
 		for t := range fs {
 			var cost float32
@@ -234,7 +244,7 @@ func align(fs []frame, segs []segment) {
 	}
 	for _, s := range segs {
 		if s.class != cSil {
-			typical += math.Exp(float64(meanLength(s)))
+			typical += math.Exp(float64(k.meanLength(s)))
 		}
 	}
 	tempo := float32(0)
@@ -271,7 +281,7 @@ func align(fs []frame, segs []segment) {
 		}
 		limit := maxFrames(s.class)
 		var lengthCost [64]float32
-		mean, spread := meanLength(s)+tempo, acoustics[s.class].spread
+		mean, spread := k.meanLength(s)+tempo, k.class[s.class].spread
 		for d := 1; d <= limit; d++ {
 			z := (logf(float32(d)) - mean) / spread
 			lengthCost[d] = 0.5 * z * z
@@ -289,7 +299,7 @@ func align(fs []frame, segs []segment) {
 		prev, next = next, prev
 	}
 	if prev[T] >= infinite/2 {
-		spreadEvenly(T, segs) // more sounds than frames, or a very long tail
+		k.spreadEvenly(T, segs) // more sounds than frames, or a very long tail
 		return
 	}
 	end := T
@@ -300,10 +310,10 @@ func align(fs []frame, segs []segment) {
 	}
 }
 
-func meanLength(s segment) float32 {
-	l := acoustics[s.class].length
+func (k *sounds) meanLength(s segment) float32 {
+	l := k.class[s.class].length
 	if s.stress && s.class >= cA {
-		l += stressLength
+		l += k.stress
 	}
 	return l
 }
@@ -321,14 +331,14 @@ func pauseCosts(kind byte, edge bool) (enter, skip float32) {
 	return 7, 0
 }
 
-func spreadEvenly(T int, segs []segment) {
+func (k *sounds) spreadEvenly(T int, segs []segment) {
 	total, at := float32(0), float32(0)
 	for _, s := range segs {
-		total += float32(math.Exp(float64(meanLength(s))))
+		total += float32(math.Exp(float64(k.meanLength(s))))
 	}
 	for i := range segs {
 		segs[i].start = int(at / total * float32(T))
-		at += float32(math.Exp(float64(meanLength(segs[i]))))
+		at += float32(math.Exp(float64(k.meanLength(segs[i]))))
 		segs[i].end = int(at / total * float32(T))
 	}
 	segs[len(segs)-1].end = T

@@ -17,10 +17,14 @@ var level: Level
 var player := Player.new()
 var hud := Hud.new()
 var director := Director.new()
+var keeper := Keeper.new()
+var studio := Studio.new()
 var tour: Tour
 var playing := false
+var greets := Net.user_arg("autoplay") == "" and Net.user_arg("shots") == ""   ## the title menu, and a welcome from the manager
 
 func _ready() -> void:
+	get_tree().auto_accept_quit = false
 	_apply_quality(Net.user_arg("quality"))
 	# Nothing to see yet, and the first floor to stand on is still to be laid.
 	get_viewport().disable_3d = true
@@ -37,8 +41,17 @@ func _ready() -> void:
 	playing = true
 	if Net.user_arg("autoplay") != "":
 		_start_tour()
-	else:
-		director.announcer.welcome()
+	elif greets:
+		hud.show_title_menu()
+		await hud.play_pressed
+		# On the first evening the manager says hello instead.
+		if Settings.welcomed or not ManagerOffice.is_manned():
+			director.announcer.welcome()
+		keeper.welcome()
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		Leave.game(get_tree())
 
 func _apply_quality(value: String) -> void:
 	var i := QUALITIES.find(value) if QUALITIES.has(value) else (int(value) if value.is_valid_int() else -1)
@@ -76,6 +89,13 @@ func _build() -> void:
 	director.player = player
 	add_child(director)
 	director.start()
+	keeper.speech = greets
+	keeper.setup(level, director, hud)
+	add_child(keeper)
+	studio.level = level
+	studio.player = player
+	studio.hud = hud
+	add_child(studio)
 
 ## The first frames of a scene are slow, because shaders are made. They happen behind the loading screen.
 func _reveal() -> void:
@@ -101,7 +121,7 @@ func _start_tour() -> void:
 	while true:
 		await tour.play()
 		if OS.has_feature("movie"):
-			get_tree().quit()
+			Leave.game(get_tree())
 			return
 
 # --- pictures, for tools/shot.sh -------------------------------------------------------------------------------------------

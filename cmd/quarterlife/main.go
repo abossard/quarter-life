@@ -24,6 +24,7 @@ const usage = `Quarter-Life: walk through your TUIOS.
 Usage:
   quarterlife [flags]          start the game next to the TUIOS that runs now
   quarterlife demo [flags]     start the game with a crew of scripted agents in a TUIOS of its own
+  quarterlife [demo] --browser the same as a page in your browser, without Godot
   quarterlife bridge [flags]   run only the bridge, for a game that you start yourself
   quarterlife doctor [flags]   check everything that the game needs
   quarterlife version
@@ -47,6 +48,9 @@ type options struct {
 	port     int
 	demo     demo.Options
 	noGame   bool
+	browser  bool
+	pack     string
+	gate     *gate // set with browser
 }
 
 func main() {
@@ -127,6 +131,9 @@ func run(ctx context.Context, args []string, out, errOut io.Writer) error {
 	if o.quality != "" && !slices.Contains(engine.Qualities, o.quality) {
 		return usageError{fmt.Errorf("--quality is %s, not %q", strings.Join(engine.Qualities, ", "), o.quality)}
 	}
+	if err := checkBrowserFlags(command, o); err != nil {
+		return err
+	}
 	return do(ctx, o, out)
 }
 
@@ -144,6 +151,12 @@ func flagSet(o *options, command string, out io.Writer) *flag.FlagSet {
 	if on("", "demo") {
 		fs.BoolVar(&o.windowed, "windowed", false, "play in a window instead of the whole screen")
 		fs.StringVar(&o.quality, "quality", "", "`level` of detail: low, medium or high (default: as set in the game)")
+	}
+	if on("", "demo") {
+		fs.BoolVar(&o.browser, "browser", false, "play in the browser, without Godot on this machine")
+	}
+	if on("", "demo", "doctor") {
+		fs.StringVar(&o.pack, "pack", "", "`folder` of the web pack for --browser (default: found)")
 	}
 	if on("", "demo", "doctor") {
 		fs.StringVar(&o.godot, "godot", "", "`path` of Godot 4.8 (default: found, or downloaded once)")

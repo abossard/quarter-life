@@ -16,6 +16,7 @@ type Keeper interface {
 	NameOf(p manager.Person) manager.Name
 	FaceOf(window string) (f manager.Face, ok bool)
 	KeepFace(window string, f manager.Face)
+	Rooms(names map[string]string)
 	LookOf(sessionName string) json.RawMessage
 	OwnSession(name string, windows []string) bool
 	OwnWindow(id string) bool
@@ -31,6 +32,7 @@ type nobody struct{}
 func (nobody) NameOf(manager.Person) manager.Name      { return manager.Name{} }
 func (nobody) FaceOf(string) (manager.Face, bool)      { return manager.Face{}, false }
 func (nobody) KeepFace(string, manager.Face)           {}
+func (nobody) Rooms(map[string]string)                 {}
 func (nobody) LookOf(string) json.RawMessage           { return nil }
 func (nobody) OwnSession(string, []string) bool        { return false }
 func (nobody) OwnWindow(string) bool                   { return false }

@@ -42,6 +42,7 @@ type fakeDaemon struct {
 }
 
 type fakePane struct {
+	screen   string
 	ID       string `json:"window_id"`
 	PID      int    `json:"pid"`
 	Exited   bool   `json:"exited"`
@@ -86,13 +87,6 @@ func (d *fakeDaemon) Call(_ context.Context, verb string, params, result any) er
 		return nil
 	}
 	switch verb {
-	case "agent-readiness":
-		out = map[string]any{"agents": []any{
-			map[string]any{"harness": "codex", "name": "Codex", "installed": false},
-			map[string]any{"harness": "aider", "name": "Aider", "installed": true},
-			map[string]any{"harness": "claude-code", "name": "Claude Code", "installed": true, "signed_in": "yes"},
-			map[string]any{"harness": "goose", "name": "Goose", "installed": false},
-		}}
 	case "start-agent":
 		var m map[string]any
 		_ = json.Unmarshal(raw, &m)
@@ -201,6 +195,17 @@ func (d *fakeDaemon) Answer(_ context.Context, _, window, mark string) (string, 
 		}
 	}
 	return "", false
+}
+
+func (d *fakeDaemon) OnScreen(_ context.Context, _, window, prompt string) string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for _, w := range d.panes {
+		if _, after, ok := strings.Cut(w.screen, prompt+"\n"); ok && w.ID == window && !d.away {
+			return after
+		}
+	}
+	return ""
 }
 
 func (d *fakeDaemon) TakeBack(_ context.Context, _, _, mark string) {

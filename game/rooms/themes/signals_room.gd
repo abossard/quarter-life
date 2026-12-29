@@ -38,6 +38,9 @@ var _map_light: OmniLight3D
 var _scope_light: OmniLight3D
 var _red: Array[OmniLight3D] = []
 var _title: Label3D
+var _title_at: Vector3
+var _title_wide := 0.0
+var _motto: Label3D             ## the small line under the name
 var _air: Label3D
 var _time := 0.0
 var _day := 0.0
@@ -98,16 +101,9 @@ func dress(focal: AABB, strips: Array[AABB]) -> void:
 	_faces.commit(self, "Faces")
 	_clocks.commit(self, "Clocks")
 	_sheets.commit(self, "Sheets")
-	Bus.session_changed.connect(_rename)
 
-func _rename(session: Dictionary) -> void:
-	if room and session.get("id", "") == room.session.get("id", "?"):
-		_title.text = _name_of(session)
-
-func _name_of(session: Dictionary) -> String:
-	var label: String = session.get("label", "")
-	var words := label if label != "" else str(session.get("name", ""))
-	return words.to_upper() if words != "" else "ALL STATIONS"
+func set_name_sign(words: String, small: String) -> void:
+	Kit.write_name(_title, _motto, _title_at, _title_wide, 0.46, words.to_upper(), small)
 
 
 #region the back wall
@@ -141,13 +137,21 @@ func _map(b: Kit.Build, focal: AABB) -> void:
 		to.append(nodes[l.y])
 	# The glass is wider or lower than the map: cut the poles, never stretch the land.
 	var tall := (w / h) / (360.0 / 134.0)
-	m.material_override = _pulse.shader(MAP, {"land": _land(), "cells": Vector2(MAP_CELLS), "ink": BLUE, "hot": room.accent, "from": from, "to": to, "crop": 1.0 / tall if tall > 1.0 else 1.0, "aspect": w / h})
+	var map := _pulse.shader(MAP, {"land": _land(), "cells": Vector2(MAP_CELLS), "ink": BLUE, "from": from, "to": to, "crop": 1.0 / tall if tall > 1.0 else 1.0, "aspect": w / h})
+	dye(func(ink: Color) -> void: map.set_shader_parameter("hot", ink))
+	m.material_override = map
 	m.position = c
 	add_child(m)
 	# Names on the glass.
 	Kit.text(self, Kit.at(-0.045 * w, c.y - 0.27 * h, c.z + 0.012), "HERE BE\nDAEMONS", "terminal", w * 0.12, 0.24, Color(0.45, 0.75, 1.0) * 1.2, false)
 	Kit.text(self, Kit.at(0.425 * w, c.y - 0.42 * h, c.z + 0.012), "YOU ARE HERE\n(PROBABLY)", "terminal", w * 0.13, 0.24, Color(1.0, 0.35, 0.2) * 1.3, false)
-	_title = Kit.light_box(b, self, Kit.at(0, top + 0.42, z + 0.18), minf(w * 0.72, 4.6), 0.46, _name_of(room.session), room.accent)
+	_title_wide = minf(w * 0.72, 4.6)
+	_title = Kit.light_box(b, self, Kit.at(0, top + 0.42, z + 0.18), _title_wide, 0.46, " ", Color("#A06050"))
+	_title_at = _title.position
+	_motto = Kit.text(self, _title.transform, " ", "sign", 1.0, 0.2, Color("#E8D9B8"), false)
+	dye(func(ink: Color) -> void:
+		_title.modulate = ink * 2.2
+		_title.outline_modulate = _title.modulate)
 	# Receivers from the bench to the ceiling on both sides.
 	var gap := focal.size.x * 0.5 - w * 0.5 - 0.42
 	var cols := maxi(1, int(gap / 0.58))
@@ -568,7 +572,9 @@ func _poster(b: Kit.Build, t: Transform3D, w: float, h: float, words: String) ->
 	var q := QuadMesh.new()
 	q.size = Vector2(w, h)
 	m.mesh = q
-	m.material_override = _pulse.shader(POSTER, {"aspect": w / h, "ink": room.accent})
+	var sheet := _pulse.shader(POSTER, {"aspect": w / h})
+	dye(func(c: Color) -> void: sheet.set_shader_parameter("ink", c))
+	m.material_override = sheet
 	m.transform = t.translated_local(Vector3(0, 0, 0.012))
 	add_child(m)
 	Kit.text(self, t.translated_local(Vector3(0, -h * 0.32, 0.016)), words, "sign", w * 0.86, h * 0.26, Color("#EFE3C6"))

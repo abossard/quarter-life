@@ -232,8 +232,16 @@ static func two_lines(text: String, wide: float) -> String:
 		first = NamePlate.shorten(text, HAND, 96, wide)
 		return first if first.ends_with("\u2026") else first
 	var second := " ".join(words)
-	while not fits.call(second):
-		second = second.trim_suffix("\u2026").left(-1).strip_edges() + "\u2026"
+	if not fits.call(second):
+		var low := 0
+		var high := second.length() - 1
+		while low < high:
+			var keep := (low + high + 1) / 2
+			if fits.call(second.left(keep).strip_edges() + "\u2026"):
+				low = keep
+			else:
+				high = keep - 1
+		second = second.left(low).strip_edges() + "\u2026"
 	return first + "\n" + second
 
 func _send(card: Card, column: int, row: int, rows: int) -> void:

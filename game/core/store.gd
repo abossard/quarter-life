@@ -71,6 +71,9 @@ func apply_world(msg: Dictionary) -> void:
 			screens.erase(id)
 			prompts.erase(id)
 			Bus.window_removed.emit(id, old_windows[id].get("session", ""))
+		elif _has_moved(old_windows[id], windows[id]):
+			# It left one room and comes into another. What it shows and asks stays.
+			Bus.window_removed.emit(id, old_windows[id].get("session", ""))
 	for id: String in old_sessions:
 		if not sessions.has(id):
 			Bus.session_removed.emit(id)
@@ -80,8 +83,10 @@ func apply_world(msg: Dictionary) -> void:
 		elif _head(old_sessions[id]) != _head(sessions[id]):
 			Bus.session_changed.emit(sessions[id])
 	for id: String in windows:
-		if not old_windows.has(id):
+		if not old_windows.has(id) or _has_moved(old_windows[id], windows[id]):
 			Bus.window_added.emit(windows[id])
+			if old_windows.has(id):
+				_agent_diff(old_windows[id], windows[id])
 		elif old_windows[id] != windows[id]:
 			_window_diff(old_windows[id], windows[id])
 	for id: String in looks.keys():
@@ -91,6 +96,9 @@ func apply_world(msg: Dictionary) -> void:
 		if sessions[id].has("look"):
 			apply_look(id, sessions[id]["look"], "default")
 	Bus.world_changed.emit(world)
+
+func _has_moved(old: Dictionary, new: Dictionary) -> bool:
+	return old.get("session", "") != new.get("session", "")
 
 func apply_window(w: Dictionary) -> void:
 	var id: String = w["id"]
@@ -118,12 +126,15 @@ func _replace(id: String, w: Dictionary) -> void:
 		if list[i]["id"] == id:
 			list[i] = w
 
-func _window_diff(old: Dictionary, new: Dictionary) -> void:
+func _agent_diff(old: Dictionary, new: Dictionary) -> void:
 	var a: Variant = old.get("agent")
 	var b: Variant = new.get("agent")
 	if a != b:
 		var previous: String = a["state"] if a is Dictionary else ""
 		Bus.agent_changed.emit(new["id"], b if b is Dictionary else {}, previous)
+
+func _window_diff(old: Dictionary, new: Dictionary) -> void:
+	_agent_diff(old, new)
 	var x := old.duplicate()
 	var y := new.duplicate()
 	x.erase("agent")

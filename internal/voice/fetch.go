@@ -14,6 +14,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -39,6 +40,16 @@ type model struct {
 	dir     string
 	label   string // for progress
 	sources []source
+}
+
+// without is the model with one file less.
+func (m model) without(path string) model {
+	m.sources = slices.Clone(m.sources)
+	for i := range m.sources {
+		s := &m.sources[i]
+		s.files = slices.DeleteFunc(slices.Clone(s.files), func(x file) bool { return x.path == path })
+	}
+	return m
 }
 
 // errMissing means that a model is not on disk and downloads are off.

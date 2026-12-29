@@ -13,6 +13,9 @@ const FOCAL := 5.0       ## depth of the theme's zone at the back
 const ENTRY := 1.5       ## the side strips start here
 const DESK := 0.97       ## a workstation reaches this far behind its origin
 
+const MOST := 20          ## desks in the largest room
+const NAVE_MOST := 10
+
 const NAVE_PITCH := 2.35
 const BAY_GAP := 0.45    ## extra room between two workspaces along a wall
 
@@ -27,7 +30,7 @@ var left_over: Array = []             ## windows that found no place
 static func plan(windows: Array, wanted := "", height := 5.0) -> RoomLayout:
 	var l := RoomLayout.new()
 	var n := windows.size()
-	l.style = "nave" if wanted == "nave" and n <= 10 else "rows"
+	l.style = "nave" if wanted == "nave" and n <= NAVE_MOST else "rows"
 	var sides: Array = l._nave(n) if l.style == "nave" else l._rows(n)
 	l.size.y = height + 0.2
 	for side: Array in sides:

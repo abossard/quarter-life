@@ -1,0 +1,2 @@
+{"version":"stand-in","piece":8,"args":["--fixture=res://dev/fixtures/show.json"],
+ "files":[{"name":"index.wasm","type":"application/wasm","bytes":16,"parts":[{"path":"p/index.wasm.0.bin","bytes":8},{"path":"p/index.wasm.1.bin","bytes":8}]}]}

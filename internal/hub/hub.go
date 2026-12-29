@@ -59,21 +59,31 @@ type Hub struct {
 
 	backend Backend
 	speaker Speaker
-	token   string
 
 	seat sync.Mutex // held by the one game that is connected
 
 	mu   sync.Mutex
 	game *game
+	// A token opens one connection. The next one is told to the game in its hello, and the old one counts until the game
+	// has said something: a line that breaks before that must not lock the game out.
+	token, next string
+	met         chan struct{} // closed when the first token is used up
 }
 
 // New returns a hub with a new random token.
 func New(b Backend, s Speaker) *Hub {
-	return &Hub{backend: b, speaker: s, token: rand.Text()}
+	return &Hub{backend: b, speaker: s, token: rand.Text(), met: make(chan struct{})}
 }
 
-// Token is what the game has to show.
-func (h *Hub) Token() string { return h.token }
+// Token is what the next game has to show.
+func (h *Hub) Token() string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.token
+}
+
+// Met is closed as soon as a game used the token that the hub began with.
+func (h *Hub) Met() <-chan struct{} { return h.met }
 
 // Listen opens a port on the loopback interface. port 0 picks a free one.
 func Listen(port int) (net.Listener, error) {
@@ -119,13 +129,18 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer h.seat.Unlock()
+	next, ok := h.admit(r.URL.Query().Get("token"))
+	if !ok { // Another one used it up on the way to the seat.
+		http.Error(w, "wrong token", http.StatusUnauthorized)
+		return
+	}
 	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{CompressionMode: websocket.CompressionDisabled})
 	if err != nil {
 		return // Accept has answered.
 	}
 	g := newGame(h, conn)
 	h.seated(g)
-	g.run(r.Context())
+	g.run(r.Context(), next)
 	h.seated(nil)
 }
 
@@ -135,6 +150,32 @@ func (h *Hub) seated(g *game) {
 	h.game = g
 }
 
+// admit returns the token for the connection after the one that token opens.
+func (h *Hub) admit(token string) (next string, ok bool) {
+	if !h.allowed(token) {
+		return "", false
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.token, h.next = token, rand.Text()
+	return h.next, true
+}
+
+// spend ends the token that opened the current connection.
+func (h *Hub) spend() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.next == "" {
+		return
+	}
+	h.token, h.next = h.next, ""
+	select {
+	case <-h.met:
+	default:
+		close(h.met)
+	}
+}
+
 func loopback(addr string) bool {
 	ap, err := netip.ParseAddrPort(addr)
 	return err == nil && ap.Addr().Unmap().IsLoopback()
@@ -142,8 +183,10 @@ func loopback(addr string) bool {
 
 // allowed compares digests, so the time says nothing about the token, not even its length.
 func (h *Hub) allowed(token string) bool {
-	want, got := sha256.Sum256([]byte(h.token)), sha256.Sum256([]byte(token))
-	return subtle.ConstantTimeCompare(want[:], got[:]) == 1
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	got, now, next := sha256.Sum256([]byte(token)), sha256.Sum256([]byte(h.token)), sha256.Sum256([]byte(h.next))
+	return subtle.ConstantTimeCompare(now[:], got[:]) == 1 || h.next != "" && subtle.ConstantTimeCompare(next[:], got[:]) == 1
 }
 
 // Tell sends a message to the game, when there is one.

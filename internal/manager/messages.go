@@ -15,6 +15,19 @@ type Status struct {
 	// Detail says in words what holds the manager up, or is empty.
 	Detail  string   `json:"detail"`
 	Choices []Choice `json:"choices,omitempty"`
+	// Settings is the rest of what the settings page of the game shows. A manager_set may carry the same keys.
+	Settings PageSettings `json:"settings"`
+}
+
+// PageSettings is what the person can change about the manager and what Status does not say already.
+type PageSettings struct {
+	Model        string `json:"model"`
+	Effort       string `json:"effort"`
+	Personality  string `json:"personality"`
+	Language     string `json:"language"`
+	SpeaksUp     string `json:"speaks_up"`
+	Instructions string `json:"instructions"`
+	MayRestyle   bool   `json:"may_restyle"`
 }
 
 // Choice is an agent that can be hired.

@@ -133,3 +133,9 @@ another module's children. Do not rename or remove a public method or signal; ad
 Target 60 fps at 1080p on an Apple M1 or a GTX 1060 at the default preset. Only the player's floor and rooms
 with an open door in view are drawn. Per room at most 3 shadow-casting lights and about 10 lights in all.
 Share materials and meshes. No per-frame allocation in hot paths. `Settings.quality` is 0 low, 1 medium, 2 high.
+
+Two things can hang Godot 4.8 for good. `game/boot/tests/test_engine_traps.gd` looks for both:
+
+- No subsurface scattering or transmittance, lightmaps, VoxelGI, SDFGI, TAA, FSR 2, MetalFX temporal or compositor effects. Each of them switches a second group of
+  shaders on in the first frame that needs it, and when all worker threads wait for the same shader then, that frame never ends.
+- The game ends only through `Leave.game()`, never with `get_tree().quit()`: that hangs as long as low-priority tasks (pipelines, threaded loads, our own voices) are queued.

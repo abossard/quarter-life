@@ -265,7 +265,7 @@ func _spiral(at: Vector3) -> void:
 	_helix.position = at
 	var b := MeshBatch.new()
 	var one := Mats.glow(Color("#CFFFE8"), 1.6)
-	var two := Mats.glow(room.accent, 1.8)
+	var two := accent_glow(1.8)
 	var rod := Mats.plain(Color("#0C2A22"), 0.4)
 	for i in 22:
 		var t := i / 21.0

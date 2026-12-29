@@ -7,6 +7,8 @@ extends CharacterBody3D
 
 signal arrived()
 signal speech_finished()
+signal fell_asleep()             ## the head is down and the eyes are shut; also right after setup
+signal woke_up()
 signal _stepped()                ## every frame that this person lives through: none in a pause
 
 enum Posture { SEATED, STANDING, WALKING, CHANGING }
@@ -17,6 +19,8 @@ const NEAR := 7.0                ## closer than this everything moves on every f
 const TURN_SEATED := 1.25        ## radians that head and shoulders cover on a chair
 const TURN_STANDING := 0.6
 const SEATED_SINK := -0.02       ## the clips were made for a seat a little higher than 0.46
+const ROLL := 1.15               ## metres a second in a wheelchair
+const ROOM := 0.85               ## how far a wheelchair rolls back from the desk
 const ARM_REACH := 1.25          ## a desk phone further away than this from the chest is left alone
 
 ## Props in the right hand, in the frame of CharacterRig.in_palm. The mug stands upright in the fist of someone who holds
@@ -40,11 +44,17 @@ var avatar := ""
 var gender := "m"
 var posture := Posture.STANDING
 var skeleton: Skeleton3D
+var age: CharacterAge
+var sleep: CharacterSleep
+var asleep := false
 var mixer: BodyMixer
 var rig: CharacterRig
 var face: CharacterFace
 var behaviour: CharacterBehaviour
 var tag: CharacterTag
+var wear: CharacterWear          ## lanyard, badge and headgear
+var chair: Wheelchair            ## null for people on foot. Who has one is SEATED at the desk and STANDING away from it
+var size := 1.0                  ## of the figure
 var on_phone := false
 var listening := false
 
@@ -75,11 +85,16 @@ var _due := 0.0
 var _check := 0.0
 var _shadow := true
 var _sink := 0.0
+var _wheel_way := Vector2.ZERO
+var _wheel_rest := 1.0
+var _cup := false                ## reaches for the mug in the holder of the chair
+var _glide := 0                  ## the current short way in the chair, as _move is for longer ones
 
 func setup(window: Dictionary) -> void:
 	window_id = window.get("id", "")
 	avatar = Cast.avatar_for(window)
 	gender = Cast.entry(avatar)["gender"]
+	size = Cast.size_of(avatar)
 	name = "Character_" + window_id.validate_node_name()
 	collision_layer = LAYER
 	collision_mask = 0
@@ -91,24 +106,36 @@ func setup(window: Dictionary) -> void:
 	add_child(_shape)
 	_figure.name = "Figure"
 	_figure.rotation.y = PI      # the clips face +Z
+	_figure.scale = Vector3.ONE * size
 	add_child(_figure)
 	skeleton = Cast.instantiate(avatar)
 	skeleton.modifier_callback_mode_process = Skeleton3D.MODIFIER_CALLBACK_MODE_PROCESS_MANUAL
 	_figure.add_child(skeleton)
-	mixer = BodyMixer.new(_figure, skeleton, Cast.clips(gender))
-	rig = CharacterRig.new()
+	if Cast.uses_wheelchair(window_id):
+		chair = Wheelchair.new(window_id)
+		add_child(chair)
+		capsule.radius = 0.36
+		_resize(1.34)
+	mixer = WheelchairMixer.new(_figure, skeleton, Cast.clips(gender)) if chair else BodyMixer.new(_figure, skeleton, Cast.clips(gender))
+	rig = WheelchairRig.new() if chair else CharacterRig.new()
 	rig.name = "Rig"
 	skeleton.add_child(rig)
 	rig.setup(skeleton)
 	rig.hold_handset(Cast.handset_in_head(gender))
 	rig.upright = 0.27 if gender == "f" else 0.0
+	if chair:
+		(rig as WheelchairRig).mount(chair, gender)
 	rig.breath_rate = randf_range(0.21, 0.31)
+	sleep = CharacterSleep.new()
+	skeleton.add_child(sleep)
+	sleep.setup(skeleton, rig, gender, Palette.hash_of(window_id + "/sleep"))
 	face = CharacterFace.new(skeleton.get_node("Face"))
 	_attach("Bip01 R Hand", _hand)
 	_attach("Bip01 Head", _crown)
 	_mouth.name = "Mouth"
 	_mouth.transform = Cast.lips(gender)
 	_crown.add_child(_mouth)
+	wear = CharacterWear.new(skeleton, _crown, avatar)
 	_seen = VisibleOnScreenNotifier3D.new()
 	_seen.aabb = AABB(Vector3(-0.9, 0, -0.9), Vector3(1.8, 2.2, 1.8))
 	add_child(_seen)
@@ -116,6 +143,8 @@ func setup(window: Dictionary) -> void:
 	tag.setup(self)
 	add_child(tag)
 	behaviour = CharacterBehaviour.new(self)
+	agent = window["agent"] if window.get("agent") is Dictionary else {}
+	age = CharacterAge.new(self)
 	_due = randf() * 0.1
 	mixer.play([&"idle_a", &"idle_b", &"idle_c"].pick_random(), 0.0, randf_range(0.92, 1.08), randf_range(0.0, 8.0))
 	apply(window.get("agent") if window.get("agent") is Dictionary else {})
@@ -139,6 +168,7 @@ func apply(new_agent: Dictionary) -> void:
 	if skeleton == null:
 		return
 	tag.refresh()
+	wear.apply(window_id, agent)
 	if state != before:
 		behaviour.state_changed()
 
@@ -150,6 +180,7 @@ func assign(ws: Workstation) -> void:
 		transform = ws.transform * ws.seat.transform
 	if skeleton:
 		_move += 1
+		_glide += 1
 		_root = {}
 		_roll_chair(true, 0.0)
 		_be_seated_now()
@@ -349,13 +380,40 @@ func gesture(id: String) -> void:
 	if skeleton == null:
 		return
 	match id:
-		"nod": rig.nod(true)
-		"shake": rig.nod(false)
+		"nod", "shake":
+			behaviour.rouse(1.5)
+			rig.nod(id == "nod")
 		_:
 			var clips: Array = {"wave": [&"wave_a", &"wave_b"], "shrug": [&"shrug"], "cheer": [&"cheer_b"], "clap": [&"clap"], "laugh": [&"laugh"],
 				"point": [&"present"], "angry": [&"shake_arms"], "think": [&"think"], "yawn": [&"yawn"], "stretch": [&"stretch"], "dance": [&"dance"]}.get(id, [])
 			if not clips.is_empty():
 				play_once(clips.pick_random())
+
+## Lays the head down, at once for somebody whom nobody saw awake. When to sleep is up to CharacterBehaviour.
+func fall_asleep(at_once := false) -> void:
+	if skeleton == null or posture != Posture.SEATED or asleep:
+		return
+	asleep = true
+	sleep.lie_down(self, at_once)
+	People.note_sleep(window_id, true)
+	tag.refresh()
+	fell_asleep.emit()
+
+## With a start. What comes next is up to whoever calls.
+func wake_up() -> void:
+	if skeleton == null:
+		return
+	sleep.rise()
+	if not asleep:
+		return
+	asleep = false
+	People.note_sleep(window_id, false)
+	tag.refresh()
+	woke_up.emit()
+
+## Something to wear: it moves with the head from now on.
+func on_head(thing: Node3D) -> void:
+	_crown.add_child(thing)
 
 func head_position() -> Vector3:
 	return _crown.global_position + Vector3(0, 0.05, 0) if skeleton else global_position + Vector3(0, 1.62, 0)
@@ -373,7 +431,8 @@ func is_busy() -> bool:
 ## A one-shot over whatever the body does. Standing people use all of it, others the upper half.
 func play_once(clip: StringName, rate := 1.0) -> float:
 	var fade := 0.35
-	var seconds := mixer.length(clip) / rate
+	var seconds := mixer.length(clip) / (rate * mixer.pace)
+	behaviour.rouse(seconds)
 	if posture == Posture.STANDING and not on_phone:
 		mixer.play(clip, fade, rate)
 	else:
@@ -454,6 +513,10 @@ func hold(id: String) -> void:
 		"headphones":
 			prop.transform = Cast.between_ears(gender)
 			_crown.add_child(prop)
+			wear.bare_head(true)
+		"mug" when chair and posture == Posture.WALKING:
+			prop.position = Wheelchair.CUP
+			chair.add_child(prop)
 		_:
 			prop.transform = rig.in_palm("R", MUG if id == "mug" else PAPERS)
 			_hand.add_child(prop)
@@ -471,6 +534,8 @@ func let_go(id := "") -> void:
 			_held.erase(key)
 			if key == "mug":
 				rig.sips = false
+			elif key == "headphones":
+				wear.bare_head(false)
 
 func _phone_in_reach() -> DeskPhone:
 	if station == null or station.phone == null or not station.phone.is_inside_tree():
@@ -511,11 +576,14 @@ func _drop_handset() -> void:
 	_handset_of = null
 
 func _exit_tree() -> void:
+	People.note_sleep(window_id, false)
 	_move += 1
 	_call += 1
 	_root = {}
 	if _handset and not _handset_mine:
 		_drop_handset()
+	if chair:
+		chair.replace_desk_chair(null, false)
 
 # ---------------------------------------------------------------- moving about
 
@@ -525,12 +593,14 @@ func go(target: Transform3D, with_mug := false) -> bool:
 	var me := _move
 	if not await _get_up(me):
 		return false
-	if with_mug:
+	if with_mug and not chair:
 		hold("mug")
 		mixer.upper(&"hold_cup", 0.3, 1.0, 3.0)
-	var there := await _walk(target, me)
+	var there := await _walk(_room_for_chair(target) if chair else target, me, with_mug)
 	if there and with_mug:
 		mixer.upper_off(0.5)
+		if chair:
+			return await _take_mug(me)
 	return there
 
 ## Goes to the station and sits down. For the person's own routine; everybody else calls take_seat().
@@ -546,6 +616,8 @@ func sit() -> bool:
 	if posture == Posture.SEATED:
 		return true
 	var seat := station.seat.global_transform.orthonormalized()
+	if chair:
+		return await _roll_in(seat, me)
 	var side := &"sit_down_left" if (seat.affine_inverse() * station.stand.global_position).x > 0.0 else &"sit_down_right"
 	var curve: PackedVector3Array = mixer.clip(side).get_meta("root")
 	if not await _walk(seat * _root_at(curve, curve.size() - 1.0).affine_inverse(), me):
@@ -567,11 +639,21 @@ func _get_up(me: int) -> bool:
 			return false
 	if posture != Posture.SEATED:
 		return true
+	while not sleep.is_up():
+		await _stepped
+		if me != _move:
+			return false
 	posture = Posture.CHANGING
 	rig.typing_goal = 0.0
 	rig.lean_goal = 0.0
 	rig.slump_goal = 0.0
 	mixer.upper_off(0.3)
+	if chair:
+		if not await _slide(global_transform.orthonormalized().translated_local(Vector3(0, 0, ROOM)), 0.62):
+			return false
+		posture = Posture.STANDING
+		mixer.play(&"idle_a", 0.4)
+		return me == _move
 	var right := station == null or (global_transform.affine_inverse() * station.stand.global_position).x > 0.0
 	_play_root(&"stand_up_right" if right else &"stand_up_left", 1.35)
 	while not _root.is_empty():
@@ -584,24 +666,33 @@ func _get_up(me: int) -> bool:
 
 ## Stations that can move their chair make room for someone who comes or goes.
 func _roll_chair(under: bool, seconds: float) -> void:
-	if station and station.has_method(&"set_occupied"):
+	if chair:
+		chair.replace_desk_chair(station, true)
+	elif station and station.has_method(&"set_occupied"):
 		station.call(&"set_occupied", under, seconds)
 
 func _be_seated_now(fade := 0.0) -> void:
 	posture = Posture.SEATED
 	if station and station.get(&"hands") is Node3D:
 		var home := station.seat.transform.affine_inverse() * (station.get(&"hands") as Node3D).position
-		rig.keys = Vector3(-home.x, home.y - SEATED_SINK, -home.z)
+		rig.keys = Vector3(-home.x, home.y - _seat_sink(), -home.z) / size
 	_resize(1.32)
 	mixer.play(&"sit_breathe", fade, randf_range(0.9, 1.1), randf_range(0.0, 5.0))
 
+## A small person sits as high as a tall one; the feet share the difference.
+func _seat_sink() -> float:
+	return 0.0 if chair else SEATED_SINK + (1.0 - size) * 0.35
+
 func _resize(height: float) -> void:
+	if chair:
+		height = minf(height, 1.34)
 	(_shape.shape as CapsuleShape3D).height = height
 	_shape.position.y = height * 0.5
 
 ## Plays a clip whose own motion carries the node. With `end` the node lands exactly there.
 func _play_root(clip: StringName, rate: float, end: Variant = null) -> void:
-	mixer.play(clip, 0.3, rate)
+	rate *= age.stride
+	mixer.play(clip, 0.3, rate / mixer.pace)
 	_root = {"id": _move, "curve": mixer.clip(clip).get_meta("root"), "time": 0.0, "rate": rate, "from": global_transform.orthonormalized(), "end": end, "turn": 0.0}
 
 static func _root_at(curve: PackedVector3Array, frame: float) -> Transform3D:
@@ -630,6 +721,8 @@ func _follow_root(delta: float) -> void:
 
 func _turn_in_place(yaw: float, me: int) -> bool:
 	var by := wrapf(yaw - global_rotation.y, -PI, PI)
+	if chair:
+		return await _spin(yaw, me)
 	if absf(by) > 0.7:
 		_play_root(&"turn_left" if by > 0.0 else &"turn_right", 1.7)
 		_root["turn"] = by
@@ -669,7 +762,7 @@ func _path_to(point: Vector3) -> PackedVector3Array:
 				return path
 	return PackedVector3Array([global_position, point])
 
-func _walk(target: Transform3D, me: int) -> bool:
+func _walk(target: Transform3D, me: int, with_mug := false) -> bool:
 	posture = Posture.STANDING
 	var goal := target.origin
 	if Vector2(goal.x - global_position.x, goal.z - global_position.z).length() > 0.12:
@@ -683,6 +776,8 @@ func _walk(target: Transform3D, me: int) -> bool:
 			if not await _turn_in_place(_heading(first), me):
 				return false
 		posture = Posture.WALKING
+		if chair and with_mug:
+			hold("mug")
 		if not await _follow(path, me):
 			return false
 		posture = Posture.STANDING
@@ -698,10 +793,12 @@ func _follow(path: PackedVector3Array, me: int) -> bool:
 			curve.add_point(p)
 	var total := curve.get_baked_length()
 	var own: float = mixer.clip(&"walk").get_meta("speed")
-	var top: float = WALK[gender] * randf_range(0.94, 1.08)
+	var top: float = (ROLL if chair else WALK[gender]) * randf_range(0.94, 1.08)
 	var speed := 0.0
 	var gone := 0.0
 	mixer.play(&"walk", 0.3, 0.7)
+	if chair == null:
+		top *= age.stride
 	while gone < total - 0.02:
 		await _stepped
 		if me != _move:
@@ -718,9 +815,76 @@ func _follow(path: PackedVector3Array, me: int) -> bool:
 		if left > 0.35:
 			var yaw := _heading(ahead - global_position)
 			global_rotation.y = lerp_angle(global_rotation.y, yaw, 1.0 - exp(-7.0 * dt))
-		mixer.set_rate(maxf(speed / own, 0.55))
+		mixer.set_rate(maxf(speed / own / size, 0.55))
 	global_position = path[path.size() - 1]
 	return true
+
+# --- in a wheelchair ---
+
+## Turns on the spot, one wheel against the other.
+func _spin(yaw: float, me: int) -> bool:
+	var speed := 0.0
+	var by := wrapf(yaw - global_rotation.y, -PI, PI)
+	while absf(by) > 0.008:
+		await _stepped
+		if me != _move:
+			return false
+		var dt := get_process_delta_time()
+		by = wrapf(yaw - global_rotation.y, -PI, PI)
+		speed = move_toward(speed, clampf(absf(by) * 3.0, 0.12, 1.9), dt * 5.0)
+		global_rotation.y += clampf(by, -speed * dt, speed * dt)
+	return true
+
+## Out of the holder on the chair, which has it on the way.
+func _take_mug(me: int) -> bool:
+	var call := _call
+	_cup = true
+	rig.reach_goal = 1.0
+	await pause(0.45)
+	_cup = false
+	if call == _call:
+		rig.reach_goal = 0.0
+	if me != _move or call != _call or not holds("mug"):
+		return false
+	let_go("mug")
+	hold("mug")
+	return true
+
+## A short way straight to `end`, forward or back. Only a new desk breaks it off: nobody stops halfway under one.
+func _slide(end: Transform3D, speed: float) -> bool:
+	_glide += 1
+	var me := _glide
+	var from := global_transform.orthonormalized()
+	var seconds := maxf(from.origin.distance_to(end.origin) / speed * 1.5, 0.2)
+	var t := 0.0
+	while t < 1.0:
+		await _stepped
+		if me != _glide:
+			return false
+		t = minf(t + get_process_delta_time() / seconds, 1.0)
+		global_transform = from.interpolate_with(end, smoothstep(0.0, 1.0, t))
+	return true
+
+func _roll_in(seat: Transform3D, me: int) -> bool:
+	_roll_chair(true, 0.0)
+	if not await _walk(seat.translated_local(Vector3(0, 0, ROOM)), me):
+		return false
+	posture = Posture.CHANGING
+	let_go()
+	mixer.upper_off(0.3)
+	if not await _slide(seat, 0.62):
+		return false
+	_be_seated_now(0.45)
+	return me == _move
+
+## Next to the desk there is no room for a chair and its owner side by side: they stay in line with the seat.
+func _room_for_chair(target: Transform3D) -> Transform3D:
+	if station == null or Vector2(target.origin.x - station.stand.global_position.x, target.origin.z - station.stand.global_position.z).length() > 0.1:
+		return target
+	var seat := station.seat.global_transform.orthonormalized()
+	var there := seat.translated_local(Vector3(0, 0, ROOM))
+	var to_desk := absf(angle_difference(target.basis.get_euler().y, seat.basis.get_euler().y)) < 0.8
+	return Transform3D(seat.basis if to_desk else target.basis.orthonormalized(), there.origin)
 
 static func _heading(d: Vector3) -> float:
 	return atan2(-d.x, -d.z)
@@ -753,22 +917,37 @@ func _process(delta: float) -> void:
 		return
 	var step := _due
 	_due = 0.0
+	if chair:
+		chair.advance()
+		(rig as WheelchairRig).rolling = 1.0 if _rolls(step) else 0.0
+		(rig as WheelchairRig).at_ease = String(mixer.base_clip).begins_with("idle")
 	_look(step, cam, far)
 	_check -= step
 	if _check <= 0.0:
 		_check = 0.8
+		wear.apply(window_id, agent)      # someone may have joined the team
 		if posture == Posture.STANDING and _root.is_empty() and (listening or face.talking()):
 			_face_partner()
 	mixer.advance(step)
+	sleep.step(step)
+	age.advance(step, seen)
+	mixer.pace = age.pace
+	rig.stoop = age.stoop
 	if not seen:
 		return
+	face.sleep = sleep.lids()
+	face.jaw = sleep.mouth
 	rig.detail = far < NEAR or always_animate
-	var low := SEATED_SINK if posture == Posture.SEATED else 0.0
+	var low := _seat_sink() if posture == Posture.SEATED else 0.0
 	_sink = move_toward(_sink, low, step * 0.1)
 	_figure.position.y = _sink
-	if rig.reach_goal > 0.0 and station and station.phone:
+	if _cup:
+		rig.reach_point = skeleton.to_local(chair.to_global(Wheelchair.CUP + Vector3(0, 0.03, 0)))
+	elif rig.reach_goal > 0.0 and station and station.phone:
 		rig.reach_point = skeleton.to_local(station.phone.global_transform * CRADLE.origin)
 	skeleton.advance(step)
+	if far < CharacterWear.REACH or always_animate:
+		wear.advance(step)
 	if far < 18.0 or face.talking() or always_animate:
 		face.advance(step, rig.eye_pitch, far < 10.0 or always_animate)
 	if _handset:
@@ -780,6 +959,13 @@ func _process(delta: float) -> void:
 		for mi: MeshInstance3D in skeleton.find_children("*", "MeshInstance3D", false, false):
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadow else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
+## Hands on the rims: on the way, and in every turn on the spot.
+func _rolls(delta: float) -> bool:
+	var way: float = absf(chair.turned[1] - _wheel_way.x) + absf(chair.turned[-1] - _wheel_way.y)
+	_wheel_way = Vector2(chair.turned[1], chair.turned[-1])
+	_wheel_rest = 0.0 if way > 0.0004 else _wheel_rest + delta
+	return _wheel_rest < 0.18
+
 ## In order: the phone one reaches for, who a caller named, the person who just came close, what the behaviour wants.
 func _look(delta: float, cam: Camera3D, far: float) -> void:
 	_glance_rest -= delta
@@ -789,7 +975,9 @@ func _look(delta: float, cam: Camera3D, far: float) -> void:
 		_glance = randf_range(1.2, 2.6)
 		_glance_rest = randf_range(8.0, 20.0)
 	var at: Variant = null
-	if rig.reach_goal > 0.0 and station and station.phone:
+	if _cup:
+		at = chair.to_global(Wheelchair.CUP)
+	elif rig.reach_goal > 0.0 and station and station.phone:
 		at = station.phone.global_position
 	elif is_instance_valid(_look_node) and _look_node.is_inside_tree():
 		at = (_look_node as Character).head_position() if _look_node is Character else _look_node.global_position

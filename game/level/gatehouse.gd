@@ -16,6 +16,7 @@ const GATE_RISE := 2.1
 var door_amount := 0.0
 var grille_amount := 0.0
 var directory: DirectoryBoard
+var office := OfficeShell.new()     ## the room behind the middle arch on the left
 
 var _leaves: Array[Node3D] = []
 var _door_shapes: Array[CollisionShape3D] = []
@@ -30,7 +31,8 @@ func build() -> void:
 	name = "Gatehouse"
 	_hall()
 	_gate()
-	_lodge()
+	add_child(office)
+	office.build()
 	_furnish()
 	_collide()
 
@@ -59,7 +61,7 @@ func _hall() -> void:
 			line.append_array(MeshKit.opening(1.9, 2.7, 2.1))
 			line.append_array([Vector2(h, 0), Vector2(h, 6.6), Vector2(-h, 6.6)])
 			k.prism(wall, line, -0.32, 0.0, 0.0, trim, false)
-			# The lodge looks into the hall through the middle arch on the left.
+			# The middle arch on the left is the door of the office.
 			if not (s < 0.0 and i == 1):
 				k.block(ashlar, Vector3(-2.0, 0, -0.5), Vector3(2.0, 5.0, -0.3), 0.0)
 			k.moulding(trim, MeshKit.opening(1.9, 2.7, 2.1), PackedVector2Array([Vector2(0, 0), Vector2(0.07, 0), Vector2(0.07, 0.08), Vector2(0.03, 0.12), Vector2(0.03, 0.2), Vector2(0, 0.26)]), 0.0)
@@ -89,7 +91,7 @@ func _hall() -> void:
 	for q in MeshKit.opening(GATE_HALF, GATE_SPRING, GATE_RISE):
 		rows.append(PackedVector3Array([Vector3(q.x, q.y, 30.9), Vector3(q.x, q.y, FACE_Z - 0.5)]))
 	k.grid(ashlar, rows, true)
-	# Conduit and a cable tray along the hall, over the lodge side.
+	# Conduit and a cable tray along the hall, over the side of the office.
 	var steel := LevelMats.steel()
 	k.block(steel, Vector3(-4.32, 5.0, 14.4), Vector3(-4.02, 5.02, 30.6), 0.0)
 	for s: float in [-4.32, -4.02]:
@@ -162,57 +164,6 @@ func _gate() -> void:
 	_grille.add_child(g.instance("Grille"))
 
 ## The porter's lodge, behind glass on the left.
-func _lodge() -> void:
-	var k := MeshKit.new()
-	var z := 22.5
-	var paint := LevelMats.stone("painted_concrete", 2.2, Color(0.55, 0.62, 0.55), {})
-	# A small room behind the arch.
-	k.block(LevelMats.concrete(), Vector3(-8.2, -0.1, z - 2.3), Vector3(-4.8, 0.0, z + 2.3), 0.0)
-	k.quad(paint, Vector3(-8.1, 0, z + 2.2), Vector3(-8.1, 0, z - 2.2), Vector3(-8.1, 3.4, z - 2.2), Vector3(-8.1, 3.4, z + 2.2))
-	k.quad(paint, Vector3(-8.1, 0, z - 2.2), Vector3(-4.8, 0, z - 2.2), Vector3(-4.8, 3.4, z - 2.2), Vector3(-8.1, 3.4, z - 2.2))
-	k.quad(paint, Vector3(-4.8, 0, z + 2.2), Vector3(-8.1, 0, z + 2.2), Vector3(-8.1, 3.4, z + 2.2), Vector3(-4.8, 3.4, z + 2.2))
-	k.quad(LevelMats.concrete(), Vector3(-8.1, 3.4, z - 2.2), Vector3(-4.8, 3.4, z - 2.2), Vector3(-4.8, 3.4, z + 2.2), Vector3(-8.1, 3.4, z + 2.2))
-	# Counter, frame, glass.
-	k.block(LevelMats.painted(Color(0.24, 0.29, 0.29)), Vector3(-4.95, 0, z - 1.9), Vector3(-4.62, 1.02, z + 1.9), 0.01)
-	k.block(LevelMats.wood(), Vector3(-5.2, 1.02, z - 1.9), Vector3(-4.35, 1.08, z + 1.9), 0.02)
-	k.block(LevelMats.painted(Color(0.24, 0.29, 0.29)), Vector3(-4.9, 2.55, z - 1.9), Vector3(-4.66, 4.9, z + 1.9), 0.0)
-	for i in 4:
-		k.box(LevelMats.steel(), Vector3(-4.78, 1.82, z - 1.84 + i * 1.2266), Vector3(0.07, 1.5, 0.07), 0.01)
-	k.box(LevelMats.hazard(0.12), Vector3(-4.64, 2.62, z), Vector3(0.03, 0.12, 3.76), 0.0)
-	k.box(Mats.glow(Color("#CFE4FF"), 3.0), Vector3(-6.4, 3.33, z), Vector3(0.24, 0.05, 1.6), 0.0)
-	add_child(k.instance("Lodge"))
-	var glass := MeshInstance3D.new()
-	var pane := QuadMesh.new()
-	pane.size = Vector2(3.7, 1.5)
-	glass.mesh = pane
-	var gm := StandardMaterial3D.new()
-	gm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	gm.albedo_color = Color(0.5, 0.65, 0.7, 0.10)
-	gm.roughness = 0.08
-	gm.metallic = 0.3
-	glass.material_override = gm
-	glass.transform = Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-4.78, 1.82, z))
-	glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(glass)
-	_light(Vector3(-6.4, 2.9, z), Color("#CFE4FF"), 2.4, 4.6)
-	for d: Array in [["metal_office_desk", Vector3(-7.4, 0, z), PI * 0.5, 1.0], ["television_02", Vector3(-7.45, 0.79, z - 0.55), PI * 0.5, 1.0], ["television_01", Vector3(-7.5, 0.79, z + 0.15), PI * 0.5 - 0.2, 1.0], ["television_02", Vector3(-7.5, 1.2, z - 0.5), PI * 0.5 + 0.1, 1.0], ["modified_thermos", Vector3(-7.1, 0.79, z + 0.7), 0.0, 1.0],
-			["modern_arm_chair_01", Vector3(-6.1, 0, z + 0.2), -PI * 0.5 + 0.3, 1.0], ["drawer_cabinet", Vector3(-7.2, 0, z + 1.9), PI, 1.0], ["vintage_telephone_wall_clock", Vector3(-8.07, 1.7, z + 0.9), PI * 0.5, 1.0], ["megaphone_01", Vector3(-4.95, 1.27, z - 1.2), -0.5, 1.0], ["clipboard", Vector3(-4.6, 1.09, z + 0.5), 1.2, 1.0]]:
-		var p := Props.make(d[0])
-		p.position = d[1]
-		p.rotation.y = d[2]
-		add_child(p)
-	var s := KeepSigns.letters("PORTER", "sign", 0.36, LevelMats.neon(Palette.AMBER, 2.4), 0.02)
-	s.transform = Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-4.64, 2.98, z))
-	add_child(s)
-	var l := KeepSigns.label("BACK IN 5 MINUTES\nSINCE 05:00", "crt", 0.17, Color("#2A2620"), true, 0.78)
-	l.transform = Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(-4.73, 1.95, z + 1.2))
-	var card := MeshKit.new()
-	card.box(Mats.plain(Color("#E6DDC4"), 0.9), Vector3.ZERO, Vector3(0.006, 0.4, 0.86), 0.0)
-	var c := card.instance("Card")
-	c.position = Vector3(-4.74, 1.95, z + 1.2)
-	add_child(c)
-	add_child(l)
-
 func _light(at: Vector3, color: Color, energy: float, reach: float) -> OmniLight3D:
 	var l := OmniLight3D.new()
 	l.position = at
@@ -316,11 +267,15 @@ func _collide() -> void:
 	add_child(body)
 	KeepParts.collide_box(body, Vector3(0, -0.25, 24.2), Vector3(9.6, 0.5, 20.8))
 	for s: float in [-1.0, 1.0]:
-		KeepParts.collide_box(body, Vector3(s * (HALF + 0.55), 3.3, 22.4), Vector3(1.0, 6.6, 17.0))
+		if s > 0.0:
+			KeepParts.collide_box(body, Vector3(HALF + 0.55, 3.3, 22.4), Vector3(1.0, 6.6, 17.0))
 		KeepParts.collide_box(body, Vector3(s * 3.6, 3.0, 14.15), Vector3(1.96, 6.0, 0.3))
 		KeepParts.collide_box(body, Vector3(s * 3.4, 3.0, 32.6), Vector3(2.4, 6.0, 3.8))
 		for z: float in [14.35, 19.8, 25.2, 30.65]:
 			KeepParts.collide_box(body, Vector3(s * (HALF - 0.1), 1.7, z), Vector3(0.5, 3.4, 0.76))
+	# On the left the walls stop at the arch of the office, which brings its own.
+	for z: Vector2 in [Vector2(13.9, 20.55), Vector2(24.45, 30.9)]:
+		KeepParts.collide_box(body, Vector3(-HALF - 0.3, 3.3, (z.x + z.y) * 0.5), Vector3(0.5, 6.6, z.y - z.x))
 	for f: Array in _solids:
 		KeepParts.collide_box(body, f[0], f[1], f[2])
 	for i in 2:

@@ -26,7 +26,7 @@ All pictures are from the game itself, with made-up sessions.
 ## Start it on a Mac
 
 You need macOS 14 or newer (15.5 on a Mac with an Intel processor) and about 3 GB of free disk space.
-On an older one build with `go build -tags novoice -o bin/quarterlife ./cmd/quarterlife`: macOS then speaks with its own voice, and you type instead of speaking.
+On an older one, from macOS 13 on, build with `go build -tags novoice -o bin/quarterlife ./cmd/quarterlife`: macOS then speaks with its own voice, and you type instead of speaking.
 
 ```sh
 xcode-select --install          # Apple's command line tools, for the voices
@@ -43,9 +43,8 @@ Then the real thing: have TUIOS running, open **another, ordinary terminal windo
 bin/quarterlife
 ```
 
-- **Do not approve anything with real agents in here yet.** A review found ways to press approve by accident: `A` for "always" is also
-  the key for walking left, and what you type as an answer can become a key press when the question changes in that moment. The fix is
-  on its way. `demo` is safe: its agents are scripted.
+- **Read before you press `Y`.** The panel shows what TUIOS says about the prompt, and answers only that one. It was tried with scripted agents,
+  not yet with real ones, so compare the first few with the agent's own terminal (`E`). When the bridge cannot show a prompt whole, you can only deny it here.
 - Any TUIOS from 0.13.3 on works. With 0.13.3 itself a few details are missing; `bin/quarterlife doctor` names them.
 - **Not inside a TUIOS pane.** TUIOS takes a program in one of its panes for an agent, not for you. You could then look
   around and talk, but not approve anything.
@@ -54,6 +53,16 @@ bin/quarterlife
   Every download is checked against a fixed checksum.
 - **macOS asks for the microphone** the first time, on behalf of your terminal app. Without it you can still type.
 - `--quality low` if it runs slowly, `--windowed` for a window, `--no-voice` for silence.
+- **To move or copy it**, use `tools/dist.sh`. It fills `dist/quarterlife` with the program, the voice libraries and the game. What `go build` makes
+  finds those libraries only in Go's module cache, and does not start without them.
+
+**In your browser instead of Godot**, still with your own TUIOS: make the page once, then start with `--browser`. It looks a little plainer, and needs Chrome,
+Edge or Firefox on a computer.
+
+```sh
+tools/web.sh                    # a few minutes, the first time only
+bin/quarterlife --browser
+```
 
 Linux works the same way with a C compiler in place of Apple's tools. Windows is prepared but was never tried.
 
@@ -67,13 +76,14 @@ Linux works the same way with a C compiler in place of Apple's tools. Windows is
 | `L` | hear their last answer again |
 | `E` | use: doors, the lift, somebody's terminal |
 | `Y` / `N` | approve or deny what an agent asks for |
+| `P` | in an open prompt: always allow this. Shows what that covers and asks once more |
 | `X` | interrupt an agent |
-| `G` | call the manager, from anywhere (coming) |
-| `B` | change the room you are in; `Z` takes a change back (coming) |
+| `G` | call the manager, from anywhere |
+| `B` | change the room you are in; `Z` takes a change back |
 | `Tab` | directory of all rooms and people |
 | `F`, `1`, `Esc` | flashlight, crowbar, menu |
 
-The letters are places on a US keyboard. On a German or Swiss keyboard `Y` and `Z` are swapped, and the game does not show that yet.
+The letters are places on a US keyboard. On another one, a German or Swiss one for example, the game shows the letters that are printed there.
 
 ## The manager
 

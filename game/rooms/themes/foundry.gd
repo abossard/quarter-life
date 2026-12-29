@@ -39,7 +39,8 @@ var _embers: GPUParticles3D
 var _steam: GPUParticles3D
 var _fire_light: OmniLight3D
 var _chains: Array[Node3D] = []
-var _names: Array[Label3D] = []
+var _names: Array[Array] = []   ## for each side of the crane [name, small line, middle of the board]
+var _name_wide := 0.0
 var _load := Load.new()
 var _time := 0.0
 var _rail := 4.35
@@ -100,17 +101,10 @@ func dress(focal: AABB, strips: Array[AABB]) -> void:
 	b.commit(self, "Works")
 	_dials.commit(self, "Dials")
 	_lamps.commit(self, "Lamps")
-	Bus.session_changed.connect(_rename)
 
-func _rename(session: Dictionary) -> void:
-	if room and session.get("id", "") == room.session.get("id", "?"):
-		for l in _names:
-			l.text = _name_of(session)
-
-func _name_of(session: Dictionary) -> String:
-	var label: String = session.get("label", "")
-	var words := label if label != "" else str(session.get("name", ""))
-	return words.to_upper() if words != "" else "FOUNDRY"
+func set_name_sign(words: String, small: String) -> void:
+	for n in _names:
+		Kit.write_name(n[0], n[1], n[2], _name_wide, 0.56, words.to_upper(), small)
 
 
 #region the furnace
@@ -430,8 +424,14 @@ func _crane() -> void:
 		var wide := minf(4.4, span * 0.5)
 		var board := Transform3D(turn, Vector3(0, 0.22, s * 0.5))
 		n.box(iron, board, Vector3(wide, 0.56, 0.10), 0.015)
-		n.box(Mats.plain(room.accent.darkened(0.9), 0.3), board.translated_local(Vector3(0, 0, 0.05)), Vector3(wide - 0.07, 0.49, 0.006))
-		_names.append(Kit.text(_bridge, board.translated_local(Vector3(0, 0, 0.057)), _name_of(room.session), "sign", wide * 0.9, 0.62, room.accent * 2.4, false))
+		n.box(Mats.plain(Color("#120D08"), 0.3), board.translated_local(Vector3(0, 0, 0.05)), Vector3(wide - 0.07, 0.49, 0.006))
+		_name_wide = wide
+		var words := board.translated_local(Vector3(0, 0, 0.057))
+		var title := Kit.text(_bridge, words, " ", "sign", wide, 0.5, Color.WHITE, false)
+		_names.append([title, Kit.text(_bridge, words, " ", "sign", wide, 0.2, Color("#E8D9B8"), false), words.origin])
+		dye(func(c: Color) -> void:
+			title.modulate = c * 2.4
+			title.outline_modulate = title.modulate)
 		Kit.text(_bridge, Transform3D(turn, Vector3(span * 0.36, 0.22, s * 0.438)), "5 t  OR ONE MONOREPO", "note", 1.6, 0.17, Color("#1A150C"))
 	n.commit(_bridge, "Boards")
 	var work := Kit.omni(_bridge, Vector3(0, -0.35, 1.5), Color("#FFD2A0"), 2.2, 5.5)

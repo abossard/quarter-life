@@ -19,6 +19,14 @@ const (
 
 // Hear returns the text of a recording of 16-bit mono samples. It returns ErrNoSpeech if nobody speaks in it.
 func (e *Engine) Hear(ctx context.Context, pcm []int16, rate int) (string, error) {
+	return e.HearWith(ctx, pcm, rate, nil)
+}
+
+// HearWith is Hear for a place where certain names and terms are likely: the people who are present, the rooms, the
+// words of the project. A name that was heard as another one that sounds nearly the same is written the way it is in
+// hints. A hint that starts with a capital counts as a name. The order does not matter, but only the first 200 count,
+// and with few of them, those who can really be meant, a wrong name is less likely.
+func (e *Engine) HearWith(ctx context.Context, pcm []int16, rate int, hints []string) (string, error) {
 	switch {
 	case rate < 8000 || rate > 192000:
 		return "", fmt.Errorf("cannot listen at %d samples a second", rate)
@@ -57,14 +65,15 @@ func (e *Engine) Hear(ctx context.Context, pcm []int16, rate int) (string, error
 		if e.ctx.Err() != nil {
 			return "", ErrOff
 		}
-		if t := strings.TrimSpace(e.ears.write(samples[s.start:s.end])); hasSpeech(t) {
+		// The recognizer writes <unk> for a letter that it does not have.
+		if t := strings.TrimSpace(strings.ReplaceAll(e.ears.write(samples[s.start:s.end]), "<unk>", "")); hasSpeech(t) {
 			parts = append(parts, t)
 		}
 	}
 	if len(parts) == 0 {
 		return "", ErrNoSpeech
 	}
-	return strings.Join(parts, " "), nil
+	return useHints(strings.Join(parts, " "), hints), nil
 }
 
 // prepare brings a recording to 16 kHz, removes rumble and lifts a quiet voice.

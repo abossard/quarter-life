@@ -34,17 +34,22 @@ func _find() -> void:
 		var me := hud.player.global_position
 		_people.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return me.distance_squared_to(a["at"]) < me.distance_squared_to(b["at"]))
 
+## The place name and the messages stand beside it.
+func width() -> float:
+	return clampf(size.x - 2.0 * (360.0 if not tight() else 246.0), 220.0, WIDTH)
+
 func _draw() -> void:
 	if hud.player == null:
 		return
 	var c := Vector2(size.x / 2.0, 40.0)
-	var half := WIDTH / 2.0
+	var wide := width()
+	var half := wide / 2.0
 	var heading := fposmod(-rad_to_deg(hud.player.yaw), 360.0)
-	draw_rect(Rect2(c.x - half, c.y - 22, WIDTH, 34), Color(0.02, 0.015, 0.01, 0.34))
+	draw_rect(Rect2(c.x - half, c.y - 22, wide, 34), Color(0.02, 0.015, 0.01, 0.34))
 	draw_line(c + Vector2(-half, 13), c + Vector2(half, 13), Glass.FAINT, 1.5, true)
 	var first := int(ceilf((heading - SPAN / 2) / 15.0)) * 15
 	for deg in range(first, first + int(SPAN) + 1, 15):
-		var off := (deg - heading) / SPAN * WIDTH
+		var off := (deg - heading) / SPAN * wide
 		if absf(off) > half - 6:
 			continue
 		var a := _edge(off / half)
@@ -65,18 +70,18 @@ func _edge(x: float) -> float:
 func _pip(p: Dictionary, c: Vector2, half: float, heading: float, nearest: bool) -> void:
 	var d: Vector3 = p["at"] - hud.player.global_position
 	var bearing := fposmod(rad_to_deg(atan2(d.x, -d.z)), 360.0)
-	var off := wrapf(bearing - heading, -180.0, 180.0) / SPAN * WIDTH
+	var off := wrapf(bearing - heading, -180.0, 180.0) / SPAN * half * 2.0
 	var beyond := absf(off) > half - 14
 	off = clampf(off, -half + 14, half - 14)
 	var color := Palette.state_color(p["state"])
-	var beat := 0.65 + 0.35 * sin(Time.get_ticks_msec() * 0.007)
+	var beat := Glass.beat(7.0, 0.3)
 	var at := c + Vector2(off, -8)
 	if beyond:
 		var s := signf(off)
 		draw_colored_polygon(PackedVector2Array([at + Vector2(12 * s, 3), at + Vector2(-4 * s, -9), at + Vector2(-4 * s, 15)]), Glass.fade(color, beat))
 	else:
-		draw_colored_polygon(PackedVector2Array([at + Vector2(0, -11), at + Vector2(9, 0), at + Vector2(0, 11), at + Vector2(-9, 0)]), Color(0, 0, 0, 0.6))
-		draw_colored_polygon(PackedVector2Array([at + Vector2(0, -9), at + Vector2(7, 0), at + Vector2(0, 9), at + Vector2(-7, 0)]), Glass.fade(color, beat))
+		draw_circle(at, 13.0, Color(0, 0, 0, 0.62), true, -1.0, true)
+		Glass.state_mark(self, at, 9.0, p["state"], Glass.fade(color, beat))
 	if not nearest:
 		return
 	var word := {"needs_input": "NEEDS YOU", "errored": "HIT AN ERROR"}.get(p["state"], "WANTS YOU") as String

@@ -37,10 +37,15 @@ static func encode(e: InputEventKey, mac := false) -> String:
 			return alt + ESC
 	if e.meta_pressed:
 		return ""
-	# AltGr and the Mac's Option key compose a character. It arrives as ready text.
-	if e.unicode >= 0x20 and e.alt_pressed and (e.ctrl_pressed or (mac and e.unicode > 0x7F)):
-		return char(e.unicode)
+	# AltGr and the Mac's Option key compose a character. It arrives as ready text: half of what a shell needs is made like that
+	# on most keyboards. On Linux AltGr is no modifier here, on Windows it is Ctrl and Alt.
+	if e.unicode >= 0x20 and e.alt_pressed and (e.ctrl_pressed or mac):
+		return " " if e.unicode == 0xA0 else char(e.unicode)
 	if e.ctrl_pressed:
+		if e.unicode >= 0x5B and e.unicode <= 0x5F:
+			return alt + char(e.unicode & 0x1F)       # [ \ ] ^ _ wherever they are printed
+		if key > 0x7F and e.physical_keycode >= KEY_A and e.physical_keycode <= KEY_Z:
+			key = e.physical_keycode      # Ctrl+C is where it is, whatever alphabet the keys have
 		if key >= KEY_A and key <= KEY_Z:
 			return alt + char(key - KEY_A + 1)
 		return alt + char(CTRL[key]) if CTRL.has(key) else ""

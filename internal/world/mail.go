@@ -17,9 +17,23 @@ const (
 	daemonName = "tuios"
 )
 
+// letterbox is how far the mail of a session was told. A daemon counts its mail, and 0.13.3 counts from 1 again after
+// a restart, so between two daemons only the time says what is new. last is 0 until this daemon showed a letter of it.
+type letterbox struct {
+	last uint64
+	at   int64
+}
+
 // refreshMail tells the game about the mail that came since the last time. Reading with peek and without a
 // recipient leaves every message as it is.
 func (l *Live) refreshMail(ctx context.Context, d dirty) error {
+	newest := time.Now().UnixNano()
+	if d.baseline {
+		for id, box := range l.letters {
+			box.last = 0
+			l.letters[id] = box
+		}
+	}
 	for _, s := range l.facts.sessions {
 		if !d.everything && !d.mail[s.Name] {
 			continue
@@ -32,7 +46,7 @@ func (l *Live) refreshMail(ctx context.Context, d dirty) error {
 			Messages []tuios.Message `json:"messages"`
 		}
 		limit := mailLimit
-		if d.baseline {
+		if !l.mailKnown {
 			limit = 1
 		}
 		err := l.call(ctx, "read-agent-messages", tuios.Params{"session": s.Name, "peek": true, "limit": limit}, &out)
@@ -43,21 +57,29 @@ func (l *Live) refreshMail(ctx context.Context, d dirty) error {
 		if err != nil {
 			return err
 		}
-		after, known := l.cursors[s.Name]
-		if !known {
-			after = l.mailBase
-		}
+		box, known := l.letters[s.ID]
+		now := box
 		for _, m := range out.Messages {
-			if m.ID > after && !d.baseline {
+			var fresh bool
+			switch {
+			case !known:
+				// A session that was never read may be one that TUIOS saved long ago.
+				fresh = l.mailKnown && m.SentAt > l.mailFrom
+			case box.last == 0:
+				fresh = box.at == 0 || m.SentAt > box.at
+			default:
+				fresh = m.ID > box.last
+			}
+			if fresh {
 				l.emit(l.nameParties(newMail(room, m)))
 			}
-			after = max(after, m.ID)
+			now.last, now.at = max(now.last, m.ID), max(now.at, m.SentAt)
 		}
-		l.cursors[s.Name] = after
-		// Numbers count up over all sessions, so older ones in a session seen for the first time are old mail.
-		if d.baseline {
-			l.mailBase = max(l.mailBase, after)
-		}
+		l.letters[s.ID] = now
+		newest = max(newest, now.at)
+	}
+	if !l.mailKnown && d.everything {
+		l.mailKnown, l.mailFrom = true, newest
 	}
 	return nil
 }

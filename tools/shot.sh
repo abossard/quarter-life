@@ -13,10 +13,17 @@ if [ "$(uname -s)" = Darwin ]; then
   exit "${PIPESTATUS[0]}"
 fi
 [ -n "${DISPLAY:-}" ] || run=(xvfb-run -a -s "-screen 0 ${size}x24" "${run[@]}")
+# One line for everybody, first come, first served. Whoever stands at its head takes the slot that comes free first.
+exec 8>"/tmp/ql-render.line.lock"
+flock 8
 while :; do
-  for slot in 0 1; do
+  for try in "-n 0" "-n 1" "-w 2 0" "-w 2 1"; do
+    slot="${try##* }"
     exec 9>"/tmp/ql-render.$slot.lock"
-    if flock -n 9; then
+    # shellcheck disable=SC2086
+    if flock ${try% *} 9; then
+      exec 8>&-
+      rm -f "$out/.done"
       # 9>&-: only this script holds the slot. A child that outlives it must not keep it.
       QL_RENDER=$$ timeout -k 5 "${LIMIT:-170}" "${run[@]}" 2>&1 9>&- | grep -vE "^$|Godot Engine|^Vulkan|leaked at exit|at: cleanup" 9>&-
       status="${PIPESTATUS[0]}"
@@ -24,8 +31,10 @@ while :; do
       for p in $(pgrep -x Xvfb 2>/dev/null); do
         grep -qxz "QL_RENDER=$$" "/proc/$p/environ" 2>/dev/null && kill "$p"
       done
+      # 137 is what dev/shot.gd gives when it ends the process itself, but also what the kernel gives when memory runs out.
+      [ "$status" = 137 ] && [ -e "$out/.done" ] && status=0
+      rm -f "$out/.done"
       exit "$status"
     fi
   done
-  sleep 0.5
 done

@@ -8,6 +8,7 @@ extends RefCounted
 const LOOK_AROUND := 14.0        ## how far a person who needs you can tell where you are
 
 const SMALL_TALK := 45.0         ## seconds between two chats of the same person
+const UP_FOR := 60.0             ## at least so long does somebody stay up who was woken, even with nothing to do
 
 static var _taken := {}          ## idle spot (rounded global position) -> Character
 static var _loafers := {}        ## Character -> true, for those who stand about and may be talked to
@@ -23,6 +24,8 @@ var _last_bench := 0.0
 var _last_chat := -SMALL_TALK
 var _partner: Character
 var _running := false
+var _up_until := 0.0
+var _newcomer := true            ## nobody has seen them awake: who sleeps already when the game starts just sleeps
 
 func _init(character: Character) -> void:
 	c = character
@@ -39,6 +42,7 @@ func state_changed() -> void:
 ## Someone else leads now.
 func interrupt() -> void:
 	_me += 1
+	_get_going()
 	_clear()
 	c.halt()
 
@@ -49,6 +53,18 @@ func resume() -> void:
 	_me += 1
 	var me := _me
 	if await rest(randf_range(0.5, 1.1), me) and not c.is_busy():
+		_run()
+
+## Somebody asks for a gesture that takes so many seconds. Who sleeps wakes for it, and then finds something to do.
+func rouse(seconds: float) -> void:
+	if not c.asleep and not c.sleep.nodding():
+		return
+	_me += 1
+	var me := _me
+	_get_going()
+	_clear()
+	c.desk_pose(&"sit_breathe", 0.5)
+	if await rest(seconds + 0.5, me) and not c.is_busy():
 		_run()
 
 func look_target(cam: Camera3D) -> Variant:
@@ -84,9 +100,15 @@ func _run() -> void:
 	if not _running:
 		return
 	_me += 1
+	var slept := c.asleep
 	_clear()
-	var fresh := _fresh
+	var fresh := _fresh and not People.is_asleep(c.agent)
 	_fresh = false
+	if c.station and not _sleepy():
+		_newcomer = false
+	if slept:
+		var me := _me
+		if not await _wake(me): return
 	if c.station == null and c.state in ["working", "limit_reached", "unknown"]:
 		_stand_by(_me)
 		return
@@ -174,10 +196,14 @@ func _look_out(seconds: float, me: int) -> bool:
 
 func _idle(me: int) -> void:
 	c.face.mood = "friendly" if c.state == "done" else "calm"
-	if c.posture == Character.Posture.SEATED:
+	if c.posture == Character.Posture.SEATED and not _sleepy():
 		c.rig.typing_goal = 0.0
 		if not await _lounge(me, randf_range(12.0, 30.0)): return
 	while me == _me:
+		if _sleepy():
+			if not await _sleep(me): return
+			c.face.mood = "calm"
+			if not await _lounge(me, randf_range(12.0, 30.0)): return
 		var mate := _free_mate()
 		var spot := _free_spot()
 		if mate:
@@ -250,6 +276,61 @@ func _stand_by(me: int) -> void:
 	while me == _me:
 		if not await rest(c.mixer.play([&"idle_a", &"idle_b", &"idle_c"].pick_random(), 0.8) - 0.8, me): return
 
+# ---------------------------------------------------------------- sleep
+
+func _sleepy() -> bool:
+	return c.station != null and People.is_asleep(c.agent) and _now() >= _up_until
+
+## Back to the desk, a yawn, the head sinks once and again, and then to sleep until something comes.
+func _sleep(me: int) -> bool:
+	var at_once := _newcomer and c.posture == Character.Posture.SEATED
+	_newcomer = false
+	if not await _sit(me): return false
+	glances = false
+	c.rig.typing_goal = 0.0
+	if not at_once:
+		c.face.mood = "weary"
+		if not await rest(c.mixer.play(&"sit_yawn", 0.8) - 0.6, me): return false
+		c.mixer.play(&"sit_breathe", 1.0, 0.8)
+		if not await rest(randf_range(2.0, 4.0), me): return false
+		c.sleep.nod_off()
+		if not await rest(CharacterSleep.NOD_OFF, me): return false
+	if _sleepy():
+		c.fall_asleep(at_once)
+		c.mixer.play(&"sit_breathe", 1.0, 0.8)
+	var read := int(c.agent.get("unread", 0))
+	while _sleepy():
+		if not await rest(0.5, me): return false
+		var mail := int(c.agent.get("unread", 0))
+		if mail > read or c.station.phone and c.station.phone.ringing:
+			break
+		read = mail
+	return await _wake(me)
+
+## Up with a start, a look around, and a stretch.
+func _wake(me: int) -> bool:
+	_get_going()
+	if c.posture != Character.Posture.SEATED:
+		return me == _me
+	c.rig.typing_goal = 0.0
+	c.face.mood = "alert"
+	c.mixer.play(&"sit_breathe", 0.2)
+	if not await rest(0.7, me): return false
+	c.face.mood = "blank"
+	var rate := 1.0 if c.gender == "f" else 1.5
+	if not await rest(minf(c.mixer.play(&"sit_look", 0.5, rate), 3.4), me): return false
+	c.face.mood = "weary"
+	c.mixer.play(&"sit_breathe", 0.8)
+	if not await rest(c.mixer.upper(&"stretch", 0.6, 1.35) - 0.7, me): return false
+	c.mixer.upper_off(0.6)
+	return await rest(0.4, me)
+
+func _get_going() -> void:
+	_newcomer = false
+	if c.asleep or c.sleep.nodding():
+		_up_until = _now() + randf_range(UP_FOR, 2.0 * UP_FOR)
+		c.wake_up()
+
 # ---------------------------------------------------------------- acts
 
 func _sit(me: int) -> bool:
@@ -271,8 +352,7 @@ func _lounge(me: int, seconds: float) -> bool:
 	c.mixer.play([&"chair_a", &"chair_relaxed"].pick_random(), 1.0, 1.0, randf_range(0.0, 12.0))
 	if not await rest(seconds * 0.5, me): return false
 	var act: StringName = [&"yawn", &"stretch", &"touch_face"].pick_random()
-	c.mixer.upper(act, 0.6)
-	if not await rest(c.mixer.length(act) - 0.6, me): return false
+	if not await rest(c.mixer.upper(act, 0.6) - 0.6, me): return false
 	c.mixer.upper_off(0.6)
 	return await rest(seconds * 0.5, me)
 

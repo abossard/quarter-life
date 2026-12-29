@@ -113,6 +113,24 @@ func test_the_window_closes_in_a_call() -> String:
 	s.close()
 	return wrong
 
+## Who moves to another room can be called there. The call that they are in ends.
+func test_somebody_moves_while_others_wait_to_call() -> String:
+	var s := _stage(TWO_ROOMS)
+	_on_the_phone(s)
+	s.mail("ann", "bob", "A long story. ".repeat(12))
+	s.mail("dee", "bob", "Me too")
+	await s.until(func() -> bool: return s.did("ann", "speaks phone"))
+	var r: Stage.FakeRoom = s.level.made["a"]
+	r.desks["bob"].free()
+	r.desks.erase("bob")
+	Store.apply_world(Stage.world({"a": {"ann": "working"}, "b": {"dee": "working", "eve": "needs_input", "bob": "idle"}}))
+	var kept := s.director.calls.plan.waiting.size()
+	s.add_desk(s.level.made["b"], "bob")
+	var done: bool = await s.until(func() -> bool: return s.calls.size() == 4, 40.0)
+	var wrong := "" if kept == 1 and done else "%d wait, calls %s, %s" % [kept, s.calls, s.log.slice(-8)]
+	s.close()
+	return wrong
+
 func test_you_come_first() -> String:
 	var s := _stage(ONE_ROOM)
 	_on_the_phone(s)

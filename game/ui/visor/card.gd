@@ -2,6 +2,8 @@ extends "res://ui/visor/mark.gd"
 ## Who or what you look at: brackets around it, a line, and a card with what TUIOS knows.
 
 const WIDTH := 440.0
+const TOP := 10.0
+const WORD_WIDE := 92.0         ## the sign and the word before what a row of work says
 
 var _target := {"kind": ""}
 var _shown := 0.0
@@ -58,24 +60,51 @@ func _draw() -> void:
 		return
 	var a := smoothstep(0.0, 1.0, _shown)
 	var window: String = _target.get("window", "")
-	var agent := Store.agent(window)
-	var color := Palette.state_color(agent["state"]) if not agent.is_empty() else Glass.ORANGE
+	var agent := Words.own(window) if window != "" else {}
+	var state := Glass.shown_state(agent)
+	var color := Glass.state_color(state) if not agent.is_empty() else Glass.ORANGE
 	_brackets(color, a)
-	var at := _card_place()
 	if window == "":
-		_thing(at, a)
-	elif agent.is_empty():
-		_machine(at, a, Store.window(window))
-	else:
-		_person(at, a, Store.window(window), agent, color)
+		_thing(a)
+		return
+	var rows := _person(window, agent, state) if not agent.is_empty() else _machine(Store.window(window))
+	var at := _card_place(_fit_rows(rows))
+	_plate(at, _height(rows), color, a)
+	var y := at.y + TOP
+	for r in rows:
+		(r["draw"] as Callable).call(Vector2(at.x + 24, y), width() - 44.0, a)
+		y += float(r["h"])
+
+func width() -> float:
+	return clampf(size.x / 2.0 - 60.0, 300.0, WIDTH)
+
+func _height(rows: Array[Dictionary]) -> float:
+	return rows.reduce(func(sum: float, r: Dictionary) -> float: return sum + float(r["h"]), TOP + 14.0)
+
+## Leaves out the least important rows until the card fits between the compass and the keys.
+func _fit_rows(rows: Array[Dictionary]) -> float:
+	var room := size.y - _top() - maxf(hud.hints.height(), 60.0) - 16.0
+	while _height(rows) > room and rows.size() > 2:
+		var least := 0
+		for i in rows.size():
+			if rows[i]["rank"] < rows[least]["rank"]:
+				least = i
+		if rows[least]["rank"] >= 9:
+			break
+		rows.remove_at(least)
+	return _height(rows)
+
+func _top() -> float:
+	return 120.0 if not tight() else 98.0
 
 ## Beside the target, on the side with more room, and always whole on the screen.
-func _card_place() -> Vector2:
-	var x := maxf(size.x / 2.0 + 150.0, _spot.x + _half + 70.0)
-	x = minf(x, size.x - WIDTH - 60.0)
+func _card_place(height: float) -> Vector2:
+	var edge := 60.0 if not tight() else 18.0
+	var x := maxf(size.x / 2.0 + (150.0 if not tight() else 50.0), _spot.x + _half + 70.0)
+	x = minf(x, size.x - width() - edge)
 	if x < _spot.x + _half + 24.0:
-		x = maxf(_spot.x - _half - 70.0 - WIDTH, 60.0)
-	return Vector2(x, clampf(_spot.y - 96.0, 120.0, size.y - 470.0)).round()
+		x = maxf(_spot.x - _half - 70.0 - width(), edge)
+	return Vector2(x, clampf(_spot.y - 96.0, _top(), maxf(size.y - maxf(hud.hints.height(), 60.0) - 16.0 - height, _top()))).round()
 
 func _brackets(color: Color, a: float) -> void:
 	var h := _half * (1.0 + 0.5 * (1.0 - a))
@@ -97,69 +126,159 @@ func _leader(card: Rect2, color: Color, a: float) -> void:
 	draw_circle(start, 3.0, Glass.fade(color, a), true, -1.0, true)
 
 func _plate(at: Vector2, height: float, color: Color, a: float) -> void:
-	var r := Rect2(at, Vector2(WIDTH, height))
+	var r := Rect2(at, Vector2(width(), height))
 	_leader(r, color, a)
 	Glass.plate(self, r, 18, Color(0.024, 0.020, 0.018, 0.74 * a), Glass.fade(Glass.FAINT, a), 1.5)
 	draw_rect(Rect2(at, Vector2(5, height - 18)), Glass.fade(color, a))
 
-func _person(at: Vector2, a: float, w: Dictionary, agent: Dictionary, color: Color) -> void:
-	var prompt: Dictionary = Store.prompts.get(w["id"], {})
+static func _row(rank: int, h: float, draw_it: Callable) -> Dictionary:
+	return {"rank": rank, "h": h, "draw": draw_it}
+
+## The rows of a person. The rank says which ones stay when there is little room; nine and more always do.
+func _person(window: String, agent: Dictionary, state: String) -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	out.append(_row(10, 38, _name_row.bind(state, agent)))
+	out.append(_row(10, 27, _real_row.bind(window)))
+	var life := PackedStringArray([str(agent.get("pronouns", "")), Words.age(agent), Words.served(agent)])
+	var said := "  ·  ".join(Array(life).filter(func(s: String) -> bool: return s != ""))
+	if said != "":
+		out.append(_row(4, 25, _line_row.bind(said, Glass.DIM)))
+	if window == "manager":
+		out.append(_row(6, 25, _line_row.bind(_office_line(agent), Glass.DIM)))
+	else:
+		var with := PackedStringArray([str(agent.get("harness_label", agent.get("harness", ""))), str(agent.get("model", "")), _bay(Store.window(window))])
+		out.append(_row(5, 25, _line_row.bind("  ·  ".join(Array(with).filter(func(s: String) -> bool: return s != "")), Glass.DIM)))
+	if state == "asleep":
+		out.append(_row(8, 27, _line_row.bind("Asleep. Speak, and %s up." % ("they wake" if Words.possessive(agent) == "their" else {"her": "she wakes", "his": "he wakes"}[Words.possessive(agent)]), Glass.ASLEEP)))
+	out.append(_row(3, 14, _rule_row))
+	var prompt: Dictionary = Store.prompts.get(window, {})
 	var now := Glass.one_line(str(agent.get("now", "")))
-	var message := Glass.one_line(str(agent.get("message", "")))
-	var h := 158.0
+	var message := Glass.one_line(str(agent.get("message", agent.get("detail", ""))))
 	if not prompt.is_empty():
-		h += 66.0
+		out.append(_row(9, 68, _prompt_row.bind(prompt)))
 	elif now != "" or message != "":
-		h += 12.0 + (25.0 if now != "" else 0.0) + (27.0 if message != "" else 0.0)
-	_plate(at, h, color, a)
-	var x := at.x + 24
-	var inner := WIDTH - 44
-	var state := Palette.state_label(agent.get("state", ""))
-	var since := Glass.ago(float(agent.get("state_since", 0)))
-	var tag := state + ("  " + since if since != "" else "")
-	var tag_w := Glass.measure(Glass.RAJ_BOLD, tag, 22) + 22
-	var o := Glass.fade(Glass.ORANGE, a)
-	var dim := Glass.fade(Glass.DIM, a)
-	Glass.text(self, Glass.RAJ_BOLD, Vector2(x, at.y + 42), Glass.fit(Glass.RAJ_BOLD, _target["title"].to_upper(), 38, inner - tag_w - 14), 38, o)
-	var chip := Rect2(at.x + WIDTH - 20 - tag_w, at.y + 17, tag_w, 28)
-	Glass.plate(self, chip, 7, Glass.fade(color, 0.20 * a), Glass.fade(color, 0.9 * a), 1.4)
-	draw_string(Glass.RAJ_BOLD, chip.position + Vector2(0, 21), tag, Glass.CENTER, tag_w, 22, Glass.fade(color.lerp(Color.WHITE, 0.25), a))
-	var who := str(agent.get("harness_label", agent.get("harness", "")))
-	if str(agent.get("model", "")) != "":
-		who += "  ·  " + str(agent["model"])
-	who += "  ·  " + _bay(w)
-	Glass.text(self, Glass.RAJ, Vector2(x, at.y + 68), Glass.fit(Glass.RAJ, who, 21, inner), 21, dim)
-	var y := at.y + 82
-	draw_line(Vector2(x, y), Vector2(at.x + WIDTH - 20, y), Glass.fade(Glass.FAINT, a), 1.0)
-	if not prompt.is_empty():
-		var amber := Palette.state_color("needs_input")
-		var beat := 0.7 + 0.3 * sin(_age * 6.0)
-		Glass.stripes(self, Rect2(x, y + 10, inner, 7), Glass.fade(amber, 0.8 * a * beat), 16)
-		var ask := "WANTS AN ANSWER" if prompt.get("can_answer", true) else "WAITS AT ITS OWN SCREEN"
-		Glass.text(self, Glass.RAJ_BOLD, Vector2(x, y + 40), ask, 22, Glass.fade(amber, a))
-		Glass.text(self, Glass.MONO, Vector2(x, y + 64), Glass.fit(Glass.MONO, str(prompt.get("summary", "")), 18, inner), 18, Glass.fade(Glass.PALE, a))
-		y += 78
-	elif now != "" or message != "":
-		y += 4
 		if now != "":
-			y += 25
-			Glass.text(self, Glass.MONO, Vector2(x, y - 1), Glass.fit(Glass.MONO, now, 18, inner), 18, Glass.fade(Glass.PALE, a))
+			out.append(_row(8, 26, _mono_row.bind(now)))
 		if message != "":
-			y += 27
-			Glass.text(self, Glass.RAJ, Vector2(x, y - 2), Glass.fit(Glass.RAJ, message, 24, inner), 24, Glass.fade(Glass.PALE, 0.92 * a))
-		y += 8
-	y += 26
-	_gauge(Vector2(x, y), inner, int(agent.get("context_percent", -1)), a)
-	y += 32
-	var cx := x
+			out.append(_row(7, 30, _message_row.bind(message)))
+	for w in Words.work_of(window):
+		out.append(_work(w))
+	if int(agent.get("context_percent", -1)) >= 0:
+		out.append(_row(6, 34, _gauge_row.bind(int(agent["context_percent"]))))
+	if window != "manager":
+		out.append(_row(2, 32, _counts_row.bind(agent)))
+	return out
+
+func _name_row(at: Vector2, inner: float, a: float, state: String, agent: Dictionary) -> void:
+	var color := Glass.state_color(state)
+	var since := Glass.ago(float(agent.get("state_since", 0)))
+	var tag := Glass.state_label(state) + ("  " + since if since != "" else "")
+	var tag_w := Glass.measure(Glass.RAJ_BOLD, tag, 22) + 48
+	var size_of_name := 38 if inner > 360.0 else 31
+	Glass.text(self, Glass.RAJ_BOLD, at + Vector2(0, 30), Glass.fit(Glass.RAJ_BOLD, _target["title"].to_upper(), size_of_name, inner - tag_w - 12), size_of_name, Glass.fade(Glass.ORANGE, a))
+	var chip := Rect2(at.x + inner - tag_w, at.y + 5, tag_w, 28)
+	Glass.plate(self, chip, 7, Glass.fade(color, 0.20 * a), Glass.fade(color, 0.9 * a), 1.4)
+	var light := color.lerp(Color.WHITE, 0.25)
+	Glass.state_mark(self, chip.position + Vector2(18, 14), 8.5, state, Glass.fade(light, a))
+	draw_string(Glass.RAJ_BOLD, chip.position + Vector2(33, 21), tag, Glass.LEFT, -1, 22, Glass.fade(light, a))
+
+## The title, and next to it always the name that TUIOS knows, as it is written there.
+func _real_row(at: Vector2, inner: float, a: float, window: String) -> void:
+	var title := Words.title_of(window)
+	var real := Store.real_name_of(window) if window != "manager" else "manager"
+	var real_w := minf(Glass.measure(Glass.MONO, real, 17), inner * 0.5) + 16
+	var x := at.x
+	if title != "":
+		title = Glass.fit(Glass.RAJ_BOLD, title, 23, inner - real_w - 12)
+		Glass.text(self, Glass.RAJ_BOLD, at + Vector2(0, 21), title, 23, Glass.fade(Glass.PALE, a))
+		x += Glass.measure(Glass.RAJ_BOLD, title, 23) + 12
+	Glass.plate(self, Rect2(x, at.y + 3, real_w, 23), 5, Color(0, 0, 0, 0.35 * a), Glass.fade(Glass.FAINT, a), 1.0)
+	draw_string(Glass.MONO, Vector2(x + 8, at.y + 20), Glass.fit(Glass.MONO, real, 17, real_w - 14), Glass.LEFT, -1, 17, Glass.fade(Glass.DIM, a))
+
+func _line_row(at: Vector2, inner: float, a: float, s: String, color: Color) -> void:
+	Glass.text(self, Glass.RAJ, at + Vector2(0, 20), Glass.fit(Glass.RAJ, s, 21, inner), 21, Glass.fade(color, a))
+
+func _rule_row(at: Vector2, inner: float, a: float) -> void:
+	draw_line(at + Vector2(0, 7), at + Vector2(inner, 7), Glass.fade(Glass.FAINT, a), 1.0)
+
+func _prompt_row(at: Vector2, inner: float, a: float, prompt: Dictionary) -> void:
+	var amber := Palette.state_color("needs_input")
+	Glass.stripes(self, Rect2(at.x, at.y + 3, inner, 7), Glass.fade(amber, 0.8 * a * Glass.beat(6.0, 0.4)), 16)
+	var ask := "WANTS AN ANSWER" if prompt.get("can_answer", true) else "WAITS AT ITS OWN SCREEN"
+	Glass.text(self, Glass.RAJ_BOLD, at + Vector2(0, 33), ask, 22, Glass.fade(amber, a))
+	Glass.text(self, Glass.MONO, at + Vector2(0, 57), Glass.fit(Glass.MONO, str(prompt.get("summary", "")), 18, inner), 18, Glass.fade(Glass.PALE, a))
+
+func _mono_row(at: Vector2, inner: float, a: float, s: String) -> void:
+	Glass.text(self, Glass.MONO, at + Vector2(0, 19), Glass.fit(Glass.MONO, s, 18, inner), 18, Glass.fade(Glass.PALE, a))
+
+func _message_row(at: Vector2, inner: float, a: float, s: String) -> void:
+	Glass.text(self, Glass.RAJ, at + Vector2(0, 21), Glass.fit(Glass.RAJ, s, 24, inner), 24, Glass.fade(Glass.PALE, 0.92 * a))
+
+## Why one should keep off is never cut short where a second line helps.
+func _work(w: Dictionary) -> Dictionary:
+	if w["kind"] != "held":
+		return _row(5, 29, _work_row.bind(w, 1))
+	var lines := Glass.rows(Glass.RAJ, w["text"], 21, width() - 44.0 - WORD_WIDE, 2).size()
+	return _row(9, 5 + 24 * lines, _work_row.bind(w, lines))
+
+## A task, a port, a branch, a finished command, or a hand that says stop. Each has its sign and its word.
+func _work_row(at: Vector2, inner: float, a: float, w: Dictionary, lines: int) -> void:
+	var held: bool = w["kind"] == "held"
+	var c := Glass.fade(Palette.state_color("needs_input") if held else Glass.DIM, a)
+	if held:
+		Glass.plate(self, Rect2(at.x - 6, at.y + 1, inner + 10, 3 + 24 * lines), 6, Glass.fade(c, 0.14), c, 1.2)
+	_sign(at + Vector2(8, 15), w["kind"], c)
+	var word: String = {"held": "HELD", "task": "TASK", "port": "PORT", "branch": "BRANCH", "exit": "LAST"}[w["kind"]]
+	Glass.text(self, Glass.RAJ_BOLD, at + Vector2(24, 21), word, 18, c)
+	var mono: bool = w["kind"] in ["port", "branch", "exit"]
+	var font: Font = Glass.MONO if mono else Glass.RAJ
+	var fs := 16 if mono else 21
+	var said := Glass.rows(font, w["text"], fs, inner - WORD_WIDE, lines)
+	for i in said.size():
+		Glass.text(self, font, at + Vector2(WORD_WIDE, 21 + 24 * i), said[i], fs, Glass.fade(Glass.PALE, a))
+
+func _sign(at: Vector2, kind: String, c: Color) -> void:
+	match kind:
+		"held":
+			draw_colored_polygon(PackedVector2Array(range(8).map(func(i: int) -> Vector2: return at + Vector2.from_angle(TAU * (i + 0.5) / 8.0) * 9.5)), c)
+			draw_rect(Rect2(at - Vector2(5.5, 1.6), Vector2(11, 3.2)), Palette.INK)
+		"task":
+			draw_rect(Rect2(at - Vector2(7, 7), Vector2(14, 14)), c, false, 1.8)
+			draw_polyline(PackedVector2Array([at + Vector2(-3.5, 0), at + Vector2(-0.5, 3.5), at + Vector2(4, -3.5)]), c, 2.0, true)
+		"port":
+			draw_arc(at, 7.0, 0, TAU, 24, c, 1.8, true)
+			for x: float in [-2.8, 2.8]:
+				draw_line(at + Vector2(x, -2.5), at + Vector2(x, 2.5), c, 2.2, true)
+		"branch":
+			draw_line(at + Vector2(-4, -6), at + Vector2(-4, 7), c, 1.8, true)
+			draw_polyline(PackedVector2Array([at + Vector2(-4, 4), at + Vector2(4, 0), at + Vector2(4, -4)]), c, 1.8, true)
+			for p: Vector2 in [Vector2(-4, -6), Vector2(-4, 7), Vector2(4, -5)]:
+				draw_circle(at + p, 2.8, c, true, -1.0, true)
+		_:
+			draw_polyline(PackedVector2Array([at + Vector2(-6, -5), at + Vector2(-1, 0), at + Vector2(-6, 5)]), c, 2.0, true)
+			draw_line(at + Vector2(1, 5), at + Vector2(7, 5), c, 2.0, true)
+
+func _gauge_row(at: Vector2, inner: float, a: float, percent: int) -> void:
+	_gauge(at + Vector2(0, 26), inner, percent, a)
+
+func _counts_row(at: Vector2, inner: float, a: float, agent: Dictionary) -> void:
+	var cx := at.x
+	var y := at.y + 26
 	var subs: Array = agent.get("subagents", [])
-	for cell: Array in [["QUEUE", int(agent.get("queued", 0))], ["UNREAD MAIL", int(agent.get("unread", 0))], ["DRONES", subs.size()]]:
+	for cell: Array in [["QUEUE", int(agent.get("queued", 0))], ["UNREAD MAIL" if inner > 360.0 else "MAIL", int(agent.get("unread", 0))], ["DRONES", subs.size()]]:
 		var live: bool = cell[1] > 0
 		var n := str(cell[1])
-		Glass.text(self, Glass.RAJ_BOLD, Vector2(cx, y), n, 27, o if live else Glass.fade(Glass.DIM, a * 0.62))
+		var color := Glass.fade(Glass.ORANGE if live else Glass.fade(Glass.DIM, 0.62), a)
+		Glass.text(self, Glass.RAJ_BOLD, Vector2(cx, y), n, 27, color)
 		var nw := Glass.measure(Glass.RAJ_BOLD, n, 27) + 7
-		Glass.text(self, Glass.RAJ, Vector2(cx + nw, y - 1), cell[0], 20, dim if live else Glass.fade(Glass.DIM, a * 0.62))
+		Glass.text(self, Glass.RAJ, Vector2(cx + nw, y - 1), cell[0], 20, Glass.fade(Glass.DIM, a if live else a * 0.62))
 		cx += nw + Glass.measure(Glass.RAJ, cell[0], 20) + 26
+
+## Who does the manager's thinking.
+func _office_line(m: Dictionary) -> String:
+	if m.get("mode", "") != "agent":
+		return "Built in  ·  costs nothing, uses no AI"
+	return "%s  ·  uses your own account" % str(m.get("harness_label", m.get("harness", "an agent")))
 
 func _bay(w: Dictionary) -> String:
 	var s := Store.session(w.get("session", ""))
@@ -184,7 +303,7 @@ func _gauge(at: Vector2, width: float, percent: int, a: float) -> void:
 		color = Palette.state_color("needs_input").lerp(Glass.RED, 0.3)
 	var bar := width - 82 - lw - 14
 	const CELLS := 24
-	var full := percent / 100.0 * CELLS * smoothstep(0.05, 0.55, _age)
+	var full := percent / 100.0 * CELLS * (1.0 if Settings.calm else smoothstep(0.05, 0.55, _age))
 	var cell := bar / CELLS
 	for i in CELLS:
 		var on := clampf(full - i, 0.0, 1.0)
@@ -194,16 +313,18 @@ func _gauge(at: Vector2, width: float, percent: int, a: float) -> void:
 			draw_rect(Rect2(r.position, Vector2(r.size.x * on, r.size.y)), Glass.fade(color, a))
 	Glass.text(self, Glass.RAJ_BOLD, Vector2(at.x + width - lw, at.y + 1), label, 23, Glass.fade(color, a))
 
-func _machine(at: Vector2, a: float, w: Dictionary) -> void:
-	_plate(at, 116, Glass.ORANGE, a)
-	var x := at.x + 24
+func _machine(w: Dictionary) -> Array[Dictionary]:
 	var running: bool = w.get("kind", "") == "process"
-	Glass.text(self, Glass.RAJ_BOLD, Vector2(x, at.y + 40), Glass.fit(Glass.RAJ_BOLD, str(w.get("title", "")).to_upper(), 34, WIDTH - 44), 34, Glass.fade(Glass.ORANGE, a))
 	var line := "MACHINE  ·  " + str(_running(w).get("name", "")) + " runs here" if running else "NOBODY AT THIS DESK  ·  shell at its prompt"
-	Glass.text(self, Glass.RAJ, Vector2(x, at.y + 68), Glass.fit(Glass.RAJ, line, 22, WIDTH - 44), 22, Glass.fade(Glass.PALE, a))
-	Glass.text(self, Glass.MONO, Vector2(x, at.y + 96), Glass.fit(Glass.MONO, str(w.get("cwd", "")), 17, WIDTH - 44), 17, Glass.fade(Glass.DIM, a))
+	var out: Array[Dictionary] = [
+		_row(10, 38, func(at: Vector2, inner: float, a: float) -> void: Glass.text(self, Glass.RAJ_BOLD, at + Vector2(0, 28), Glass.fit(Glass.RAJ_BOLD, str(w.get("title", "")).to_upper(), 34, inner), 34, Glass.fade(Glass.ORANGE, a))),
+		_row(9, 27, _line_row.bind(line, Glass.PALE)),
+		_row(4, 26, func(at: Vector2, inner: float, a: float) -> void: Glass.text(self, Glass.MONO, at + Vector2(0, 19), Glass.fit(Glass.MONO, str(w.get("cwd", "")), 17, inner), 17, Glass.fade(Glass.DIM, a)))]
+	for work in Words.work_of(w.get("id", "")):
+		out.append(_work(work))
+	return out
 
-func _thing(at: Vector2, a: float) -> void:
+func _thing(a: float) -> void:
 	var s := str(_target["title"]).to_upper()
 	Glass.text(self, Glass.RAJ_BOLD, Vector2(size.x / 2.0 - 300, size.y / 2.0 + 62), Glass.fit(Glass.RAJ_BOLD, s, 26, 600), 26, Glass.fade(Glass.ORANGE, a), Glass.CENTER, 600)
 

@@ -474,7 +474,7 @@ func (m *Manager) lookOf(sessionName string) Look {
 func (m *Manager) setLook(r *keepRoom, look Look, notes []string, by string) *lookResult {
 	s := m.st.Rooms[r.Name]
 	if s == nil {
-		s = &roomState{By: "default"}
+		s = &roomState{ID: r.ID, By: "default"}
 		m.st.Rooms[r.Name] = s
 	}
 	if !s.Look.equal(look) {
@@ -502,7 +502,7 @@ func (m *Manager) showLook(r *keepRoom, s *roomState, look Look, by string) {
 	}
 	s.Look, s.By, s.Seen = look, by, m.now().UnixMilli()
 	s.Rev++
-	m.dirty, m.last = true, change{room: r.Name, at: m.now()}
+	m.dirty, m.last = true, change{room: r.ID, at: m.now()}
 	m.emit(LookChange{Type: "look", Session: r.ID, Look: look, By: did, Rev: s.Rev})
 }
 
@@ -567,7 +567,7 @@ func (m *Manager) doUndo(a *object) (any, error) {
 // lastRoom is the room that changed last, or nil when that was a name.
 func (m *Manager) lastRoom() *keepRoom {
 	for _, r := range m.rooms {
-		if m.last.room != "" && r.Name == m.last.room {
+		if m.last.room != "" && r.ID == m.last.room {
 			return r
 		}
 	}

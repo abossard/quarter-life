@@ -4,10 +4,12 @@ extends SceneTree
 ##   godot --headless --path tools/characters --script build.gd -- --src=DIR --out=GAME/characters [--only=avatars,clips] [--id=medical_male_01]
 ##
 ## DIR holds the "Assets" folder that fetch.sh fills. Writes:
-##   avatars/<id>/<id>.scn      Skeleton3D with two meshes: Body, and Face with the blend shapes the game uses
+##   avatars/<id>/<id>.scn      Skeleton3D with two meshes: Body, and Face with the blend shapes the game uses.
+##                              Metadata: eye_uv, and wear with a lanyard, an armband and the shape of the head (fit.gd)
 ##   anim/m.res, anim/f.res     AnimationLibrary with compressed tracks for the 53 bones below the face
 ## Textures come from textures.py. Clips and avatars do not share a rest pose, so tracks hold absolute local rotations.
 
+const Fit := preload("fit.gd")
 const LIPS: Array[String] = ["sil", "pp", "ff", "th", "dd", "kk", "ch", "ss", "nn", "rr", "aa", "e", "i", "o", "u"]
 ## Shapes of the game made of ARKit shapes of the avatar.
 const FACE := {
@@ -19,6 +21,12 @@ const FACE := {
 const FPS := 30.0
 ## Weapons do not belong in this keep.
 const LEAVE_OUT: Array[String] = ["pistol"]
+## Between the eyes and between the ears, as in cast.gd.
+const EYES := {"m": Vector3(0, 1.686, 0.094), "f": Vector3(0, 1.612, 0.029)}
+const EARS := {"m": Vector3(0, 1.664, 0.0), "f": Vector3(0, 1.590, -0.049)}
+## What build=1 adds, as a share of the distance from the middle of a limb: to the sides, and to front and back.
+const FULLER := {"Pelvis": Vector2(0.20, 0.22), "Spine": Vector2(0.22, 0.34), "Spine1": Vector2(0.17, 0.30), "Spine2": Vector2(0.09, 0.15), "Neck": Vector2(0.10, 0.10),
+	"Thigh": Vector2(0.16, 0.16), "Calf": Vector2(0.12, 0.12), "UpperArm": Vector2(0.20, 0.20), "Forearm": Vector2(0.10, 0.10), "Clavicle": Vector2(0.03, 0.06), "Head": Vector2(0.05, 0.03)}
 
 var _args := {}
 
@@ -42,10 +50,10 @@ func _load(path: String) -> Node:
 		return null
 	return doc.generate_scene(state, FPS)
 
-func _rows(file: String) -> Array[PackedStringArray]:
+func _rows(file: String, comment: String) -> Array[PackedStringArray]:
 	var out: Array[PackedStringArray] = []
 	for line in FileAccess.get_file_as_string("res://" + file).split("\n"):
-		var words := line.get_slice("#", 0).split(" ", false)
+		var words := line.get_slice(comment, 0).split(" ", false)
 		if words.size() > 0:
 			out.append(words)
 	return out
@@ -57,10 +65,17 @@ static func _is_face(bone: String) -> bool:
 # ---------------------------------------------------------------- avatars
 
 func _avatars() -> void:
-	for row in _rows("cast.txt"):
+	for row in _rows("cast.txt", "//"):
 		var id := row[1].to_lower()
-		if _args.has("id") and _args["id"] != id:
+		if _args.has("id") and not id in (_args["id"] as String).split(","):
 			continue
+		var fuller := 0.0
+		var hair_from := INF
+		for word in row.slice(2):
+			if word.begins_with("build="):
+				fuller = word.trim_prefix("build=").to_float()
+			elif word.begins_with("hair_from="):
+				hair_from = word.trim_prefix("hair_from=").to_float()
 		var scene := _load("%s/Assets/Avatars/%s/%s/Export/%s_facial.fbx" % [_args["src"], row[0], row[1], row[1]])
 		if scene == null:
 			continue
@@ -78,6 +93,7 @@ func _avatars() -> void:
 		for shape in _shape_names():
 			face.add_blend_shape(shape)
 		var mesh: ArrayMesh = source.mesh
+		var fit := Fit.new(from, source.skin)
 		var tris := 0
 		for s in mesh.get_surface_count():
 			var part := mesh.surface_get_name(s).get_slice("_", mesh.surface_get_name(s).get_slice_count("_") - 1).to_lower()
@@ -86,6 +102,9 @@ func _avatars() -> void:
 			var arrays := mesh.surface_get_arrays(s)
 			tris += (arrays[Mesh.ARRAY_INDEX] as PackedInt32Array).size() / 3
 			var shapes := _shapes(mesh, s, arrays)
+			_fill_out(arrays, shapes, fuller, source.skin, from)
+			if part != "glasses":
+				fit.add(arrays, INF if part == "body" else hair_from)
 			if shapes.is_empty():
 				body.add_surface(Mesh.PRIMITIVE_TRIANGLES, arrays, [], {}, null, part)
 			else:
@@ -101,6 +120,8 @@ func _avatars() -> void:
 			skeleton.add_child(mi)
 			mi.owner = skeleton
 		skeleton.set_meta("eye_uv", _eye_uv(mesh, source.skin, from))
+		var gender := "f" if "female" in id else "m"
+		skeleton.set_meta("wear", fit.result(EYES[gender], EARS[gender]))
 		var packed := PackedScene.new()
 		packed.pack(skeleton)
 		var dir: String = _args["out"].path_join("avatars").path_join(id)
@@ -110,6 +131,50 @@ func _avatars() -> void:
 		print("%-24s %5d tris  body %s  face %s  eyes %.3f %s" % [id, tris, _names(skeleton.get_node("Body")), _names(skeleton.get_node("Face")), eye.y, skeleton.get_meta("eye_uv")])
 		scene.free()
 		skeleton.free()
+
+## A fuller or a slighter figure than the one that the library uses for everybody. Muscles and cloth move out from the
+## middle of the limb that they hang on.
+func _fill_out(arrays: Array, shapes: Array[Array], much: float, skin: Skin, sk: Skeleton3D) -> void:
+	if much == 0.0:
+		return
+	var limbs := {}      # bind -> [middle, direction, share]
+	for i in skin.get_bind_count():
+		var bone := String(skin.get_bind_name(i))
+		if bone == "":
+			bone = sk.get_bone_name(skin.get_bind_bone(i))
+		var kind := bone.get_slice(" ", bone.get_slice_count(" ") - 1)
+		if _is_face(bone):
+			kind = "Head"
+		if not FULLER.has(kind):
+			continue
+		var at := sk.get_bone_global_rest(sk.find_bone(bone if kind != "Head" else "Bip01 Head")).origin
+		var next: Dictionary = {"Thigh": "Calf", "Calf": "Foot", "UpperArm": "Forearm", "Forearm": "Hand"}
+		var way := Vector3.UP
+		if next.has(kind):
+			way = (sk.get_bone_global_rest(sk.find_bone(bone.replace(kind, next[kind]))).origin - at).normalized()
+		limbs[i] = [at, way, FULLER[kind]]
+	var v: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+	var bones: PackedInt32Array = arrays[Mesh.ARRAY_BONES]
+	var weights: PackedFloat32Array = arrays[Mesh.ARRAY_WEIGHTS]
+	var per := bones.size() / v.size()
+	var stand := Fit.upright(sk, skin)
+	for i in v.size():
+		var move := Vector3.ZERO
+		var p := stand * v[i]
+		for k in per:
+			var w := weights[i * per + k]
+			if w > 0.0 and limbs.has(bones[i * per + k]):
+				var limb: Array = limbs[bones[i * per + k]]
+				var out: Vector3 = p - limb[0]
+				out -= (limb[1] as Vector3) * out.dot(limb[1])
+				# Cheeks and chin, not the skull.
+				var share := w * (1.0 - smoothstep(-0.02, 0.07, p.y - (limb[0] as Vector3).y) if limb[2] == FULLER["Head"] else 1.0)
+				move += Vector3(out.x * limb[2].x, out.y * limb[2].x, out.z * limb[2].y) * share
+		move = stand.basis.inverse() * move * much
+		v[i] += move
+		for shape in shapes:
+			shape[Mesh.ARRAY_VERTEX][i] += move
+	arrays[Mesh.ARRAY_VERTEX] = v
 
 ## Where the eyeballs are in the head texture: they get their own gloss in the shader.
 func _eye_uv(mesh: ArrayMesh, skin: Skin, sk: Skeleton3D) -> Rect2:
@@ -201,7 +266,7 @@ func _shapes(mesh: ArrayMesh, surface: int, base: Array) -> Array[Array]:
 
 func _clips(gender: String, other: String) -> void:
 	var library := AnimationLibrary.new()
-	for row in _rows("clips.txt"):
+	for row in _rows("clips.txt", "#"):
 		var path := ""
 		var mirrored := row[1].begins_with("mirror:")
 		row[1] = row[1].trim_prefix("mirror:")

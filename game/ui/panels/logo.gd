@@ -20,4 +20,4 @@ func _draw() -> void:
 	var w := Glass.measure(font, "QUARTER-LIFE", fs)
 	draw_rect(Rect2(x + 2, c.y + radius * 0.50, w * 0.25, 4), Palette.ORANGE)
 	draw_rect(Rect2(x + 2 + w * 0.25 + 6, c.y + radius * 0.50 + 1.5, w * 0.75 - 16, 1.5), Glass.DIM)
-	Glass.text(self, Glass.wide(Glass.RAJ, 1), Vector2(x + 2, c.y + radius * 0.98), "It is like half a life, but a quarter.", int(radius * 0.40), Glass.ORANGE)
+	Glass.text(self, Glass.wide(Glass.RAJ, 1), Vector2(x + 2, c.y + radius * 0.98), "It is like half a life, but a quarter.", maxi(int(radius * 0.40), 17), Glass.ORANGE)

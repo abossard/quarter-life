@@ -34,13 +34,13 @@ const (
 )
 
 // visemes gives the mouth shapes for a line that was spoken as pcm. text is the respelled line.
-func visemes(text string, pcm []float32, rate int) []Viseme {
-	fs := analyse(pcm, rate)
+func (k *sounds) visemes(text string, pcm []float32, rate int) []Viseme {
+	fs := k.analyse(pcm, rate)
 	if len(fs) == 0 {
 		return []Viseme{{}}
 	}
-	segs := segments(phonemes(text))
-	align(fs, segs)
+	segs := segments(k.phones(text))
+	k.align(fs, segs)
 
 	shape := make([]int8, len(fs))
 	weight := make([]float32, len(fs))

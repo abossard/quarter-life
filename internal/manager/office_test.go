@@ -148,6 +148,7 @@ func TestOwnCommandKeepsTheRules(t *testing.T) {
 func TestUnclearConfigHiresNobody(t *testing.T) {
 	for _, config := range []string{
 		`{"manager":{"mode":"agent"}}`, `{"manager":{"mode":"agent","command":["my-local-agent","--yolo"]}}`, `{"manager":{"mode":"agent","harness":"my local agent"}}`,
+		`{"manager":{"mode":"agent","harness":"my-agent"}}`,
 		`{"manager":{"mode":"agent","harness":["codex"]}}`, `{"manager":{"mode":"agent","harness":"claude-code","command":"claude --yolo"}}`,
 	} {
 		hired(t, config, func(t *testing.T, b *bench) {
@@ -165,4 +166,45 @@ func TestUnclearConfigHiresNobody(t *testing.T) {
 	}
 	_, _, err := patchConfig(nil, "manager", json.RawMessage(`{"mode":"agent"}`))
 	wantCode(t, err, "bad_config")
+}
+
+// The short names of an agent mean the same as TUIOS's id for it, with the same rules and tools.
+func TestShortNamesOfAHarness(t *testing.T) {
+	for name, want := range map[string]string{
+		"claude": "claude-code", "Claude Code": "claude-code", "claude-code": "claude-code", "gemini": "gemini-cli", "CODEX": "codex",
+		"cursor": "cursor-agent", "agy": "antigravity", "kiro-cli": "kiro", "aider": "aider",
+	} {
+		cfg, _, problems, err := readConfig([]byte(`{"manager":{"mode":"agent","harness":"` + name + `"}}`))
+		if err != nil || len(problems) > 0 || cfg.Manager.Harness != want {
+			t.Errorf("%s is taken for %q: %v %v", name, cfg.Manager.Harness, problems, err)
+		}
+	}
+	hired(t, `{"manager":{"mode":"agent","harness":"claude"}}`, func(t *testing.T, b *bench) {
+		pass(10 * time.Second)
+		s := b.daemon.starts[0]
+		raw, _ := json.Marshal(s["args"])
+		contains(t, string(raw), "--mcp-config", "--strict-mcp-config", "--settings")
+		if s["permission_mode"] != "manual" || s["agent"] != "claude-code" || b.Status().Harness != "claude-code" {
+			t.Errorf("%v asks by %v, and the game hears %s", s["agent"], s["permission_mode"], b.Status().Harness)
+		}
+	})
+	_, _, err := patchConfig(nil, "manager", json.RawMessage(`{"mode":"agent","harness":"my-agent"}`))
+	wantCode(t, err, "bad_request")
+	contains(t, err.Error(), "claude-code", "command")
+}
+
+// Whoever chooses another agent in the game gets that one, and not the program of a command that is still in the file.
+func TestAChoiceReplacesAnOldCommand(t *testing.T) {
+	for _, c := range []struct{ file, patch, command string }{
+		{`{"manager":{"command":["claude","--effort","high"]}}`, `{"mode":"agent","harness":"codex"}`, ""},
+		{`{"manager":{"command":["my-agent"]}}`, `{"mode":"agent","harness":"claude-code"}`, ""},
+		{`{"manager":{"command":["claude","--effort","high"]}}`, `{"mode":"agent","harness":"claude-code"}`, "claude --effort high"},
+		{`{"manager":{"command":["my-agent"],"harness":"codex"}}`, `{"mode":"agent"}`, "my-agent"},
+		{`{"manager":{"command":["my-agent"],"harness":"codex"}}`, `{"harness":null}`, "my-agent"},
+	} {
+		_, cfg, err := patchConfig([]byte(c.file), "manager", json.RawMessage(c.patch))
+		if got := strings.Join(cfg.Manager.Command, " "); err != nil || got != c.command {
+			t.Errorf("%s after %s starts %q: %v", c.file, c.patch, got, err)
+		}
+	}
 }

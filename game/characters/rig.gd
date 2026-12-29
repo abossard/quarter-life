@@ -34,7 +34,9 @@ var sips := false            ## a mug in the right hand finds the lips when it c
 var lean_goal := 0.0         ## forward, radians
 var side_goal := 0.0         ## to the left, radians
 var slump_goal := 0.0
+var stoop := 0.0             ## of old age, radians: the upper back bends and the head comes forward
 var upright := 0.0           ## brings a clip that leans back in the chair up to the desk, radians at the hips
+var sits_up := 0.0           ## the same without a keyboard, 0..1
 var breath_rate := 0.26
 var breath_depth := 1.0
 var detail := true           ## fingers and eyes: only for people close by
@@ -146,18 +148,29 @@ func _stretch() -> Vector3:
 	var shoulder := _sk.get_bone_global_pose(_b["R UpperArm"]).origin
 	var elbow := _sk.get_bone_global_pose(_b["R Forearm"]).origin
 	var arm := shoulder.distance_to(elbow) + elbow.distance_to(_sk.get_bone_global_pose(_b["R Hand"]).origin) + 0.06
-	shoulder.z += (shoulder.y - hips.y) * upright * _typing
+	shoulder.z += (shoulder.y - hips.y) * upright * maxf(_typing, sits_up)
 	var way := reach_point - shoulder
-	var bend := clampf((way.length() - arm) / 0.30, 0.0, 1.0) * smoothstep(0.0, 1.0, _reach)
+	var short := (way.length() - arm) / 0.30
+	var bend := clampf(short, 0.0, 1.0) * smoothstep(0.0, 1.0, _reach)
 	var flat := Vector2(way.x, way.z).normalized()
-	return Vector3(flat.y * BEND, flat.x * BEND, 0.5) * bend
+	# Small people come further to the edge of the seat; they would not reach it by bending more.
+	return Vector3(flat.y * BEND, flat.x * BEND, 0.5 + clampf(short - 1.0, 0.0, 1.2) * 0.65) * bend
 
 func _torso(more: Vector3) -> void:
 	var breath := sin(_phase) * 0.012 * breath_depth
-	var up := upright * smoothstep(0.0, 1.0, _typing)
+	var up := upright * smoothstep(0.0, 1.0, maxf(_typing, sits_up))
 	var lean := _lean + more.x
 	var side := _side + more.y
 	var round_back := _slump * 0.30 - breath * 0.6
+	if stoop > 0.001:
+		var l := _global_q("L UpperArm")
+		var r := _global_q("R UpperArm")
+		_turn("Spine1", _tilt(stoop * 0.35, 0.0))
+		_turn("Spine2", _tilt(stoop * 0.60, 0.0))
+		_turn("Neck", _tilt(stoop * 0.45, 0.0))
+		_turn("Head", _tilt(stoop * -1.20, 0.0))
+		_let_hang("L", l)
+		_let_hang("R", r)
 	if absf(lean) + absf(up) + absf(side) > 0.001:
 		# The thighs hang on the lowest bone of the back. They stay where they are when the hips bend.
 		var left := _global_q("L Thigh")
@@ -177,6 +190,12 @@ func _torso(more: Vector3) -> void:
 	if absf(breath) > 0.0001:
 		_turn("L Clavicle", Quaternion(Vector3.BACK, breath * 1.6))
 		_turn("R Clavicle", Quaternion(Vector3.BACK, -breath * 1.6))
+
+## An arm that hangs goes on hanging when the back bends, and a raised one goes with the shoulder.
+func _let_hang(side: String, was: Quaternion) -> void:
+	var upper: int = _b[side + " UpperArm"]
+	var drop := _sk.get_bone_global_pose(upper).origin.y - _sk.get_bone_global_pose(_b[side + " Hand"]).origin.y
+	_set_global(upper, _global_q(side + " UpperArm").slerp(was, smoothstep(0.10, 0.40, drop)))
 
 static func _tilt(forward: float, left: float) -> Quaternion:
 	var v := Vector3(forward, 0, -left)
@@ -298,8 +317,9 @@ func _strike(h: Dictionary, delta: float) -> void:
 		if h["press"][f] >= 0.98:
 			h["goal"][f] = 0.0
 
-## Two-bone reach. pole: how strongly the elbow is drawn down and out. grip: how strongly the hand takes the target's angle.
-func _arm(side: String, target: Transform3D, w: float, pole: float, grip: float) -> void:
+## Two-bone reach. pole: how strongly the elbow is drawn down and out, or towards a point. grip: how strongly the hand
+## takes the target's angle.
+func _arm(side: String, target: Transform3D, w: float, pole: float, grip: float, elbow_to := Vector3.INF) -> void:
 	var out := 1.0 if side == "L" else -1.0
 	var upper: int = _b[side + " UpperArm"]
 	var fore: int = _b[side + " Forearm"]
@@ -316,7 +336,7 @@ func _arm(side: String, target: Transform3D, w: float, pole: float, grip: float)
 	var d := clampf(dir.length(), absf(l1 - l2) + 0.02, (l1 + l2) * 0.995)
 	dir = dir.normalized()
 	var natural := (b - a) - dir * (b - a).dot(dir)
-	var hint := Vector3(out * 0.55, -1.0, -0.35).normalized()
+	var hint := Vector3(out * 0.55, -1.0, -0.35).normalized() if elbow_to == Vector3.INF else elbow_to - a
 	hint -= dir * hint.dot(dir)
 	var knee := (natural.normalized().lerp(hint.normalized(), pole * w)).normalized()
 	var cos_a := clampf((l1 * l1 + d * d - l2 * l2) / (2.0 * l1 * d), -1.0, 1.0)

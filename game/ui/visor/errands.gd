@@ -43,30 +43,32 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 func _draw() -> void:
-	var y := size.y - 150.0
-	for r in _rows:
+	var y := size.y - (150.0 if not tight() else 76.0)
+	for r in _rows.slice(0, 1 if tight() else 3):
 		var x := 40.0
 		var bad: bool = r["status"] in ["failed", "stalled"]
 		var color := Glass.RED if bad else Glass.ORANGE
 		var a := clampf(r["left"], 0.0, 1.0) if r["left"] > 0.0 else 1.0
 		Glass.plate(self, Rect2(x - 8, y - 72, WIDTH, 84), 12, Color(0.02, 0.016, 0.012, 0.6 * a), Glass.fade(Glass.FAINT, a))
-		var to := "YOU ASKED " + Store.name_of(r["window"]).to_upper()
+		var to := "YOU ASKED " + Words.both_names(r["window"]).to_upper()
+		if Glass.measure(Glass.RAJ_BOLD, to, 21) > WIDTH - 30:
+			to = "YOU ASKED " + Store.name_of(r["window"]).to_upper()
 		Glass.text(self, Glass.RAJ_BOLD, Vector2(x + 6, y - 48), Glass.fit(Glass.RAJ_BOLD, to, 21, WIDTH - 30), 21, Glass.fade(color, a))
 		Glass.text(self, Glass.RAJ, Vector2(x + 6, y - 25), Glass.fit(Glass.RAJ, "“%s”" % r["text"], 21, WIDTH - 30), 21, Glass.fade(Glass.PALE, a))
 		if bad:
 			var why := str(r["status"]).to_upper() + ("  " + str(r["detail"]) if r["detail"] != "" else "")
 			Glass.text(self, Glass.RAJ_BOLD, Vector2(x + 6, y), Glass.fit(Glass.RAJ_BOLD, why, 20, WIDTH - 30), 20, Glass.fade(color, a))
 		else:
-			_steps(Vector2(x + 6, y - 6), STEPS.find(r["status"]), r["age"], a)
+			_steps(Vector2(x + 6, y - 6), STEPS.find(r["status"]), a)
 		y -= 92
 
-func _steps(at: Vector2, now: int, age: float, a: float) -> void:
+func _steps(at: Vector2, now: int, a: float) -> void:
 	var w := (WIDTH - 40) / 4.0
 	for i in 4:
 		var x := at.x + i * w
 		var c := Glass.ORANGE if i <= now else Glass.FAINT
 		if i == now and now < 3:
-			c = Glass.fade(c, 0.6 + 0.4 * sin(age * 6.0))
+			c = Glass.fade(c, Glass.beat(6.0, 0.2))
 		draw_rect(Rect2(x, at.y - 4, w - 6, 4), Glass.fade(c, a))
 		if i == now:
 			Glass.text(self, Glass.RAJ_BOLD, Vector2(x, at.y + 15), LABELS[i], 16, Glass.fade(c, a))

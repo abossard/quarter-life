@@ -27,28 +27,6 @@ func _done(nodes: Array) -> void:
 	Engine.time_scale = 1.0
 	await get_tree().process_frame
 
-func test_roster_is_complete() -> String:
-	var count := {}
-	for e: Dictionary in Cast.roster():
-		if not ResourceLoader.exists(Cast.scene_path(e["id"])):
-			return "no avatar " + e["id"]
-		if not e["gender"] in ["m", "f"]:
-			return "gender of " + e["id"]
-		for h: String in e["harness"]:
-			count[h] = count.get(h, 0) + 1
-		if (e["harness"] as Array).is_empty():
-			count["*"] = count.get("*", 0) + 1
-	for h: String in ["claude-code", "codex", "gemini-cli", "cursor-agent", "opencode", "copilot", "aider", "*"]:
-		if count.get(h, 0) < 2:
-			return "too few looks for " + h
-	return ""
-
-func test_avatar_choice_is_stable() -> String:
-	var w := {"id": "w1", "agent": {"harness": "something-new"}}
-	if Cast.avatar_for(w) != Cast.avatar_for(w):
-		return "changes"
-	return "" if Cast.avatar_for({"id": "w2", "agent": {"harness": "codex"}}).begins_with("construction") else "codex wears no hard hat"
-
 func test_clips_have_every_bone() -> String:
 	for g: String in ["m", "f"]:
 		var lib := Cast.clips(g)

@@ -61,8 +61,8 @@ vec3 pane(vec2 uv, out float ink_level) {
 	vec4 a = texelFetch(cells, ivec2(c), 0);
 	vec4 b = texelFetch(cells, ivec2(c + vec2(0.0, grid.y)), 0);
 	int high = int(b.a * 255.0 + 0.5);
-	int slot = int(a.a * 255.0 + 0.5) + (high & 15) * 256;
-	int flags = high >> 4;
+	int slot = int(a.a * 255.0 + 0.5) + (high & 31) * 256;
+	int flags = high >> 5;
 	float per_px = max(length(gx), length(gy) * 0.46);           // cells for each pixel
 	float lod = max(0.0, log2(per_px * CELL.x));
 	vec2 edge = vec2(0.5 * exp2(min(lod, 4.0)));

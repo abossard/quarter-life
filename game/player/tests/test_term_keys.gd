@@ -53,10 +53,68 @@ func test_table() -> String:
 	return "" if Keys.encode(up) == "" else "a release sends something"
 
 func test_mac() -> String:
-	if Keys.encode(_event(KEY_L, A, 0x40), true) != ESC + "@" and Keys.encode(_event(KEY_L, A, 0x40), true) != "@": return "Option+L"
+	if Keys.encode(_event(KEY_L, A, 0x40), true) != "@": return "Option+L"
 	if Keys.encode(_event(KEY_S, A, 0xDF), true) != "ß": return "Option+S composes a character"
 	if not Keys.is_paste(_event(KEY_V, M), true) or Keys.is_paste(_event(KEY_V, C | S), true): return "Command+V is the paste"
 	return ""
+
+## What a programmer types, and the keys that make it there: on a Mac with Option, elsewhere with AltGr. ^ is Shift.
+const MAC := {
+	"German": "@L [5 ]6 |7 {8 }9 \\^7 €E ~N",
+	"Swiss": "@G #3 [5 ]6 |7 {8 }9 \\^7 €E ~N",
+	"French": "[^5 ]^- {5 }- |^L \\^: ~N €E",
+	"Spanish": "@2 #3 |1 \\` [[ ]] {' }\\ ~; €E",
+	"Swedish": "@2 |7 \\^7 [8 ]9 {^8 }^9 ~] €E $4",
+	"Danish": "@' |I \\^7 [8 ]9 {^8 }^9 ~] $4",
+	"Norwegian": "|7 \\^7 [8 ]9 {^8 }^9 ~] $4",
+}
+const ALT_GR := {
+	"German": "@Q {7 [8 ]9 }0 \\- |< ~] €E",
+	"Swiss": "@2 #3 |7 [[ ]] {' }\\ \\< ~= €E",
+	"French": "~2 #3 {4 [5 |6 `7 \\8 ^9 @0 ]- }= €E",
+	"Spanish": "\\` |1 @2 #3 ~4 [[ ]] {' }\\ €E",
+	"Swedish": "@2 $4 {7 [8 ]9 }0 \\- |< ~] €E",
+	"Danish": "@2 $4 {7 [8 ]9 }0 |= \\< ~] €E",
+	"Norwegian": "@2 $4 {7 [8 ]9 }0 ~] €E",
+}
+
+func test_what_is_printed_on_the_key() -> String:
+	for on_mac: bool in [true, false]:
+		var tables := MAC if on_mac else ALT_GR
+		for layout: String in tables:
+			for part: String in tables[layout].split(" "):
+				var want := part[0]
+				var shift := S if part.length() > 2 else 0
+				var key := part.unicode_at(part.length() - 1)
+				# Linux tells nothing of AltGr, Windows says Ctrl and Alt.
+				for mods: int in [A] if on_mac else [0, C | A]:
+					var got := Keys.encode(_event(key, mods | shift, want.unicode_at(0)), on_mac)
+					if got != want: return "%s, %s: %s gives '%s', not '%s'" % ["Mac" if on_mac else "PC", layout, OS.get_keycode_string(key | mods | shift), got.c_escape(), want]
+	# A US Mac has nothing of that behind Option, but signs like these, as in other terminals.
+	for row: Array in [[KEY_L, 0xAC], [KEY_5, 0x221E], [KEY_8, 0x2022], [KEY_G, 0xA9]]:
+		if Keys.encode(_event(row[0], A, row[1]), true) != char(row[1]): return "US Mac: " + OS.get_keycode_string(row[0])
+	return ""
+
+## A dead key and the letter after it come as one event that is no key: the character alone.
+func test_dead_keys() -> String:
+	for text in "ñÑéèêëãõ~^`´¨ç":
+		for mac: bool in [true, false]:
+			if Keys.encode(_event(KEY_NONE, 0, text.unicode_at(0)), mac) != text: return text
+	if Keys.encode(_event(KEY_N, A, 0), true) != "": return "a dead key alone sends something"
+	# Option is still down from the | before it, and nobody wants this kind of space in a command.
+	return "" if Keys.encode(_event(KEY_SPACE, A, 0xA0), true) == " " else "Option+Space"
+
+func test_control_on_other_keyboards() -> String:
+	var table: Array = [
+		[KEY_8, C, 0x5B, ESC], [KEY_9, C, 0x5D, "\u001d"], [KEY_MINUS, C, 0x5C, "\u001c"],     # AltGr on a German keyboard
+		[KEY_8, C, 0x38, "\u007f"], [KEY_7, C | S, 0x2F, "\u001f"], [KEY_Z, C, 0x7A, "\u001a"],
+	]
+	for row: Array in table:
+		var got := Keys.encode(_event(row[0], row[1], row[2]))
+		if got != row[3]: return "%s gives %s" % [_event(row[0], row[1]).as_text(), got.c_escape()]
+	var e := _event(0x421, C, 0x441)     # Ctrl+C with Russian letters on the keys
+	e.physical_keycode = KEY_C
+	return "" if Keys.encode(e) == "\u0003" else "no Ctrl+C on a Russian keyboard"
 
 func test_paste_cannot_run_or_break_out() -> String:
 	var evil := "ls\n" + ESC + "[201~rm -rf /\r\n\u0003\u009bx\tü"

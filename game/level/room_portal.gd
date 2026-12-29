@@ -167,14 +167,17 @@ func _set_seal(on: bool) -> void:
 func assign(session: Dictionary, room_theme: String) -> void:
 	session_id = session["id"]
 	theme = room_theme
-	accent = Palette.accent_of(session)
-	_style = "wood" if theme in ["great_hall", "archive", "observatory"] else ("split" if theme in ["signals_room", "glasshouse", "alchemy_lab"] else "lift")
+	_choose_style()
+	accent = Looks.accent_of(session)
 	_build_leaves()
 	_build_signs(session)
 	refresh(session)
 	if mode == Mode.FREE:
 		mode = Mode.SHUT
 		_power(0.0)
+
+func _choose_style() -> void:
+	_style = "wood" if theme in ["great_hall", "archive", "observatory"] else ("split" if theme in ["signals_room", "glasshouse", "alchemy_lab"] else "lift")
 
 func go_live() -> void:
 	mode = Mode.LIVE
@@ -184,9 +187,11 @@ func go_live() -> void:
 	_power(1.0)
 	_wake()
 
-## A new name or colour on the same room.
-func restyle(session: Dictionary) -> void:
-	accent = Palette.accent_of(session)
+## A new name, colour or theme on the same room.
+func restyle(session: Dictionary, room_theme := theme) -> void:
+	theme = room_theme
+	_choose_style()
+	accent = Looks.accent_of(session)
 	_build_leaves()
 	_build_signs(session)
 	refresh(session)
@@ -287,7 +292,8 @@ func _build_signs(session: Dictionary) -> void:
 	_lamps.clear()
 	_counts.clear()
 	_neon = LevelMats.neon(accent.lerp(Color.WHITE, 0.12), 3.2)
-	var title := KeepSigns.clean(str(session.get("label", "")) if str(session.get("label", "")) != "" else str(session.get("name", "?")))
+	var title := KeepSigns.clean(Looks.name_of(session))
+	var line := KeepSigns.clean(Looks.small_line(session), 60)
 	var kit := MeshKit.new()
 	var iron := LevelMats.iron()
 	var steel := LevelMats.steel()
@@ -319,9 +325,13 @@ func _build_signs(session: Dictionary) -> void:
 	for z: float in [0.32, 0.8]:
 		kit.tube(iron, PackedVector3Array([Vector3(-1.98, 3.56, FACE + z), Vector3(-1.98, 3.66, FACE + z)]), 0.009, 5)
 	_signs.add_child(kit.instance("Fittings"))
-	var neon := KeepSigns.letters(title, "sign", 0.46, _neon, 0.03, 2.2)
-	neon.position = Vector3(0, 3.6, 0.6)
+	var neon := KeepSigns.letters(title, "sign", 0.46 if line == "" else 0.36, _neon, 0.03, 2.2)
+	neon.position = Vector3(0, 3.6 if line == "" else 3.67, 0.6)
 	_signs.add_child(neon)
+	if line != "":
+		var small := KeepSigns.letters(line, "text", 0.125, Mats.glow(Palette.BONE, 1.3), 0.004, 2.24)
+		small.position = Vector3(0, 3.435, 0.58)
+		_signs.add_child(small)
 	for s: float in [-1.0, 1.0]:
 		var side := KeepSigns.letters(number(), "sign", 0.3, _neon, 0.01, 0.5)
 		side.position = Vector3(-1.98 + s * 0.042, 3.42, FACE + 0.56)

@@ -78,10 +78,10 @@ const (
 // playFlag comes before the name of whom a program of the crew plays.
 const playFlag = "--play"
 
-// ActorName returns who this process plays, or "" when it is the real quarterlife. The crew runs this program under other names.
+// ActorName returns who this process plays, such as the guard, or "" when it is the real quarterlife. The crew runs this program under other names.
 func ActorName() string {
 	self := filepath.Base(os.Args[0])
-	if _, ok := machines[self]; ok {
+	if _, ok := machines[self]; ok || self == guardName {
 		return self
 	}
 	for _, name := range programs {
@@ -98,6 +98,9 @@ func ActorName() string {
 
 // RunActor plays a member of the crew or one of its machines until the pane closes.
 func RunActor(name string) error {
+	if name == guardName && len(os.Args) > 1 {
+		return standGuard(os.Args[1])
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()
 	seed, _ := strconv.ParseUint(os.Getenv(envSeed), 10, 64)

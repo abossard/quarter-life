@@ -17,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -26,7 +27,12 @@ const (
 	// importSilence is how long an import may say nothing before it counts as stuck.
 	importSilence = 10 * time.Minute
 	stopGrace     = 5 * time.Second
+	// leaving is the line that the game prints when the person quits.
+	leaving = "QUARTERLIFE LEAVES"
 )
+
+// leaveGrace is how long the game may take to end after that. It gives up on its own much sooner, see game/boot/exit.gd.
+var leaveGrace = 20 * time.Second
 
 // FindGame returns the folder of the Godot project. It looks at explicit, $QUARTERLIFE_GAME, next to the
 // program, in ../share/quarterlife, and in the current folder and those above it.
@@ -174,14 +180,47 @@ type Launch struct {
 	Windowed    bool
 	Quality     string // low, medium or high; empty leaves the player's own choice
 	Log         io.Writer
+	Started     func(pid int) // is told the number of the process; may be nil
 }
 
 // Qualities are the values that Launch.Quality takes.
 var Qualities = []string{"low", "medium", "high"}
 
-// Command builds the command that runs the game. The token goes into its environment, because other users can
-// read a command line.
-func (l Launch) Command(ctx context.Context) *exec.Cmd {
+// Run starts the game and waits until it has ended. When the person quits and the game hangs on the way out, that is no
+// error: there is nothing left to lose.
+func (l Launch) Run(ctx context.Context) error {
+	ctx, stop := context.WithCancel(ctx)
+	defer stop()
+	var left atomic.Bool
+	out := &ear{out: l.Log, heard: func() {
+		left.Store(true)
+		time.AfterFunc(leaveGrace, stop)
+	}}
+	cmd := l.command(ctx, out)
+	if l.URL != "" {
+		in, err := handOver(l.Token)
+		if err != nil {
+			return fmt.Errorf("the game cannot get its token: %w", err)
+		}
+		defer in.Close()
+		cmd.Stdin = in
+	}
+	err := cmd.Start()
+	if err == nil {
+		if l.Started != nil {
+			l.Started(cmd.Process.Pid)
+		}
+		err = cmd.Wait()
+	}
+	if left.Load() && cmd.ProcessState != nil && (killed(cmd.ProcessState) || ctx.Err() != nil) {
+		return nil
+	}
+	return err
+}
+
+// command builds the command that runs the game. The token is not in it: every program of the same user can read the
+// environment of another one, and every user its command line.
+func (l Launch) command(ctx context.Context, out io.Writer) *exec.Cmd {
 	args := []string{"--path", l.Game}
 	if l.Windowed {
 		args = append(args, "--windowed")
@@ -189,6 +228,9 @@ func (l Launch) Command(ctx context.Context) *exec.Cmd {
 		args = append(args, "--fullscreen")
 	}
 	args = append(args, "--") // What follows is for the game.
+	if l.URL != "" {
+		args = append(args, "--token-on-stdin")
+	}
 	if l.Quality != "" {
 		args = append(args, "--quality="+l.Quality)
 	}
@@ -198,12 +240,21 @@ func (l Launch) Command(ctx context.Context) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, l.Godot, args...)
 	cmd.Env = cleanEnv(os.Environ())
 	if l.URL != "" {
-		cmd.Env = append(cmd.Env, "QUARTERLIFE_URL="+l.URL, "QUARTERLIFE_TOKEN="+l.Token)
+		cmd.Env = append(cmd.Env, "QUARTERLIFE_URL="+l.URL)
 	}
-	cmd.Stdout, cmd.Stderr = l.Log, l.Log
+	cmd.Stdout, cmd.Stderr = out, out
 	cmd.Cancel = func() error { return interrupt(cmd.Process) }
 	cmd.WaitDelay = stopGrace
 	return cmd
+}
+
+// fill puts the token into a pipe, which is far larger, and closes its end.
+func fill(r, w *os.File, token string) (*os.File, error) {
+	_, err := w.WriteString(token + "\n")
+	if err = errors.Join(err, w.Close()); err != nil {
+		return nil, errors.Join(err, r.Close())
+	}
+	return r, nil
 }
 
 // cleanEnv drops what tells about the TUIOS pane that quarterlife was started in, and an older game's token.
@@ -216,6 +267,29 @@ func cleanEnv(env []string) []string {
 		out = append(out, kv)
 	}
 	return out
+}
+
+// ear passes on what the game prints and hears when it says that it leaves.
+type ear struct {
+	out   io.Writer
+	line  []byte
+	heard func()
+}
+
+func (e *ear) Write(b []byte) (int, error) {
+	for _, c := range b {
+		if c != '\n' {
+			if len(e.line) <= len(leaving)+1 { // Longer lines are not it.
+				e.line = append(e.line, c)
+			}
+			continue
+		}
+		if string(bytes.TrimSuffix(e.line, []byte("\r"))) == leaving {
+			e.heard()
+		}
+		e.line = e.line[:0]
+	}
+	return e.out.Write(b)
 }
 
 // Tail keeps the end of what is written to it, for an error message.

@@ -165,19 +165,13 @@ func (f *follow) stepQueue(ctx context.Context) (over bool) {
 	if err == nil {
 		m, err = f.l.moodOf(ctx, f.at.session, f.at.pane)
 	}
-	switch tuios.Code(err) {
-	case "":
-	case "window_not_found", "session_not_found":
-		f.tell(StatusFailed, "The agent is gone.")
-		return true
-	default:
-		f.l.refused("list-queued", err)
-		f.lost()
-		return true
+	if tuios.Code(err) != "" {
+		return f.gone("list-queued", err)
 	}
 	if err != nil {
 		return false // The daemon is away.
 	}
+	f.refused = time.Time{}
 	if i := slices.IndexFunc(out.Entries, func(q tuios.Queued) bool { return q.ID == f.id }); i >= 0 {
 		return f.waits(out.Entries[i].State, m, asked)
 	}
@@ -340,6 +334,16 @@ func (l *Live) findTurn(ctx context.Context, session, pane string, pages int, fi
 func (l *Live) Answer(ctx context.Context, session, pane, mark string) (answer string, ok bool) {
 	question, answer, err := l.findTurn(ctx, session, pane, 1, func(question string) bool { return strings.Contains(question, mark) })
 	return answer, err == nil && question != ""
+}
+
+// OnScreen is what the screen of an agent at rest shows as its answer to prompt. That is found by the prompt itself, so it
+// has to have something in it that no other prompt has.
+func (l *Live) OnScreen(ctx context.Context, session, pane, prompt string) string {
+	text, err := l.screenAnswer(ctx, desk{session: session, pane: pane}, prompt)
+	if err != nil {
+		return ""
+	}
+	return text
 }
 
 // TakeBack drops the prompts with mark in them that were not typed yet. They are the person's, so only the person may.

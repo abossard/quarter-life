@@ -27,6 +27,9 @@ import (
 
 // play is quarterlife without a command.
 func play(ctx context.Context, o options, out io.Writer) error {
+	if o.browser {
+		return playPage(ctx, o, out)
+	}
 	if o.fixture != "" {
 		return playFixture(ctx, o, out)
 	}
@@ -46,21 +49,28 @@ func playDemo(ctx context.Context, o options, out io.Writer) error {
 		return err
 	}
 	var g game
-	if !o.noGame {
-		// Before the crew wakes up, or the first scenes play while the game is still being prepared.
-		var err error
-		if g, err = prepare(ctx, o, out); err != nil {
-			return err
-		}
+	var err error
+	// Before the crew wakes up, or the first scenes play while the game is still being prepared.
+	switch {
+	case o.browser:
+		o.gate, err = findGate(o)
+	case !o.noGame:
+		g, err = prepare(ctx, o, out)
+	}
+	if err != nil {
+		return err
 	}
 	fmt.Fprintln(out, "Waking the crew of the demo.")
 	d, err := demo.Start(ctx, o.demo)
 	if err != nil {
 		return err
 	}
-	if o.noGame {
+	switch {
+	case o.browser:
+		err = playInBrowser(ctx, o, out, d.Socket, d)
+	case o.noGame:
 		err = serveOnly(ctx, o, out, d.Socket, d)
-	} else {
+	default:
 		err = playWith(ctx, o, out, g, d.Socket, d)
 	}
 	return errors.Join(err, d.Stop())
@@ -142,13 +152,13 @@ func startBridge(ctx context.Context, o options, out io.Writer, socket string, s
 	h := hub.New(live, v)
 	h.Demo = show != nil
 	there.Store(h)
-	l, err := hub.Listen(o.port)
+	l, front, err := listen(o, h, out)
 	if err != nil {
 		closeAll(v)
 		return nil, fmt.Errorf("the bridge cannot listen: %w", err)
 	}
 	games.Go(func() {
-		if err := h.Serve(ctx, l); err != nil {
+		if err := front.Serve(ctx, l); err != nil {
 			fmt.Fprintln(out, "The bridge stopped:", err)
 		}
 	})
@@ -194,21 +204,34 @@ func serveOnly(ctx context.Context, o options, out io.Writer, socket string, sho
 	if err != nil {
 		return err
 	}
-	file, err := writeToken(b.hub.Token())
+	dir := ""
+	if show != nil {
+		_, _, run := show.Folders()
+		dir = filepath.Dir(run) // It goes with the demo, whatever happens.
+	}
+	file, err := writeToken(dir, b.hub.Token())
 	if err != nil {
 		return err
 	}
-	defer os.Remove(file)
-	fmt.Fprintf(out, "TUIOS       %s\nURL         %s\nToken file  %s\n\nStart the game with QUARTERLIFE_URL and QUARTERLIFE_TOKEN set to these. Ctrl+C ends the bridge.\n",
-		socket, b.url, file)
+	fmt.Fprintf(out, "TUIOS       %s\nURL         %s\nToken file  %s\n\nThe token lets one game in, and then its file is gone. From the folder of the game's files:\n"+
+		"  QUARTERLIFE_URL=%s godot -- --token-on-stdin < %s\nCtrl+C ends the bridge.\n",
+		socket, b.url, file, b.url, file)
+	select {
+	case <-b.hub.Met():
+		fmt.Fprintln(out, "A game has come in.")
+	case <-ctx.Done():
+	}
+	if err := os.Remove(file); err != nil {
+		fmt.Fprintln(out, "The token file could not be deleted:", err)
+	}
 	<-ctx.Done()
 	b.wait()
 	return nil
 }
 
 // writeToken puts the token in a file that only the user can read. It is not printed, because terminals keep what they show.
-func writeToken(token string) (string, error) {
-	f, err := os.CreateTemp("", "quarterlife-*.token") // Always 0600.
+func writeToken(dir, token string) (string, error) {
+	f, err := os.CreateTemp(dir, "quarterlife-*.token") // Always 0600.
 	if err != nil {
 		return "", err
 	}
@@ -223,7 +246,7 @@ func playWith(ctx context.Context, o options, out io.Writer, g game, socket stri
 	if err != nil {
 		return err
 	}
-	err = launch(ctx, o, out, engine.Launch{Godot: g.godot, Game: g.dir, URL: b.url, Token: b.hub.Token()})
+	err = launch(ctx, o, out, engine.Launch{Godot: g.godot, Game: g.dir, URL: b.url, Token: b.hub.Token()}, show)
 	cancel()
 	b.wait()
 	return err
@@ -238,7 +261,7 @@ func playFixture(ctx context.Context, o options, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return launch(ctx, o, out, engine.Launch{Godot: g.godot, Game: g.dir, Fixture: scene})
+	return launch(ctx, o, out, engine.Launch{Godot: g.godot, Game: g.dir, Fixture: scene}, nil)
 }
 
 // fixturePath turns a name, a file or a res:// path into what the game takes.
@@ -302,7 +325,7 @@ func checkDisplay() error {
 		"Run quarterlife on the desktop of this machine, or run only the bridge with: quarterlife bridge")
 }
 
-func launch(ctx context.Context, o options, out io.Writer, l engine.Launch) error {
+func launch(ctx context.Context, o options, out io.Writer, l engine.Launch, show *demo.Demo) error {
 	log, path, err := openLog("game.log")
 	if err != nil {
 		return err
@@ -312,7 +335,11 @@ func launch(ctx context.Context, o options, out io.Writer, l engine.Launch) erro
 	l.Windowed, l.Quality, l.Log = o.windowed, o.quality, io.MultiWriter(log, tail)
 	fmt.Fprintln(out, "Lowering the drawbridge.")
 	started := time.Now()
-	err = l.Command(ctx).Run()
+	if show != nil {
+		l.Started = show.Watch
+		defer show.Watch(0)
+	}
+	err = l.Run(ctx)
 	if ctx.Err() != nil {
 		return nil // The user ended it here.
 	}

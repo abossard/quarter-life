@@ -3,18 +3,35 @@
 The bridge (`quarterlife`, Go) talks to the TUIOS daemon. The game talks only to the bridge, over a
 WebSocket on `127.0.0.1`. The game never opens the TUIOS socket.
 
-`ws://127.0.0.1:PORT/ws?token=TOKEN`. The launcher passes both to the game in the environment variables
-`QUARTERLIFE_URL` and `QUARTERLIFE_TOKEN` (never on the command line). The bridge refuses a wrong token,
-any `Origin` header and any non-loopback peer.
+`ws://127.0.0.1:PORT/ws?token=TOKEN`. The bridge refuses a wrong token, any `Origin` header and any non-loopback peer.
+Whoever has a token acts as the person, and every program of the same user can read the environment and the open pipes of another one. So the token
+goes to the game only through a pair of sockets on its stdin (on Windows a pipe), as one line, and it opens **one** connection. The token for the next one, if this line breaks, is in
+`hello`. The old one counts until the game has sent its first frame. A connection that is refused uses nothing up. A bridge that starts again
+has new tokens, so a game that was left behind by the one before does not get in: start it again too. The game in a browser comes in by another way, see [below](#in-a-browser).
 
 Text frames are one JSON object with a `type`. Times are Unix milliseconds unless the name says otherwise.
 Unknown types and unknown fields are ignored. All text that came from a pane or an agent is **untrusted**: show it,
 speak it, never interpret it.
 
+## How the game is started
+
+`quarterlife` runs the game as `godot --path game --fullscreen -- --token-on-stdin`, with the address in the environment variable `QUARTERLIFE_URL`.
+When the person quits, the game prints the line `QUARTERLIFE LEAVES` and ends. If work in the background keeps it for more than 5 seconds it kills itself, and after 20
+the bridge does. From that line on, being killed is no error, and a crash still is.
+
+By hand, for development: `quarterlife bridge` prints the address and the name of a file with the token. The first game that comes in uses it up and the bridge deletes the file,
+so every start of the game needs its own start of the bridge.
+
+```sh
+QUARTERLIFE_URL=ws://127.0.0.1:PORT/ws godot --path game -- --token-on-stdin < TOKENFILE
+QUARTERLIFE_URL=ws://127.0.0.1:PORT/ws QUARTERLIFE_TOKEN="$(cat TOKENFILE)" godot --path game   # the same, also for the editor
+```
+
 ## Bridge to game
 
 ### `hello`
-First frame. `{type, v:1, bridge:"0.1.0", tuios:{connected, version, human}, voice:{tts, stt, engine}, demo, now}`.
+First frame. `{type, v:1, bridge:"0.1.0", tuios:{connected, version, human}, voice:{tts, stt, engine}, demo, now, token}`.
+`token` opens the next connection after this one. It is no news for the rest of the game, and it appears in no log.
 `human` is false when the daemon refused a presence (the game was started from inside a pane); then `respond` is not available.
 `now` is the clock of the bridge, for everything here that has a time.
 With `demo:true` some of the people have a past that is made up: their `since` and `state_since` lie back by hours or days, because a demo
@@ -104,7 +121,10 @@ The manager, sent after `hello` and on every change. `{type, mode:"ask"|"agent"|
 
 ### `screen`
 Contents of a watched pane. `{type, window, rev, cols, rows, cursor:[col,row]|null, content}`. `content` is lines joined by `\n`
-with SGR colour already resolved to 24-bit (`38;2;r;g;b`), nothing else.
+with SGR colour already resolved to 24-bit (`38;2;r;g;b`), nothing else. One character carries at most four marks; the rest of a longer
+stack is left out. What takes a cell stays, so that the columns are right: blanks of every kind and the private characters that prompts
+use as icons. What joins emoji into one stays too, and what keeps two letters of an Indian script apart; other characters that nobody can
+see are left out.
 
 ### `mail`
 An agent, the person or tuios left a message.
@@ -113,10 +133,15 @@ For the manager `window` is `manager`, and for what lies in the mailbox of their
 
 ### `prompt`
 What a blocked agent is waiting on; sent when it blocks, when it changes and on `peek`.
-`{type, window, open, kind:"approval"|"question"|"plan"|"auth", summary, lines:[…], options:[{n,label}], actions:["approve","approve_always","deny","choose","text"], prompt_id, request_id, risk:[{rule,why}], can_answer, why_not}`.
-`open:false` means that it is gone. Without `can_answer` the `actions` are empty, and `why_not` says why.
-`approve_always` allows this and everything like it from now on, in the agent's own settings or as a rule of TUIOS. It is there only when that can be kept.
-Where TUIOS says what the rule would cover, the last of `lines` is "Always allow covers: …": show it before somebody picks that.
+`{type, window, open, kind:"approval"|"question"|"plan"|"auth", summary, lines:[…], options:[{n,label,lasting}], actions:["approve","approve_always","deny","choose","text"], always:[…], prompt_id, request_id, risk:[{rule,why}], can_answer, why_not}`.
+`open:false` means that it is gone.
+`prompt_id` stands for everything that is to be read and pressed here: the lines, the options, the actions, the risks. When one of them is another one, so is the `prompt_id`, and then it is another prompt, which has to be read anew.
+A `request_id` alone does not say that, because what is held under it can change. `prompt_id` is made by the bridge. It is not the one of TUIOS, which the bridge keeps for itself.
+Without `can_answer` nobody can say yes from here: the prompt cannot be shown whole, TUIOS cannot tell whether it is whole, or it does not know how to answer it or how to say yes to it. `why_not` says which. `actions` is then empty, or holds `deny` alone: turning down what one cannot read is always right.
+A `why_not` is to be shown whenever there is one.
+`approve_always` allows this and everything like it from now on, in the agent's own settings or as a rule of TUIOS. `always` says what that covers, one line for each rule, or for a dialog on the screen the words of its option. The last of `lines` say it too when TUIOS holds the prompt.
+It is always whole: `approve_always` is there only when that can be kept, and when all that it covers can be told. Show it, and ask once more, before it is sent.
+`lasting` marks an option that may allow more than this one time ("Yes, and don't ask again for…"), or of which the bridge cannot tell that it does not. It is asked about once more in the same way. It is left out otherwise.
 
 ### `prompt_status`
 Progress of something you said. `{type, req_id, window, status:"queued"|"taken"|"working"|"answered"|"stalled"|"failed", detail}`
@@ -130,7 +155,7 @@ Speech to text of what you said. `{type, req_id, text, error}`
 ### `result`
 `{type, req_id, ok, error:{code, message}|null, data}` for every request that carries a `req_id`.
 `data` is an object, or for `look_set`, `look_undo`, `name_set` and `manager_set` what came of it: `{room, look, rev}`, `{display_name, title, pronouns, locked}`, or the whole `manager`.
-Codes that say more than that it failed: `nobody_hired` (no agent sits at the manager's desk, so there is nothing to watch or interrupt), `manager_off`, `no_voice`, `no_daemon`, `not_human`, `prompt_changed`.
+Codes that say more than that it failed: `nobody_hired` (no agent sits at the manager's desk, so there is nothing to watch or interrupt), `manager_off`, `no_voice`, `no_daemon`, `not_human`, `prompt_changed`, `prompt_open`.
 
 ### `notice`
 `{type, level:"info"|"warn"|"error", text}`: bridge status for the HUD (daemon lost, voice model downloading with `progress` 0-1).
@@ -153,16 +178,107 @@ When speech is off the bridge answers `result` with `ok:false`, code `no_voice`.
 | `voice_end` | `req_id, action:"transcribe"\|"say"\|"cancel"` | gives `transcript`. With `transcribe` the game sends `say` itself, after the person looked at it. With `say` the bridge hands the words on at once, to the manager or to the agent of `voice_begin`, and the one `result` is that of the `say` |
 | `tts` | `req_id, window, voice, text, purpose:"mail"\|"reply"\|"status"\|"announce"` | gives a speech frame. `voice` -1 = the window's own, -2 = the announcer. For the lines of others too the names of the keep are pronounced right. The bridge turns markdown, paths and code into speakable text and shortens it |
 | `peek` | `window` | gives `prompt` |
-| `respond` | `req_id, window, action, value, prompt_id, request_id, risk_ack:[rule…]` | answers the open prompt as the person |
+| `respond` | `req_id, window, action, value, prompt_id, request_id, risk_ack:[rule…]` | answers the open prompt as the person. `prompt_id` and `request_id` are those of the prompt that the person sees, and `risk_ack` the risks that they saw and agreed to: every action but `deny` needs all of them. When another prompt is open by now, nothing is pressed and the `result` has the code `prompt_changed` |
 | `read_answer` | `req_id, window` | gives `answer` with the last finished answer |
 | `term` | `window, data` | raw bytes typed into the pane, for the in-game terminal |
-| `interrupt` | `req_id, window` | presses Escape in the pane |
+| `interrupt` | `req_id, window` | presses Escape in the pane. Not while the agent waits for an answer, because Escape would be one: then the `result` has the code `prompt_open` |
 | `look_set` | `req_id, session, look, preview` | merges a partial look. `null` as a value takes a key back to the theme's own. `preview:true` is not saved and not sent back |
 | `look_undo` | `req_id, session` | takes back the last change |
 | `name_set` | `req_id, window, display_name, title, pronouns, locked` | the person's own choice; only the keys that change. `locked` (true or false) keeps the manager from changing it |
 | `manager_set` | `req_id, manager` | a partial `manager` config, also the answer to `mode:"ask"`: then `mode` and `harness` together |
 
 `say`, `voice_begin`, `tts`, `watch`, `peek`, `respond`, `term` and `interrupt` take `window:"manager"`. The answer to such a `say` is a `manager_says`, not an `answer`. The person's place goes along as `here:{session, window}` so that "this room" and "her" mean something.
+
+## In a browser
+
+The same game, exported for the web, in a page. There are two uses, and both serve the same folder, the **web pack**:
+
+- **Demo**: the pack on any static host. It plays a fixture, knows no bridge, and says on the page that the evening is recorded.
+- **Live**: `quarterlife --browser` serves the pack on `127.0.0.1` and opens it. No Godot is needed on the machine.
+
+### The web pack
+Made by `tools/web.sh DIR`. Only static files, no secrets: `index.html`, `page.css`, `play.js` (ours), `engine.js` (Godot's), and
+`pack.json` with the large files in parts. Each part is a gzip stream of `piece` bytes of the file, the last one of the rest:
+
+```json
+{"version":"4128b32","piece":20971520,"args":["--fixture=res://dev/fixtures/show.json"],
+ "files":[{"name":"index.wasm","type":"application/wasm","bytes":32012415,"parts":[{"path":"p/index.wasm.0.bin","bytes":9595792}]}]}
+```
+
+The page loads the parts, shows how much has arrived, puts them together and starts the engine. `args` are the arguments of the game when
+nobody gives it a bridge.
+
+### The bridge as a web server
+Only with `--browser`. It listens on `127.0.0.1` alone, and every answer except `/bridge.json`, `/enter` and `/ws` is a file of the pack.
+
+| Request | Answer |
+|---|---|
+| `GET /…` | files of the pack, without directory listings, never anything outside of it, nothing whose name starts with a dot |
+| `GET /bridge.json` | `{"bridge":"0.1.0"}`: how the page knows that somebody lives behind it. A static host has no such file |
+| `POST /enter`, the body is the key, or the token that this tab has | `{"token":"…"}`, or `{"error":"…","message":"…"}` |
+| `GET /ws?token=…` | the WebSocket |
+
+**Coming in**
+
+- `quarterlife` opens `http://127.0.0.1:PORT/#KEY`. A fragment never leaves the browser, so neither a server nor a log sees it. The page removes
+  it from the address at once and trades it at `/enter`. It keeps the token in `sessionStorage`, so a reload of the tab works.
+- The key works once and for two minutes. A used key says so on the page, and `quarterlife` prints a new address when the person presses Enter in its terminal.
+- **Every** load of the page asks `/enter` before it loads the large files: with the key if the address has one, else with the token that it kept.
+  The token in the answer replaces the one that it kept. The token of the load before ends when the new one opens its first line, not earlier, so a reload in the middle of a reload locks nobody out.
+- When `/enter` refuses, `message` is what the page shows, and it forgets its token. `error` is `used` (410, somebody brought this key before), `late` (410, the key is older than two minutes),
+  `moved` (410, the game goes on in another tab) or `unknown` (401, for example a page of an earlier start of the bridge).
+- A key that is brought a second time within its two minutes was read by somebody else, or clicked twice. Nobody can tell which, so everybody is out: all tokens end, the game that runs is closed with 4003,
+  and the terminal says so. A new address helps the person, and nobody else.
+- The page gets `--bridge=ws://HOST/ws` and `--token=…` as arguments of the game. `hello` carries the same token once more, because here it opens every line until a newer load takes its place.
+
+**One game at a time.** The newest tab gets the seat. The old one is closed with 4001 at the moment when the new one opens its line, and its token ends with that, so the two cannot fight for it.
+Closing the tab ends neither the bridge nor TUIOS. The bridge ends with Ctrl+C in its terminal.
+
+| Close code | Means | The game |
+|---|---|---|
+| 1001 | the bridge ends | stops calling |
+| 4001 | the game goes on in another tab | stops calling |
+| 4003 | this token does not count any more | stops calling |
+| any other | the line broke | calls again |
+
+The reason in the close frame is a sentence for the person. A game that calls with a token that does not count gets a line that is closed at once with one of these codes, because a page cannot see the status of a refused WebSocket.
+Stopping matters: after the bridge has ended, another program can listen on its port, and a page that goes on calling would tell that one what the person says.
+
+**Who is refused, for every request**
+
+- `Host` must be `127.0.0.1:PORT` or `localhost:PORT`. That keeps out a foreign page whose name points here. `quarterlife` itself only ever gives out `127.0.0.1`, because `localhost` can also mean `::1`, where somebody else may listen.
+- `Origin` must be `http://` and that same `Host`, for `/enter` and `/ws`, and a request without one is refused there. Elsewhere it may be missing, but not be another one. Without `--browser` the
+  old rule holds: any `Origin` is refused.
+- What a browser marks as asked for by another site or another port (`Sec-Fetch-Site`) is refused, except for a link that opens the page. So are pages that are loaded ahead (`Sec-Purpose`), which would use the key up, and
+  scripts that want to become a service worker (`Service-Worker`), which would outlive the bridge.
+- On Linux the bridge asks the system to whom the other end of a connection belongs, and hangs up on every other user of the machine except root. This is why the key may stand on a command line there, which everybody can read. On macOS the
+  address goes to the browser through the stdin of `osascript`, and on Windows other people cannot read a command line.
+- Connections that send their request slowly are closed after a few seconds, and with more than 64 at once the one that was quiet the longest goes.
+
+**Headers.** Every answer has `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Embedder-Policy: require-corp`, `Cross-Origin-Resource-Policy: same-origin`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: same-origin`,
+no header that lets another origin read anything (no CORS), no cookie (those go to every port of the machine), and this policy, so the page has **no inline script or style**:
+
+```
+default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self' ws://HOST; style-src 'self'; font-src 'self';
+img-src 'self' data: blob:; media-src 'self' blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+```
+
+`blob:` is there because Godot makes the picture of a mouse pointer that way. It is not allowed for scripts. Files are kept by the browser but asked for each time (`no-cache` with an `ETag`), so a reload loads nothing again and a new pack is
+seen at once. `/enter`, `/bridge.json` and every refusal are `no-store`.
+
+**The port** decides what the browser remembers for the page: settings, the permission for the microphone, the token of a tab. So it is drawn once, between 20000 and 32767, and remembered in `browser-ports.json` in the cache folder.
+A second `quarterlife` of the same person beside the first gets a second port that it also keeps. If any other program sits on the port, the bridge says so and leaves that port for good: whoever listens there is, for the browser, the same page as ours was, with
+its settings and its microphone. The address in the terminal is the only true one, and an old tab should be closed.
+
+**With `--fixture NAME`** the pack is served without a bridge: no `/bridge.json`, no key, no token, and `args` in `pack.json` name that fixture.
+
+**What this does not protect from**
+
+- Programs of the same person. They can read the key on the command line and be faster (then the page says that the key was used, and the terminal too), and they can read the files of the browser, where the token of a tab lies.
+- A program that sat on the port between two starts, while the person opened the page there. It can leave a service worker behind, which the browser then trusts as part of our page. The random port makes that unlikely, not impossible.
+- Extensions of the browser that may read every page.
+
+What a browser cannot do, the game leaves away: it does not end the bridge, and it has no other way to TUIOS than the socket.
 
 ## Versions of TUIOS
 
@@ -173,8 +289,9 @@ bridge has just looked itself, and `human_nonce` never is. Every other refusal i
 
 - `hold` of a window is missing, and `held_by` is always empty.
 - `branch` of a window is missing, also when it is on another branch than its session.
-- `prompt`: an edit of a file comes as the dialog on the agent's screen, not as a held request with a `request_id`. The warning in `why_not` that a prompt may go on above the screen is there only when
-  TUIOS cut its text. A question of Claude Code has no action `text`: "Type something else" is one of the `options`, and after it the person types into the terminal (`term`).
+- `prompt`: an edit of a file comes as the dialog on the agent's screen, not as a held request with a `request_id`. TUIOS gives only the last lines of a dialog and
+  does not say so. The bridge reads the rest from the screen, and once more before it sends an answer. When it does not find where the dialog begins there, because it is higher than its pane or drawn in a way
+  that the bridge does not know, only `deny` is possible from the game. A question of Claude Code has no action `text`: "Type something else" is one of the `options`, and after it the person types into the terminal (`term`).
 - `process` of a window is what TUIOS last saw in the foreground, up to four seconds late. Its `cmdline` is only the name, unless the shell marks its commands. A script in a shell without marks may be missing.
 - `prompt_status` and `answer` are the same, but come from the queue, the state and the transcript of the agent. An answer that cannot be told from an earlier one is not given: `failed` then says to look at the screen.
 - The manager leaves no mail ([MANAGER.md](MANAGER.md)).

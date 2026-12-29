@@ -13,8 +13,8 @@ The session is called `quarterlife`, or `quarterlife-2` and so on when somebody 
 a session that the person called `quarterlife` is a room like any other, and the manager's session may be renamed.
 
 **Consent.** A manager that is a coding agent spends the person's own account. So the first start asks once: which installed
-agent to hire (`agent-readiness` says which are there), or the built-in manager, which uses no AI. Until the person has chosen,
-the built-in one works. The choice is kept in the config and can be changed in the game's settings.
+agent to hire, or the built-in manager, which uses no AI. For that the bridge only looks which programs lie in the `PATH`. It runs none of them, and it does not ask TUIOS
+(`agent-readiness`), which would run them to see whether somebody is signed in. Until the person has chosen, the built-in one works. The choice is kept in the config and can be changed in the game's settings.
 
 **Built-in manager.** No model, no network. It names people from tables, and understands plain requests about rooms and names
 ("make this room a greenhouse", "warmer", "call the builder Ada", "who needs me?"). With an agent hired it stays as the fast path
@@ -32,15 +32,16 @@ and the fallback: while the agent is busy, blocked, over its limit or gone, the 
 ```
 
 `mode` is `ask` (not chosen yet), `agent`, `builtin` or `off`. `speaks_up` is `never`, `important` or `chatty`: when they talk without being asked.
-`harness` is empty until somebody chose one: `agent` without a `harness` or a `command` hires nobody.
+`harness` is empty until somebody chose one: `agent` without a `harness` or a `command` hires nobody. It is TUIOS's id, such as `claude-code`. The name of the program and the usual short names
+(`claude`, `gemini`, `cursor`) mean the same. A name that is not known is refused, because such an agent would start without its rules and our tools: another program goes into `command`.
 `command` replaces the harness's own command, for any agent TUIOS can run. It starts with the program itself, not with a shell or a wrapper around a known harness,
-because the rules that an agent gets follow the program that runs. A flag in it that lets an agent act without asking is refused, and so is one that would undo what the bridge starts them with.
+because the rules that an agent gets follow the program that runs. When the person chooses another agent in the game, a `command` for the one before goes. A flag in it that lets an agent act without asking is refused, and so is one that would undo what the bridge starts them with.
 For a program that the bridge does not know this finds the usual words and no more: what such a program does without asking is then up to the person who chose it.
 `names.by` is `manager` or `builtin` (the hired manager then leaves names alone). A value that makes no sense is reported with its line, and its default stands.
 With a `harness` or a `command` that makes no sense nobody is hired until it is right: no other agent stands in for the one that was meant.
 The file may be edited while the game runs, and may be missing for a moment while an editor writes it. With a file that was broken from the start nobody is hired.
 
-**The message.** `choices[].signed_in` is `yes`, `no` or `unknown`. `detail` says in words why the hired agent is not there or waits. `state` is `errored` once the bridge gave up on them.
+**The message.** `choices[].signed_in` is `yes`, `no` or `unknown`. The bridge says `unknown`, because it does not run the program to find out. `detail` says in words why the hired agent is not there or waits. `state` is `errored` once the bridge gave up on them.
 
 **Their pane.** Folder `$XDG_STATE_HOME/quarterlife/manager`, with instructions in `CLAUDE.md`, `AGENTS.md` and `GEMINI.md`, written anew at every start: own wishes go into `instructions`.
 What else is in that folder at a start goes to `manager.old` next to it, because a harness would read it as its rules. That holds for a planted `CLAUDE.local.md` or `.claude`, and also for a permission
@@ -89,7 +90,8 @@ A note that the bridge did not give out, or that has its answer, gives nothing, 
 
 **Talking to them.** Hold V while looking at nobody, or hold G at any time: it goes to the manager, by radio. The transcript is sent at once, with no
 editing step, and the answer is spoken in their voice, with subtitles. Hands-free (off by default) listens for speech without a key. `speak` is how they answer and how they speak up;
-when a turn ends without it, the bridge speaks the short form of the answer.
+when a turn ends without it, the bridge speaks the short form of the answer. When TUIOS has no transcript of that agent, it takes the answer from the
+screen, below the line with this turn's note; when that is not clear, the manager says that it is on the screen at the desk.
 Rooms, colours, light, props, names, pronouns, directions, "who needs me", "who is this" and undo are understood without a model, when nothing in the sentence is left over. All else goes to the hired agent.
 Several things in one sentence are done one after the other. A remark ("the api room is red") changes nothing. When a word was probably misheard, or two rooms or people could be meant, they ask back, and "yes" or the name is the answer.
 Names are found by their sound: first names in the tables have the spellings that speech recognition makes of them, and `spoken` has a first name written so that an English voice says it about right (Zuri is "Zoo-ree"). `Voiced` does the same for lines of others.
@@ -122,7 +124,8 @@ A room's look is a partial object. A missing key means the theme's own value.
 
 `brightness` 0.4 to 1.6, `warmth` -1 (cold) to 1 (warm), `fog` 0 to 2, `pos` in room space, at most 40 props, `id` from `game/assets/props/catalog.json`.
 Accent, light, name and props change at once. A theme change happens behind a short light-out: people stay, desks stay, the room around them changes.
-`Room.restyle(look)` does it. Saved in `$XDG_STATE_HOME/quarterlife/keep.json`, by daemon and session name, with 20 steps of undo.
+`Room.restyle(look)` does it. Saved in `$XDG_STATE_HOME/quarterlife/keep.json`, by daemon and session name, with 20 steps of undo. The id of the session stands with it, so the look goes along to another name,
+and a session that is made again under the old name gets it back only when no other one took it along.
 The last look that the person made is always one of them, however much the manager changes after it. A broken file is put aside, not overwritten. One that cannot be read right now is left alone, and nothing is saved over it.
 What does not fit is put right and not refused: numbers go to their limits, and props move inside the walls and out of the way in (3.2 m wide, 3 m deep). Unknown themes, colours and props are refused.
 The person does it in **build mode** (B): theme carousel with live preview, colour, light, and props to place, turn, scale and remove; Ctrl+Z.

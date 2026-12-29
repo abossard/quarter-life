@@ -44,6 +44,13 @@ void fragment() {
 		vec2 q = abs(p);
 		d = min(line(q, vec2(0.0, 0.46), vec2(0.34, 0.46)), line(q, vec2(0.30, 0.44), vec2(0.03, 0.0)));
 		thick = 0.06;
+	} else if (kind == 7) {     // asleep: a Z, and a small one that floats off
+		float t = fract(TIME * 0.22);
+		vec2 q = p - vec2(-0.12, -0.12);
+		d = min(min(line(q, vec2(-0.26, 0.28), vec2(0.26, 0.28)), line(q, vec2(0.26, 0.28), vec2(-0.26, -0.28))), line(q, vec2(-0.26, -0.28), vec2(0.26, -0.28)));
+		q = (p - vec2(0.40, 0.26 + 0.24 * t)) * 2.3;
+		float small = min(min(line(q, vec2(-0.26, 0.28), vec2(0.26, 0.28)), line(q, vec2(0.26, 0.28), vec2(-0.26, -0.28))), line(q, vec2(-0.26, -0.28), vec2(0.26, -0.28)));
+		d = min(d, small / 2.3 + 0.03 + 0.10 * smoothstep(0.75, 1.0, t) + 0.10 * (1.0 - smoothstep(0.0, 0.2, t)));
 	} else {                    // unknown: ?
 		d = max(abs(length(p - vec2(0.0, 0.20)) - 0.25), -max(-p.x + 0.0, 0.14 - p.y) * 1.0);
 		d = min(d, min(line(p, vec2(0.0, -0.05), vec2(0.0, -0.16)), length(p - vec2(0.0, -0.46)) - 0.02));

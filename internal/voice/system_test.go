@@ -98,6 +98,13 @@ func TestSystemVoiceRuns(t *testing.T) {
 			t.Errorf("%s: heard %q with the arguments %q", name, heard, args)
 		}
 	}
+	e := testEngine(t, say, nil)
+	if _, err := e.Say(t.Context(), "Tests are green.", 7); err != nil {
+		t.Error(err)
+	}
+	if heard, _ := os.ReadFile(filepath.Join(dir, "heard")); string(heard) != pronounce("Tests are green.") {
+		t.Errorf("the system voice was asked for %q", heard)
+	}
 	if _, err := os.Stat(filepath.Join(dir, "hacked")); err == nil {
 		t.Error("the text was run")
 	}

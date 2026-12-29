@@ -20,6 +20,9 @@ const LEAD := 0.045   ## lips are ahead of the sound
 
 var mood := "calm"
 var murmuring := false              ## lips move without a script: small talk that nobody hears
+var sleep := 0.0                    ## 1: the eyes are shut and nothing is held
+var jaw := 0.0                      ## how far the mouth hangs open meanwhile
+var hooded := 0.0                   ## old lids hang a little
 var _mesh: MeshInstance3D
 var _index := {}
 var _now := {}                      ## shape -> weight now
@@ -93,7 +96,14 @@ func advance(delta: float, eye_pitch: float, fine: bool) -> void:
 			goal[shape] *= mouth
 	var lids: float = goal.get("lids", 0.0) + clampf(-eye_pitch * 1.3, 0.0, 0.45)
 	goal.erase("lids")
-	if fine:
+	lids += hooded
+	if sleep > 0.0:
+		for shape: String in goal:
+			goal[shape] *= 1.0 - sleep
+		if not talking():
+			goal["vi_aa"] = jaw
+		lids = lerpf(lids, 1.0, sleep)
+	if fine and sleep < 0.5:
 		_blink_in -= delta
 		if _blink_in <= 0.0:
 			_blink = 0.0

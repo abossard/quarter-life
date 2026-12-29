@@ -2,6 +2,7 @@ package manager
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -118,13 +119,11 @@ func waysOf(c ManagerConfig) *ways {
 
 // runs is the harness that the hired agent really is, as far as it is known.
 func (c ManagerConfig) runs() string {
-	if w := waysOf(c); w != nil {
-		return w.id
+	if len(c.Command) == 0 {
+		return c.Harness
 	}
-	if c.Harness == "" && len(c.Command) > 0 {
-		return base(c.Command[0])
-	}
-	return c.Harness
+	program, _, _ := argv0(c.Command)
+	return cmp.Or(harnessID(program), base(c.Command[0]))
 }
 
 // office is the folder that the hired agent works in, and how they are started.

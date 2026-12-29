@@ -12,12 +12,12 @@ func build() -> void:
 	for z: float in [0.0, 12.0, 24.0]:
 		spot(Vector3(4, 4.5, z + 4.5), Vector3(1, 0.9, z), Color("#FFD9A8"), 26.0, 60.0)
 		spot(Vector3(-5, 4, z + 3), Vector3(-1, 1, z), Palette.MOON, 16.0, 60.0)
-	await CharacterFactory.preload_for(["pilot_male_01", "medical_female_01", "medical_male_02"])
+	await CharacterFactory.preload_for(["business_male_05", "medical_female_01", "medical_male_03"])
 	for i in 9:
-		walkers.append(person("pilot_male_01", "unknown", at(-5.2 + i * 1.12, 0, -PI / 2), " "))
+		walkers.append(person("business_male_05", "unknown", at(-5.2 + i * 1.12, 0, -PI / 2), " "))
 	for i in 7:
 		sitters.append(seated("medical_female_01", "errored", at(i * 2.0 - 6.4, 12.0, -PI / 2), " "))
-		risers.append(seated("medical_male_02", "unknown", at(i * 2.0 - 6.4, 24.0, -PI / 2), " "))
+		risers.append(seated("medical_male_03", "unknown", at(i * 2.0 - 6.4, 24.0, -PI / 2), " "))
 	await frames(8)
 	for i in 9:
 		walkers[i].walk_to(at(9, 0))

@@ -2,8 +2,8 @@
 //
 //	go run ./internal/voice/voicebench -download           load, speaking and listening latency, word errors
 //	go run ./internal/voice/voicebench -voices 100         also checks the first 100 voices of the cast by round trip
-//	go run ./internal/voice/voicebench -say "Hello." -o hello.wav [-voice 12]
-//	go run ./internal/voice/voicebench -hear recording.wav
+//	go run ./internal/voice/voicebench -say "Hello." -o hello.wav [-voice 12] [-age 70] [-pace 0.9] [-pitch -1]
+//	go run ./internal/voice/voicebench -hear recording.wav [-hints "Gulnara, Rizal, goroutine"]
 package main
 
 import (
@@ -50,13 +50,17 @@ func main() {
 	var (
 		dir      = flag.String("dir", "", "folder with the models (default: the user cache)")
 		download = flag.Bool("download", false, "fetch missing models")
-		light    = flag.Bool("light", false, "use the light recognition model")
+		light    = flag.Bool("light", false, "use the light recognition model and leave out the second voice model")
 		threads  = flag.Int("threads", 0, "CPU threads for one job (default: half of the cores, at most 4)")
 		voices   = flag.Int("voices", 0, "check this many voices of the cast by round trip")
 		say      = flag.String("say", "", "speak this text and stop")
 		speaker  = flag.Int("voice", voice.PickVoice("f", 0), "speaker for -say, -2 is the announcer")
+		age      = flag.Float64("age", 0, "years, for -say")
+		pace     = flag.Float64("pace", 1, "for -say: 0.7 is slow, 1.3 is fast")
+		pitch    = flag.Float64("pitch", 0, "semitones, for -say")
 		out      = flag.String("o", "say.wav", "file for -say")
 		hear     = flag.String("hear", "", "write down this 16-bit mono WAV file and stop")
+		hints    = flag.String("hints", "", "names and terms for -hear, with commas between them")
 	)
 	flag.Parse()
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -76,7 +80,7 @@ func main() {
 	st := e.Status()
 	switch {
 	case *say != "":
-		s, err := e.Say(ctx, voice.Speakable(*say, 0), *speaker)
+		s, err := e.SayAs(ctx, voice.Speakable(*say, 0), *speaker, voice.Manner{Pace: *pace, Pitch: *pitch, Age: *age})
 		if err != nil {
 			log.Fatal(err)
 		}
@@ -90,7 +94,7 @@ func main() {
 		if err != nil {
 			log.Fatal(err)
 		}
-		text, err := e.Hear(ctx, pcm, rate)
+		text, err := e.HearWith(ctx, pcm, rate, strings.Split(*hints, ","))
 		if err != nil {
 			log.Fatal(err)
 		}
@@ -103,6 +107,7 @@ func main() {
 	}
 	fmt.Printf("load       %.2f s, %d MB\n", time.Since(start).Seconds(), memory()-idle)
 	if st.TTS {
+		secondModel(ctx, e)
 		speaking(ctx, e)
 	}
 	if st.TTS && st.STT {
@@ -112,6 +117,27 @@ func main() {
 		}
 	}
 	fmt.Printf("memory     %d MB\n", memory()-idle)
+}
+
+// secondModel measures what the first line with one of the accents costs, and the next one.
+func secondModel(ctx context.Context, e *voice.Engine) {
+	ids := voice.Voices("")
+	i := slices.IndexFunc(ids, func(id int) bool { return voice.Accent(id) != voice.Accent(ids[0]) })
+	if i < 0 {
+		return
+	}
+	say := func(text string, id int) time.Duration {
+		start := time.Now()
+		if _, err := e.Say(ctx, text, id); err != nil {
+			log.Fatal(err)
+		}
+		return time.Since(start)
+	}
+	say(lines[0], ids[0]) // the first line of a model is slower than the next
+	usual, before := say(lines[1], ids[0]), memory()
+	first := say(lines[0], ids[i])
+	fmt.Printf("accents    first line %.2f s and %d MB, next line %d ms, one of the first model %d ms\n",
+		first.Seconds(), memory()-before, say(lines[1], ids[i]).Milliseconds(), usual.Milliseconds())
 }
 
 func speaking(ctx context.Context, e *voice.Engine) {
@@ -190,7 +216,7 @@ func listening(ctx context.Context, e *voice.Engine) {
 // checkVoices looks for speakers that mumble, rush, drag or clip.
 func checkVoices(ctx context.Context, e *voice.Engine, n int) {
 	text := lines[1] + " " + lines[7]
-	fmt.Println("\nvoice  gender  words/min  peak  word errors")
+	fmt.Println("\nvoice  gender  accent            words/min  peak  word errors")
 	check := func(id int, gender string) {
 		s, err := e.Say(ctx, text, id)
 		if err != nil {
@@ -209,7 +235,7 @@ func checkVoices(ctx context.Context, e *voice.Engine, n int) {
 		if d > 1 {
 			note = got
 		}
-		fmt.Printf("%5d  %6s  %9.0f  %4.2f  %4.0f%%  %s\n", id, gender, float64(words)/s.Duration().Minutes(), float64(peak)/32768, 100*float64(d)/float64(words), note)
+		fmt.Printf("%5d  %6s  %-16s  %9.0f  %4.2f  %4.0f%%  %s\n", id, gender, voice.Accent(id), float64(words)/s.Duration().Minutes(), float64(peak)/32768, 100*float64(d)/float64(words), note)
 	}
 	check(voice.Announcer, "pa")
 	for _, gender := range []string{"f", "m"} {

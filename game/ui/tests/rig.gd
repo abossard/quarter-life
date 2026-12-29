@@ -5,6 +5,7 @@ const HARNESS := {"harness": "claude", "harness_label": "Claude Code", "model": 
 
 class FakeNet extends RefCounted:
 	var calls: Array = []        ## [method, arguments…]
+	var named: Array = []        ## what each answer to a prompt said that it answers: [prompt_id, request_id]
 	var _n := 0
 	func _id(what: Array) -> String:
 		_n += 1
@@ -15,10 +16,16 @@ class FakeNet extends RefCounted:
 	func voice_chunk(pcm: PackedByteArray) -> void: calls.append(["voice_chunk", pcm.size()])
 	func voice_end(req: String, action: String) -> void: calls.append(["voice_end", req, action])
 	func peek(window: String) -> void: calls.append(["peek", window])
-	func respond(window: String, action: String, value := "", ack: Array = []) -> String: return _id(["respond", window, action, value, ack])
+	func respond(window: String, action: String, value: String, ack: Array, prompt: Dictionary) -> String:
+		named.append([prompt.get("prompt_id", ""), prompt.get("request_id", "")])
+		return _id(["respond", window, action, value, ack])
 	func read_answer(window: String) -> String: return _id(["read_answer", window])
 	func term(window: String, data: String) -> void: calls.append(["term", window, data])
 	func interrupt(window: String) -> String: return _id(["interrupt", window])
+	func name_set(window: String, display_name: String, title: String, pronouns: String, locked: bool) -> String: return _id(["name_set", window, display_name, title, pronouns, locked])
+	func manager_set(patch: Dictionary) -> String: return _id(["manager_set", patch])
+	func tts(window: String, text: String, purpose: String, voice := -1) -> String: return _id(["tts", window, text, purpose, voice])
+	func watch(_windows: Array) -> void: pass
 	func all(method: String) -> Array: return calls.filter(func(c: Array) -> bool: return c[0] == method)
 
 ## A microphone that works, or says why not.
@@ -48,8 +55,20 @@ var player: Player
 var level: FakeLevel
 var recorder: FakeRecorder
 
+const MANAGER := {"mode": "builtin", "name": "Odile Marchetti", "pronouns": "she/her", "avatar": "business_female_02", "state": "idle", "voice": -1,
+	"choices": [{"id": "gemini", "label": "Gemini CLI", "installed": true, "signed_in": "no"}, {"id": "claude", "label": "Claude Code", "installed": true, "signed_in": "yes"}, {"id": "codex", "label": "Codex", "installed": false, "signed_in": "unknown"}],
+	"settings": {"model": "", "effort": "", "personality": "calm", "language": "en", "speaks_up": "important", "instructions": "", "may_restyle": true}}
+
+## A pane is closed, as Store tells it. When the pane is still in Store, it only moved to another room.
+func closes(window: String) -> void:
+	var session: String = Store.window(window).get("session", "")
+	Store.windows.erase(window)
+	Store.prompts.erase(window)
+	Bus.window_removed.emit(window, session)
+
 func set_up() -> void:
 	Settings.auto_send_voice = true
+	Store.manager = MANAGER.duplicate(true)
 	Store.hello = {"voice": {"stt": true, "tts": true}}
 	Store.apply_world({"sessions": [
 		{"id": "s1", "name": "api", "label": "Api", "windows": [_window("ada", "s1", "working"), _window("bob", "s1", "idle")]},
@@ -76,6 +95,8 @@ func set_up() -> void:
 func tear_down() -> void:
 	hud.free()
 	player.free()
+	Store.manager = {"mode": "off"}
+	Store.prompts.clear()
 	level.free()
 	Store.apply_world({"sessions": []})
 	Store.hello = {}

@@ -420,7 +420,7 @@ func refresh_pulses() -> void:
 			_pulse_list.append(old[w["id"]])
 			continue
 		var h := Palette.hash_of(w["id"])
-		_pulse_list.append([Palette.accent_of(Store.session(w.get("session", ""))), (h % 1000) / 1000.0, 0.05 + (h % 7) * 0.006, w["id"]])
+		_pulse_list.append([Looks.accent_of(Store.session(w.get("session", ""))), (h % 1000) / 1000.0, 0.05 + (h % 7) * 0.006, w["id"]])
 	_pulses.multimesh.visible_instance_count = _pulse_list.size()
 
 ## A wave through the numeral: something happened that everyone should know.

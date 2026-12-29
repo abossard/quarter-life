@@ -200,16 +200,20 @@ func when(window: String, what: String) -> int:
 	return -1
 
 ## Lets game time pass until check is true. False after `limit` seconds.
+## People are loaded in real time while the clock of the tests runs far ahead, so there are at least ten real seconds.
 func until(check: Callable, limit := 60.0) -> bool:
 	var end := director.clock + limit
-	while director.clock < end:
+	var patience := Time.get_ticks_msec() + 10000
+	while director.clock < end or Time.get_ticks_msec() < patience:
 		if check.call():
 			return true
 		await get_tree().process_frame
 	return check.call()
 
 func pause(seconds: float) -> void:
-	await until(func() -> bool: return false, seconds)
+	var end := director.clock + seconds
+	while director.clock < end:
+		await get_tree().process_frame
 
 func ended(n := 1) -> bool:
 	return calls.filter(func(c: Array) -> bool: return c[0] == "end").size() >= n

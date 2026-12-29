@@ -178,3 +178,37 @@ func _is_seen(c: Control) -> bool:
 			return false
 		n = n.get_parent()
 	return c.is_visible_in_tree() and a > 0.9
+
+## ENTER goes to what one has chosen, whatever happened to the list meanwhile.
+func test_the_choice_stays_when_the_world_changes() -> String:
+	set_up()
+	hud.open_directory()
+	var dir := hud.directory
+	var chosen := func() -> String: return "%s %s %s" % [dir._rows[dir._at]["kind"], dir._rows[dir._at]["session"], dir._rows[dir._at]["window"]]
+	var choose := func(window: String) -> void:
+		for i in dir._rows.size():
+			if dir._rows[i]["window"] == window: dir._at = i
+	var world := func(s1: Array, s2: Array) -> void:
+		var list := []
+		for s: Array in [["s1", "Api", s1], ["s2", "Dots", s2]]:
+			list.append({"id": s[0], "name": s[0], "label": s[1], "windows": (s[2] as Array).map(func(id: String) -> Dictionary: return _window(id, s[0], "idle"))})
+		Store.apply_world({"sessions": list})
+	choose.call("bob")
+	world.call(["zoe", "ada", "bob"], ["tom", "cleo"])
+	var out: String = "" if chosen.call() == "desk s1 bob" else "new windows moved it to " + chosen.call()
+	# With a filter the first match was chosen again.
+	dir._filter.text = "s"
+	dir._rebuild()
+	choose.call("cleo")
+	world.call(["zoe", "ada", "bob"], ["tom", "cleo"])
+	if chosen.call() != "desk s2 cleo": out = "with a filter it moved to " + chosen.call()
+	# It goes with somebody who moves, and to the room of somebody who leaves.
+	world.call(["zoe", "ada", "bob", "cleo"], ["tom"])
+	if chosen.call() != "desk s1 cleo": out = "it lost who moved: " + chosen.call()
+	world.call(["zoe", "ada", "bob"], ["tom"])
+	if chosen.call() != "room s1 ": out = "after the desk went it is on " + chosen.call()
+	world.call([], [])
+	Store.apply_world({"sessions": []})
+	if not dir._rows.is_empty(): out = "rows for nothing"
+	tear_down()
+	return out

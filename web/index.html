@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Quarter-Life</title>
+<meta name="claude:search" content="A 3D castle to walk around in, in first person, in the browser. Every terminal session is a room and every AI agent in it is a person at a desk. Dark stone, warm lamps, a glowing core. Also known as Quarter-Life, a game world for the terminal multiplexer TUIOS.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="page.css">
+</head>
+<body>
+<canvas id="canvas" tabindex="0">This browser cannot show the castle.</canvas>
+<main id="gate">
+  <div id="words">
+    <h1>Quarter-Life</h1>
+    <p id="lead">Your terminal is a castle. Every session is a room, every agent is somebody at a desk.</p>
+    <div id="doors">
+      <button id="enter" type="button">Enter the keep</button>
+      <button id="tour" type="button">Watch the tour</button>
+    </div>
+    <div id="work" hidden>
+      <p id="doing" role="status">Loading</p>
+      <progress id="bar" max="1" value="0" aria-label="Loading"></progress>
+    </div>
+    <p id="note"></p>
+  </div>
+  <dl id="keys">
+    <div><dt>W A S D</dt><dd>walk</dd></div>
+    <div><dt>Mouse</dt><dd>look</dd></div>
+    <div><dt>E</dt><dd>use, open, ride</dd></div>
+    <div><dt>V</dt><dd>talk to somebody</dd></div>
+    <div><dt>Tab</dt><dd>who is where</dd></div>
+    <div><dt>Esc</dt><dd>menu</dd></div>
+  </dl>
+</main>
+<noscript>The castle needs JavaScript.</noscript>
+<script src="engine.js"></script>
+<script src="play.js"></script>
+</body>
+</html>

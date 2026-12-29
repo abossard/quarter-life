@@ -20,13 +20,14 @@ const LONGEST_LOG := 11
 const TIPS := [
 	"The castle was here first. The mainframe is grandfathered in.",
 	"If a colleague stands up and waves, it is never good news and always your turn.",
-	"Hold V and speak. They have heard worse prompts.",
+	"Hold {talk} and speak. They have heard worse prompts.",
 	"The crowbar is for crates. Human Resources reads the logs.",
 	"A brass drone is a subagent. Do not feed it. Do not name it.",
 	"Relay Room 4 is not on this drawing. Neither is what lives in it.",
 	"A red light over a desk means an error. Smoke means the same error, again.",
 	"Every phone call you overhear is real mail. Knock before you listen.",
-	"TAB opens the directory. It is faster than the stairs and less good for you.",
+	"{directory} opens the directory. It is faster than the stairs and less good for you.",
+	"{call_manager} calls the office from anywhere. The office knows. The office always knows.",
 	"The lift was inspected in 1994. The inspector is still very proud of it.",
 	"Hold ESC to get up from a terminal. Tapping it just annoys whoever sits there.",
 	"The cat in the hall is a statue. We have checked twice.",
@@ -444,6 +445,9 @@ func _draw_frame() -> void:
 	c.draw_polyline(PackedVector2Array([o + north * 34, o - north * 16 - wing, o - north * 8]), LINE, 1.2, true)
 	c.draw_string(Glass.RAJ_BOLD, o + north * 48 + Vector2(-8, 8), "N", Glass.CENTER, 16, 20, LINE)
 
+func _tip_text() -> String:
+	return TIPS[_tip].format({"talk": Settings.key_name("talk"), "directory": Settings.key_word("directory"), "call_manager": Settings.key_name("call_manager")})
+
 func _draw_words() -> void:
 	var c := _wet
 	var x := 66.0
@@ -454,7 +458,7 @@ func _draw_words() -> void:
 	Glass.text(c, Glass.wide(Glass.RAJ_BOLD, 3), Vector2(x, y), "WORK LOG", 19, Color(LINE, 0.7))
 	c.draw_line(Vector2(x, y + 10), Vector2(x + 360, y + 10), Color(LINE, 0.35), 1.0)
 	y += 42
-	for i in _log.size():
+	for i in range(maxi(_log.size() - (LONGEST_LOG if Settings.text_scale < 1.2 else 5), 0), _log.size()):
 		var last := i == _log.size() - 1
 		var line := Glass.fit(Glass.VT, str(_log[i]["stage"]).to_upper(), 25, 318)
 		c.draw_string(Glass.VT, Vector2(x, y), line, Glass.LEFT, -1, 25, Palette.HUD if last else Color(LINE, 0.85))
@@ -467,7 +471,9 @@ func _draw_words() -> void:
 		c.draw_string(Glass.VT, Vector2(x, y - 3), Glass.fit(Glass.VT, _log[-1]["detail"], 22, 360), Glass.LEFT, -1, 22, Color(Palette.HUD, 0.7))
 	if _log.is_empty():
 		c.draw_string(Glass.VT, Vector2(x, y), "WAITING FOR TUIOS" + ".".repeat(int(_time * 2.0) % 4), Glass.LEFT, -1, 25, Palette.HUD)
-	var by := size.y - 214.0
+	# Large text gets its room from the work log.
+	var big := clampf(Settings.text_scale, 1.0, 1.7)
+	var by := size.y - 214.0 - (big - 1.0) * 230.0
 	const CELLS := 30
 	for i in CELLS:
 		var on := clampf(_fraction * CELLS - i, 0.0, 1.0)
@@ -478,4 +484,4 @@ func _draw_words() -> void:
 	Glass.text(c, Glass.RAJ_BOLD, Vector2(x + 370, by + 15), "%d%%" % roundi(_fraction * 100.0), 23, Palette.HUD)
 	var a := clampf(_tip_time * 3.0, 0.0, 1.0) * clampf((6.0 - _tip_time) * 3.0, 0.0, 1.0)
 	Glass.text(c, Glass.wide(Glass.RAJ_BOLD, 3), Vector2(x, by + 58), "NOTICE TO STAFF", 19, Color(LINE, 0.7))
-	c.draw_multiline_string(Glass.RAJ, Vector2(x, by + 86), TIPS[_tip], Glass.LEFT, 396, 24, 3, Color(1.0, 0.95, 0.87, a))
+	c.draw_multiline_string(Glass.RAJ, Vector2(x, by + 62 + 24 * big), _tip_text(), Glass.LEFT, 396, int(24 * big), 5, Color(1.0, 0.95, 0.87, a))

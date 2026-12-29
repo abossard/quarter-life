@@ -14,6 +14,7 @@ signal crowbar_struck(material: String, point: Vector3)
 
 const Interactor := preload("res://player/interactor.gd")
 const Crowbar := preload("res://player/crowbar.gd")
+const Walkie := preload("res://player/walkie.gd")
 const Surfaces := preload("res://player/surfaces.gd")
 
 const RADIUS := 0.32
@@ -40,6 +41,7 @@ var frozen := false   ## no movement or look (menus, terminal, cutscene)
 
 var interactor: Interactor
 var crowbar: Crowbar
+var walkie: Walkie
 var flashlight := SpotLight3D.new()
 var yaw := 0.0
 var pitch := 0.0
@@ -47,6 +49,7 @@ var stride := 0.0     ## steps taken; the bob and the footsteps follow it
 var bob := 0.0        ## 0 at rest, 1 at a sprint
 
 var _holds := {}
+var _latched := {}            ## action -> true: pressed once instead of held (Settings.holds)
 var _shape := CollisionShape3D.new()
 var _capsule := CapsuleShape3D.new()
 var _low := false
@@ -68,6 +71,7 @@ var _dip := 0.0
 var _dip_speed := 0.0
 var _fov_kick := 0.0
 var _kick := Vector2.ZERO
+var _key_look := Vector2.ZERO
 
 var _view_from := Transform3D.IDENTITY
 var _view_to := Transform3D.IDENTITY
@@ -112,6 +116,9 @@ func _init() -> void:
 	crowbar = Crowbar.new()
 	crowbar.player = self
 	camera.add_child(crowbar)
+	walkie = Walkie.new()
+	walkie.player = self
+	camera.add_child(walkie)
 
 func _ready() -> void:
 	camera.fov = Settings.fov
@@ -174,7 +181,8 @@ func set_flashlight(on: bool) -> void:
 
 ## A push on the view, from a blow or a landing.
 func kick(amount: Vector2) -> void:
-	_kick += amount
+	if not Settings.calm:
+		_kick += amount
 
 func eye_position() -> Vector3:
 	return camera.global_position
@@ -189,6 +197,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		var m := (event as InputEventMouseMotion).screen_relative * Settings.mouse_sensitivity
 		yaw = wrapf(yaw - m.x, -PI, PI)
 		pitch = clampf(pitch - m.y, -1.54, 1.54)
+	elif event.is_action_pressed("crouch") and not Settings.holds("crouch") and not event.is_echo():
+		_latched["crouch"] = not _latched.get("crouch", false)
+	elif event.is_action_pressed("sprint") and not Settings.holds("sprint") and not event.is_echo():
+		_latched["sprint"] = not _latched.get("sprint", false)
 	elif event.is_action_pressed("jump"):
 		_jump_wish = 0.12
 	elif event.is_action_pressed("flashlight"):
@@ -200,6 +212,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event.is_action_pressed("use"):
 		interactor.use()
 
+## Whether an action is on: its key is down, or was pressed once.
+func _is_on(action: String) -> bool:
+	return Input.is_action_pressed(action) if Settings.holds(action) else _latched.get(action, false)
+
 # --- movement -------------------------------------------------------------------------------------------------------
 
 func _physics_process(delta: float) -> void:
@@ -210,12 +226,14 @@ func _physics_process(delta: float) -> void:
 	_prev_on = _cur_on
 	var held := is_held()
 	var keys := Vector2.ZERO if held else Input.get_vector("move_left", "move_right", "move_forward", "move_back")
+	if keys == Vector2.ZERO:
+		_latched.erase("sprint")   # standing still ends a run that was switched on
 	var wish := Basis(Vector3.UP, yaw) * Vector3(keys.x, 0, keys.y)
-	_crouch(not held and Input.is_action_pressed("crouch"))
+	_crouch(not held and _is_on("crouch"))
 	var speed := WALK
 	if _low:
 		speed = CRAWL
-	elif not held and Input.is_action_pressed("sprint") and keys.y < 0.1:
+	elif not held and _is_on("sprint") and keys.y < 0.1:
 		speed = SPRINT
 	var grounded := is_on_floor()
 	_jump_wish = maxf(_jump_wish - delta, 0.0)
@@ -323,7 +341,8 @@ func _after_move(was_grounded: bool, fall: float, delta: float) -> void:
 	if _airborne > 0.12:
 		var speed := maxf(-_fall, 0.0)
 		landed.emit(speed)
-		_dip_speed -= clampf(speed * 0.22, 0.2, 2.4)
+		if _moves_head():
+			_dip_speed -= clampf(speed * 0.22, 0.2, 2.4)
 		footstep.emit(surface_below(), clampf(speed / 7.0, 0.5, 1.5))
 		stride = 0.0
 	_airborne = 0.0
@@ -374,17 +393,18 @@ func _settle() -> void:
 # --- view -----------------------------------------------------------------------------------------------------------
 
 func _process(delta: float) -> void:
+	_look_with_keys(delta)
 	_eye = lerpf(_eye, EYE_LOW if _low else EYE, 1.0 - exp(-14.0 * delta))
 	_catch_up = _catch_up.lerp(Vector3.ZERO, 1.0 - exp(-13.0 * delta)).limit_length(1.2)
 	_spring(delta)
 	var v := velocity
 	var flat := Vector2(v.x, v.z).length() if is_on_floor() else 0.0
-	var want := clampf(flat / SPRINT, 0.0, 1.0) if Settings.head_bob else 0.0
+	var want := clampf(flat / SPRINT, 0.0, 1.0) if _moves_head() else 0.0
 	bob = lerpf(bob, want, 1.0 - exp(-9.0 * delta))
 	var side := v.dot(Basis(Vector3.UP, yaw).x) / SPRINT
-	_roll = lerpf(_roll, -side * 0.022 if Settings.head_bob else 0.0, 1.0 - exp(-10.0 * delta))
+	_roll = lerpf(_roll, -side * 0.022 if _moves_head() else 0.0, 1.0 - exp(-10.0 * delta))
 	var running := flat > WALK + 0.8
-	_fov_kick = lerpf(_fov_kick, 5.0 if running else 0.0, 1.0 - exp(-7.0 * delta))
+	_fov_kick = lerpf(_fov_kick, 5.0 if running and not Settings.calm else 0.0, 1.0 - exp(-7.0 * delta))
 
 	var phase := stride * PI
 	var sway := Vector3(cos(phase) * 0.022, -absf(cos(phase)) * 0.045 + 0.02, 0) * bob
@@ -398,11 +418,23 @@ func _process(delta: float) -> void:
 		flashlight.global_basis = flashlight.global_basis.orthonormalized().slerp(goal.basis, k)
 		flashlight.global_position = goal.origin
 
+## Everything can be done without a mouse. The turn starts gently, so that a tap is a small correction.
+func _look_with_keys(delta: float) -> void:
+	var keys := Vector2.ZERO if is_held() else Input.get_vector("look_left", "look_right", "look_up", "look_down")
+	_key_look = _key_look.move_toward(keys, delta * 6.0) if keys != Vector2.ZERO else Vector2.ZERO
+	if _key_look == Vector2.ZERO:
+		return
+	yaw = wrapf(yaw - _key_look.x * Settings.look_speed * delta, -PI, PI)
+	pitch = clampf(pitch - _key_look.y * Settings.look_speed * 0.75 * delta, -1.54, 1.54)
+
 func _drawn_position() -> Vector3:
 	var f := Engine.get_physics_interpolation_fraction()
 	if is_instance_valid(_platform):
 		return _platform.global_transform * _prev_on.lerp(_cur_on, f)
 	return _prev.lerp(_cur, f)
+
+static func _moves_head() -> bool:
+	return Settings.head_bob and not Settings.calm
 
 func _spring(delta: float) -> void:
 	# In small steps, so that a long frame does not blow it up.

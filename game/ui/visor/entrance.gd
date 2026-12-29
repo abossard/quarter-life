@@ -70,9 +70,9 @@ func _draw() -> void:
 	var a := _strength()
 	var c := Vector2(size.x / 2.0, size.y * 0.27)
 	var font := Glass.wide(Glass.CINZEL, 7, 700)
-	var fs := 66
+	var fs := 66 if not tight() else 44
 	var w := Glass.measure(font, _title, fs)
-	while w > size.x * 0.62 and fs > 30:
+	while w > size.x * 0.62 and fs > 22:
 		fs -= 4
 		w = Glass.measure(font, _title, fs)
 	_reach = maxf(w, Glass.measure(Glass.wide(Glass.RAJ_BOLD, 4), _sub, 24)) / 2.0
@@ -82,7 +82,7 @@ func _draw() -> void:
 		var ch := _title[i]
 		var cw := Glass.measure(font, ch, fs)
 		var far := absf(x + cw / 2.0 - c.x) / maxf(w / 2.0, 1.0)
-		var k := smoothstep(far * 0.5, far * 0.5 + 0.55, _age)
+		var k := smoothstep(far * 0.5, far * 0.5 + 0.55, _age) if not Settings.calm else 1.0
 		Glass.text(self, font, Vector2(x, c.y + (1.0 - k) * 10.0), ch, fs, Color(1.0, 0.93, 0.83, a * k))
 		x += cw
 	var reach := (w / 2.0 + 60.0) * smoothstep(0.1, 1.0, _age)
@@ -90,4 +90,4 @@ func _draw() -> void:
 		draw_line(c + Vector2(26 * s, 28), c + Vector2(reach * s, 28), Glass.fade(_accent, a * 0.8), 2.0, true)
 	draw_colored_polygon(PackedVector2Array([c + Vector2(0, 20), c + Vector2(8, 28), c + Vector2(0, 36), c + Vector2(-8, 28)]), Glass.fade(_accent, a))
 	var sub_a := a * smoothstep(0.5, 1.1, _age)
-	Glass.text(self, Glass.wide(Glass.RAJ_BOLD, 4), c + Vector2(-400, 64), _sub, 24, Glass.fade(Glass.ORANGE, sub_a), Glass.CENTER, 800)
+	Glass.text(self, Glass.wide(Glass.RAJ_BOLD, 4), Vector2(20, c.y + 64), _sub, 24, Glass.fade(Glass.ORANGE, sub_a), Glass.CENTER, size.x - 40.0)

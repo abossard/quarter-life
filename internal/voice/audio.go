@@ -94,9 +94,10 @@ func loudRMS(x []float32, rate int) float64 {
 }
 
 // trimSilence cuts the quiet ends off and fades what is left, so that lines join without a click.
-func trimSilence(x []float32, rate int) []float32 {
+// quiet is the level of the silence, as a share of the voice.
+func trimSilence(x []float32, rate int, quiet float64) []float32 {
 	hop := max(1, rate/100)
-	limit := math.Max(loudRMS(x, rate)*0.02, 1e-4)
+	limit := math.Max(loudRMS(x, rate)*quiet, 1e-4)
 	first, last := len(x), 0
 	for i := 0; i < len(x); i += hop {
 		end := min(i+hop, len(x))
@@ -117,6 +118,35 @@ func trimSilence(x []float32, rate int) []float32 {
 		out[i] *= g
 		out[len(out)-1-i] *= g
 	}
+	return out
+}
+
+// shortenPauses cuts the silences in a line down to most ms.
+func shortenPauses(x []float32, rate int, quiet float64, most int) []float32 {
+	hop := max(1, rate/100)
+	limit := loudRMS(x, rate) * quiet
+	keep := most * rate / 1000
+	out := make([]float32, 0, len(x))
+	silent := 0 // samples of silence at the end of what was read
+	flush := func(end int) {
+		pause := x[end-silent : end]
+		if silent > keep {
+			out = append(out, pause[:keep/2]...)
+			pause = pause[silent-(keep-keep/2):]
+		}
+		out = append(out, pause...)
+		silent = 0
+	}
+	for i := 0; i < len(x); i += hop {
+		end := min(i+hop, len(x))
+		if rms(x[i:end]) <= limit {
+			silent += end - i
+			continue
+		}
+		flush(i)
+		out = append(out, x[i:end]...)
+	}
+	flush(len(x))
 	return out
 }
 

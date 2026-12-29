@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -263,6 +264,42 @@ func TestEnsureFallsBackToTheSecondSource(t *testing.T) {
 // smallArchive is m/{hello.txt,extra.txt,sub/deep.txt} as tar.bz2, because Go cannot write bzip2.
 const smallArchive = "QlpoOTFBWSZTWTVBAywAAQJ7hMmQIEBAAf+AEhF2Rt5AAACAiDAA2AYZGmmmRhMjBNAYMMjTTTIwmRgmgMCKQmp6mFGmTQw1DNJtTXQDAxfYmlHaQAxUFHhc8ODIvE3pkXFMEsJuSFAkry/e1BuTukknS7PvEBsbArz6GeeCvWEr6zkmaRRJk0jcm+EhOKcWzcmRSs4Odkmlbi19SL2pa9LUB9zkng89exoaFKREjwdqakTLxMxKmaYmSaJ6JibE1YTVJHlkaptcC9QP8XckU4UJA1QQMsA="
 
+// Somebody who has the first voice model from a version that had only this one, and no connection.
+func TestOldVoiceModelStillSpeaks(t *testing.T) {
+	const nowhere = "http://127.0.0.1:1/"
+	now := voiceModel
+	defer func() { voiceModel = now }()
+	voiceModel = model{dir: "m", label: "model", sources: []source{{files: []file{
+		pin("big.onnx", []byte("weights"), nowhere), pin(britishVoice, []byte("a few bytes"), nowhere),
+	}}}}
+	e := newEngine(t.Context(), Options{Dir: t.TempDir()})
+	put := func(name, text string) {
+		t.Helper()
+		name = filepath.Join(e.opt.Dir, "m", filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(name, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, _, err := e.getVoice(func() {}); !errors.Is(err, errMissing) {
+		t.Errorf("a model that is not there: %v", err)
+	}
+	put("big.onnx", "weights")
+	if dir, both, err := e.getVoice(func() {}); err != nil || both || dir != filepath.Join(e.opt.Dir, "m") {
+		t.Errorf("an old model: %q, %v, %v", dir, both, err)
+	}
+	put(britishVoice, "a few bytes")
+	if _, both, err := e.getVoice(func() {}); err != nil || !both {
+		t.Errorf("a whole model: %v, %v", both, err)
+	}
+	put("big.onnx", "broken!")
+	if _, _, err := e.getVoice(func() {}); err == nil {
+		t.Error("a broken model was accepted")
+	}
+}
+
 func TestUnpackIsSafe(t *testing.T) {
 	body := []byte("payload")
 	good := pin("ok.txt", body, "")
@@ -349,8 +386,33 @@ func TestEnsureTwoAtOnce(t *testing.T) {
 }
 
 // The pinned lists themselves: every file has a full hash, a safe path and, if it is loose, an address.
+// The runtime reads the pronunciation data of the voice model that it opens first, and uses it for both. A part that
+// is missing there would end the program when the other model speaks.
+func TestVoiceModelsShareTheirData(t *testing.T) {
+	data := func(m model, source int) map[string]string {
+		out := map[string]string{}
+		for _, f := range m.sources[source].files {
+			if strings.Contains(f.path, "espeak-ng-data/") {
+				out[f.path] = f.sha256
+			}
+		}
+		return out
+	}
+	want := data(voiceModel, 0)
+	if len(want) == 0 {
+		t.Fatal("no data")
+	}
+	for _, m := range []model{voiceModel, accentModel} {
+		for i := range m.sources {
+			if got := data(m, i); !maps.Equal(got, want) {
+				t.Errorf("%s, source %d has other data", m.dir, i)
+			}
+		}
+	}
+}
+
 func TestModelLists(t *testing.T) {
-	for _, m := range []model{voiceModel, vadModel, earsModel, lightEarsModel} {
+	for _, m := range []model{voiceModel, accentModel, vadModel, earsModel, lightEarsModel} {
 		if len(m.sources) == 0 || m.dir == "" || m.label == "" {
 			t.Errorf("model %q is not complete", m.dir)
 		}

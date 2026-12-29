@@ -90,7 +90,11 @@ func dress(focal: AABB, strips: Array[AABB]) -> void:
 	_lamps.commit(self, "Lamps")
 	_dials.commit(self, "Dials")
 	_leaves.commit(self, "Leaves", true)
-	_bulbs.commit(self, "Bulbs")
+	var bulbs := _bulbs.commit(self, "Bulbs").multimesh
+	# Every other one is in the colour of the room.
+	dye(func(c: Color) -> void:
+		for i in range(0, bulbs.instance_count, 2):
+			bulbs.set_instance_color(i, c.srgb_to_linear()))
 	_caps.commit(self, "Mushrooms")
 
 
@@ -204,11 +208,14 @@ func _grow_tree(b: Kit.Build) -> void:
 		if tip.y - hang - 0.26 < 2.5 and tip.z > _back + 3.4:
 			continue
 		b.rod(Kit.rubber(), tip, tip + Vector3(0, -hang, 0), 0.005, 4)
-		_bulbs.add(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU), tip + Vector3(0, -hang, 0)), Vector2.ONE * _rng.randf_range(0.17, 0.25), [room.accent, WARM, room.accent, GROW][i % 4], Color(_rng.randf(), float(i) / 30.0, 0, 0))
+		_bulbs.add(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU), tip + Vector3(0, -hang, 0)), Vector2.ONE * _rng.randf_range(0.17, 0.25), [room.accent, WARM, room.accent, GROW][_bulbs.count() % 4], Color(_rng.randf(), float(i) / 30.0, 0, 0))
 	# Patch cables have gone wild as well.
+	var own := StandardMaterial3D.new()
+	own.roughness = 0.55
+	dye(func(c: Color) -> void: own.albedo_color = c.darkened(0.35))
 	for k in 9:
 		var tip := _tips[(k * 11 + 5) % _tips.size()]
-		var color := [Color("#D8A21A"), Color("#24506E"), room.accent.darkened(0.35), Color("#1A1B1E")][k % 4] as Color
+		var skin: StandardMaterial3D = [Mats.plain(Color("#D8A21A"), 0.55), Mats.plain(Color("#24506E"), 0.55), own, Mats.plain(Color("#1A1B1E"), 0.55)][k % 4]
 		var foot := Vector3(tip.x + _rng.randf_range(-0.5, 0.5), 0.02, minf(tip.z + _rng.randf_range(0.0, 0.5), _back + 3.4))
 		var end := foot if tip.z < _back + 3.3 else tip + Vector3(0, -minf(0.9, tip.y - 2.55), 0)
 		var pts := PackedVector3Array()
@@ -220,7 +227,7 @@ func _grow_tree(b: Kit.Build) -> void:
 			for i in range(1, 15):
 				var a := i * 0.5 + k
 				pts.append(foot + Vector3(cos(a) - cos(k), 0, sin(a) - sin(k)) * (0.16 + 0.004 * i) + Vector3(0, 0.0015 * i, 0))
-		b.tube(Mats.plain(color, 0.55), pts, 0.011, 6)
+		b.tube(skin, pts, 0.011, 6)
 		if end != foot:
 			b.box(Mats.plain(Color("#B9C4C8"), 0.2), Transform3D(Basis.IDENTITY, end + Vector3(0, -0.02, 0)), Vector3(0.016, 0.034, 0.012), 0.002)
 

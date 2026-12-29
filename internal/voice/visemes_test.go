@@ -3,6 +3,7 @@ package voice
 import (
 	"math"
 	"math/rand/v2"
+	"strings"
 	"testing"
 )
 
@@ -22,12 +23,12 @@ func TestVisemesHoldForAnyAudio(t *testing.T) {
 			"hum": hum(text, 1), "noise": noise(rate * 2), "silence": make([]float32, rate), "a click": noise(300), "nothing": nil,
 			"far too short": noise(rate / 10), "far too long": append(hum(text, 2), noise(rate*25)...), "a long tail": append(hum(text, 2), make([]float32, rate*20)...),
 		} {
-			vs := visemes(text, x, rate)
+			vs := readers.visemes(text, x, rate)
 			t.Run(name, func(t *testing.T) { checkVisemes(t, vs, len(x)*1000/rate) })
 		}
 	}
 	for _, rate := range []int{8000, 16000, 44100, 48000} {
-		checkVisemes(t, visemes(story, noise(rate), rate), 1000)
+		checkVisemes(t, readers.visemes(story, noise(rate), rate), 1000)
 	}
 }
 
@@ -67,7 +68,7 @@ func TestMouthClosesOnSilence(t *testing.T) {
 	x = append(x, tone(400, 750, 1200)...)
 	x = append(x, make([]float32, rate*3/10)...)
 	for _, text := range []string{"Ah, ah.", "Ah ah.", "Ah and all other things."} { // the pause may come as a surprise
-		vs := visemes(text, x, rate)
+		vs := readers.visemes(text, x, rate)
 		checkVisemes(t, vs, len(x)*1000/rate)
 		for _, ms := range []int{0, 100, 680, 850, 1040, 1600, 1750} {
 			if s := shapeAt(vs, ms); s != shapeSil {
@@ -87,7 +88,7 @@ func TestLipsCloseInTheStop(t *testing.T) {
 	x := tone(260, 750, 1200)
 	x = append(x, make([]float32, rate*70/1000)...) // the stop: 260 to 330 ms
 	x = append(x, tone(300, 750, 1200)...)
-	vs := visemes("abba", x, rate)
+	vs := readers.visemes("abba", x, rate)
 	if s := shapeAt(vs, 295); s != shapePP {
 		t.Errorf("the lips are open in the stop: %+v", vs)
 	}
@@ -115,9 +116,9 @@ func TestOpeningFollowsLoudness(t *testing.T) {
 
 func TestAlignCoversEverything(t *testing.T) {
 	x := hum(story, 5)
-	fs := analyse(x, 22050)
+	fs := readers.analyse(x, 22050)
 	segs := segments(phonemes(pronounce(story)))
-	align(fs, segs)
+	readers.align(fs, segs)
 	at := 0
 	for i, s := range segs {
 		if s.start != at || s.end < s.start {
@@ -135,6 +136,31 @@ func BenchmarkVisemes(b *testing.B) {
 	x := hum(said, 1)
 	b.ReportMetric(float64(len(x))/22050, "audio-s")
 	for b.Loop() {
-		visemes(said, x, 22050)
+		readers.visemes(said, x, 22050)
+	}
+}
+
+func TestBritishSounds(t *testing.T) {
+	sounds := func(k *sounds, text string) string {
+		var b strings.Builder
+		for _, p := range k.phones(text) {
+			if p.code != pauseWord && p.code != pauseShort && p.code != pauseLong {
+				b.WriteByte(p.code)
+			}
+		}
+		return b.String()
+	}
+	for text, want := range map[string][2]string{
+		"server":  {"sRvR", "s^vx"},
+		"start":   {"stArt", "stAt"},
+		"go":      {"Go", "Gxu"},
+		"near":    {"nir", "nix"},
+		"red":     {"rEd", "rEd"},
+		"port":    {"pOrt", "pOt"},
+		"the bad": {"9xb@d", "9xb@d"},
+	} {
+		if a, b := sounds(&readers, text), sounds(&accented, text); a != want[0] || b != want[1] {
+			t.Errorf("%s: %s and %s, not %v", text, a, b, want)
+		}
 	}
 }

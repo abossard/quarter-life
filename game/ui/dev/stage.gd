@@ -20,6 +20,7 @@ var people := {}
 var _frames := 0
 
 func _ready() -> void:
+	Settings.put("text_scale", float(Net.user_arg("text")) if Net.user_arg("text") != "" else 1.0)
 	Settings.quality = 1 if "--fine=1" in OS.get_cmdline_user_args() else 0
 	Settings.auto_send_voice = true
 	add_child(level)
@@ -159,7 +160,7 @@ func _look_at_person(window: String, distance := 2.6) -> void:
 	player.look_toward(head + Vector3(0.05, -0.1, 0))
 
 func _reset() -> void:
-	for p in [hud.talk, hud.prompt, hud.terminal, hud.directory, hud.menu, hud.answer]:
+	for p in [hud.talk, hud.radio, hud.prompt, hud.terminal, hud.directory, hud.menu, hud.answer, hud.rename, hud.hire, hud.welcome]:
 		if p.has_method("cancel"):
 			p.cancel()
 		else:
@@ -170,6 +171,9 @@ func _reset() -> void:
 	player.set_flashlight(false)
 	player.crowbar.drawn = false
 	hud.entrance._age = 99.0
+	hud.subtitles._lines.clear()
+	hud.subtitles.queue_redraw()
+	Store.sessions["s-api"]["windows"][0].erase("hold")
 
 func _say_state(window: String, changes: Dictionary) -> void:
 	var a := Store.agent(window).duplicate()
@@ -225,6 +229,48 @@ func _settle(scene: Callable, frames: int) -> void:
 		await get_tree().process_frame
 	RenderingServer.render_loop_enabled = true
 
+## Holds the line to the manager open, with a voice on it.
+func _call_manager() -> void:
+	_reset()
+	Store.manager = {"mode": "builtin", "name": "Odile Marchetti", "pronouns": "she/her", "avatar": "business_female_02", "state": "idle"}
+	player.place(Transform3D(Basis(Vector3.UP, 0.12), Vector3(-0.6, 0, 2.6)))
+	hud.radio._open_line()
+	hud.radio._set_state("opening")
+	hud.radio._set_state("recording")
+	hud.radio.recorder.begin(48000.0)
+
+func _talk_on() -> void:
+	_call_manager()
+	_voice(420)
+	for i in 48:
+		hud.radio._bars[i] = absf(sin(i * 0.31)) * absf(sin(i * 0.083 + 0.4)) * 0.9 + 0.05
+
+func _wait_for_words() -> void:
+	_call_manager()
+	hud.radio._set_state("hearing")
+	Bus.transcript_ready.emit(hud.radio._req, "Make it a bit warmer in here, and who is waiting for me?", "")
+
+## A person about whom everything is known.
+func _everything() -> void:
+	_reset()
+	var hour := 3600.0
+	_say_state("w-builder", {"state": "working", "state_since": _now(260), "queued": 2, "unread": 3, "since": _now(hour * 22.0), "display_name": "Ada Rebound", "title": "Engineer of the second try", "pronouns": "she/her", "now": "Bash: go test ./internal/http", "message": "running the tests of the retry branch"})
+	var w := Store.window("w-builder")
+	w.merge({"branch": "fix/retry-jitter", "hold": {"by": "reviewer", "reason": "a deploy is running", "name": "staging"}}, true)
+	var s := Store.session(w["session"])
+	s.merge({"dirty": true, "tasks": [{"id": 4, "title": "Retry with jitter and a cap", "state": "doing", "window": "w-builder", "blocked": ""}], "ports": [{"port": 8080, "program": "api", "window": "w-builder"}]}, true)
+	_look_at_person("w-builder")
+
+func _quiet_lines() -> void:
+	_reset()
+	Settings.hands_free = true
+	hud.radio.detector.state = "listening"
+	player.place(Transform3D(Basis(Vector3.UP, 0.12), Vector3(-0.6, 0, 2.6)))
+	hud.ticker.watched = {"w-tests": true, "w-builder": true}
+	Store.window("w-tests")["command"] = {"line": "go test ./...", "exit": 1}
+	Bus.command_finished.emit("w-tests", 1, "go test ./...")
+	Bus.command_finished.emit("w-builder", 0, "make build")
+
 func shots() -> Array[Dictionary]:
 	var list: Array[Dictionary] = [
 		{"name": "walk", "do": func() -> void:
@@ -243,7 +289,7 @@ func shots() -> Array[Dictionary]:
 			_say_state("w-deploy", {"state_since": _now(75)})
 			Net.receive(_fixture("prompt"))
 			_look_at_person("w-deploy", 2.3)
-			Bus.subtitle.emit("builder", "The retry branch is ready. Can you look at the backoff in client.go before I merge it?", 60.0, Color("#4FC3F7"))
+			Bus.subtitle.emit("Ada Rebound", "The retry branch is ready. Can you look at the backoff in client.go before I merge it?", 60.0, Color("#4FC3F7"))
 			Bus.toast.emit("reviewer calls builder", "info")
 			Bus.notice.emit("warn", "Fetching the voice model 43%", 0.43)},
 		{"name": "bright", "settle": 24, "do": func() -> void:
@@ -257,6 +303,10 @@ func shots() -> Array[Dictionary]:
 			_reset()
 			player.place(Transform3D(Basis.IDENTITY, Vector3(-5.0, 0, -5.2)))
 			player.look_toward(level.desks["w-tests"].screen.global_position)},
+		{"name": "radio", "settle": 24, "do": _talk_on},
+		{"name": "radio_words", "settle": 24, "do": _wait_for_words},
+		{"name": "everything", "settle": 24, "do": _everything},
+		{"name": "quiet", "settle": 16, "do": _quiet_lines},
 		{"name": "record", "settle": 24, "do": func() -> void:
 			_reset()
 			_look_at_person("w-builder")
@@ -293,22 +343,30 @@ func shots() -> Array[Dictionary]:
 			Net.receive(_fixture("prompt"))
 			_look_at_person("w-deploy", 2.3)
 			hud.prompt.open("w-deploy")
-			hud.prompt._age = 1.0
-			hud.prompt._lock_keys(false)},
+			hud.prompt._age = 1.0},
 		{"name": "risk", "settle": 24, "do": func() -> void:
 			_risky()
-			Bus.subtitle.emit("deploy", "I would like to push this. It is late, and the build is green.", 60.0, Color("#FF9A3C"))
+			Bus.subtitle.emit("Bao Shipley", "I would like to push this. It is late, and the build is green.", 60.0, Color("#FF9A3C"))
 			hud.prompt.open("w-deploy")
-			hud.prompt._age = 1.0
-			hud.prompt.answer("approve")
-			hud.prompt._age = 1.0
-			hud.prompt._lock_keys(false)},
+			_answer("approve")
+			hud.prompt._age = 1.0},
 		{"name": "question", "settle": 24, "do": func() -> void:
 			_reset()
 			Net.receive({"type": "prompt", "window": "w-deploy", "open": true, "kind": "question", "summary": "Which region?", "lines": ["Which region should the staging copy run in?"], "options": [{"n": 1, "label": "eu-central-1, where production runs"}, {"n": 2, "label": "us-east-1, it costs less"}, {"n": 3, "label": "Both, behind the same load balancer"}], "actions": ["choose", "text"], "prompt_id": "p7", "risk": [], "can_answer": true, "why_not": ""})
 			hud.prompt.open("w-deploy")
+			hud.prompt._age = 1.0},
+		{"name": "always", "settle": 24, "do": func() -> void:
+			_asks({"always": ["Bash(go test:*)", "Bash(golangci-lint run:*)", "Edit(/home/ada/castle/internal/**)"]})
+			_answer("approve_always")},
+		{"name": "not_whole", "settle": 24, "do": func() -> void:
+			_asks({"can_answer": false, "why_not": "TUIOS cannot tell whether this is the whole prompt. Read it in the terminal and answer it there.", "actions": ["deny"]})
+			hud.prompt._age = 1.0},
+		{"name": "overtaken", "settle": 24, "do": func() -> void:
+			_asks({"kind": "question", "lines": ["Which region should the staging copy run in?"], "actions": ["choose", "text"], "prompt_id": "p20"})
 			hud.prompt._age = 1.0
-			hud.prompt._lock_keys(false)},
+			hud.prompt._write()
+			hud.prompt._edit.text = "The one where production runs, but ask me before you"
+			Net.receive(Store.prompts["w-deploy"].merged({"lines": ["Delete the old copy?"], "prompt_id": "p21"}, true))},
 		{"name": "prompt_long", "settle": 24, "do": func() -> void:
 			_reset()
 			var lines: Array = ["Write(internal/http/client.go)", ""]
@@ -316,11 +374,15 @@ func shots() -> Array[Dictionary]:
 				lines.append("  %3d + %s" % [i + 118, ["func (c *Client) doWithRetry(ctx context.Context) error {", "\tfor attempt := range c.maxAttempts {", "\t\tif err := c.do(ctx); err == nil {", "\t\t\treturn nil", "\t\t}"][i % 5]])
 			Net.receive({"type": "prompt", "window": "w-deploy", "open": true, "kind": "approval", "summary": "Write", "lines": lines, "options": [], "actions": ["approve", "deny"], "prompt_id": "p11", "risk": [{"rule": "x", "why": "This file is outside the folder of the session."}], "can_answer": true, "why_not": ""})
 			hud.prompt.open("w-deploy")
-			hud.prompt._age = 1.0
-			hud.prompt._lock_keys(false)},
+			hud.prompt._age = 1.0},
+		{"name": "prompt_read", "settle": 24, "do": func() -> void:
+			_asks({"lines": range(40).map(func(i: int) -> String: return "  %3d + a line of the new file" % (i + 118))})
+			for i in 4: await get_tree().process_frame
+			hud.prompt._turn(1000.0)
+			hud.prompt._age = 1.0},
 		{"name": "terminal", "settle": 40, "do": func() -> void:
 			_reset()
-			Bus.subtitle.emit("reviewer (radio)", "I am through with client.go. Two small things, then it can go in.", 60.0, Color("#4FC3F7"))
+			Bus.subtitle.emit("Ximena Nitz (radio)", "I am through with client.go. Two small things, then it can go in.", 60.0, Color("#4FC3F7"))
 			hud.open_terminal("w-builder")},
 		{"name": "directory", "do": func() -> void:
 			_reset()
@@ -376,6 +438,19 @@ func _risky() -> void:
 	_say_state("w-deploy", {"state": "needs_input", "state_since": _now(75)})
 	_look_at_person("w-deploy", 2.3)
 	Net.receive({"type": "prompt", "window": "w-deploy", "open": true, "kind": "approval", "summary": "Bash: git push --force origin main", "lines": ["Bash(git push --force origin main && rm -rf build/cache)", "", "Do you want to proceed?"], "options": [], "actions": ["approve", "deny"], "prompt_id": "p9", "risk": [{"rule": "force-push", "why": "This rewrites the history of main for everyone."}, {"rule": "rm-rf", "why": "It deletes a folder and all that is in it."}], "can_answer": true, "why_not": ""})
+
+## Deploy asks for something, and the panel shows it.
+func _asks(changes: Dictionary) -> void:
+	_risky()
+	Net.receive(Store.prompts["w-deploy"].merged({"lines": ["Bash(go test ./... && golangci-lint run)", "", "Do you want to proceed?"], "risk": [], "actions": ["approve", "approve_always", "deny"], "prompt_id": "p19"}, true).merged(changes, true))
+	hud.prompt.open("w-deploy")
+
+## As if somebody had read it to its end and waited.
+func _answer(action: String) -> void:
+	hud.prompt._read[hud.prompt._lines.text] = false
+	hud.prompt._age = 1.0
+	hud.prompt.answer(action)
+	hud.prompt._age = 1.0
 
 func _loading(ink: float, fraction: float) -> void:
 	_reset()

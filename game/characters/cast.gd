@@ -7,6 +7,7 @@ const DIR := "res://characters/"
 const EYES := {"m": Vector3(0, 1.686, 0.094), "f": Vector3(0, 1.612, 0.029)}
 const EAR := {"m": Vector3(-0.086, -0.022, -0.094), "f": Vector3(-0.079, -0.022, -0.078)}
 const LIPS := {"m": Vector3(0, -0.080, 0.036), "f": Vector3(0, -0.080, 0.029)}
+const TALL := {"m": 1.80, "f": 1.74}         ## metres from the soles to the top of the head, as the library made them
 const EXTRAS := {"glasses": 0.75, "opacity": 0.3}   ## cut-out parts and their gloss
 
 static var _roster: Array = []
@@ -25,18 +26,25 @@ static func entry(id: String) -> Dictionary:
 			return e
 	return {}
 
-## The avatar of an agent: the one the bridge chose, or a stable choice among the looks of its harness.
+## The avatar of an agent: the one the bridge chose, or a stable choice among everybody. Any agent may be anyone:
+## the roster is a stacked deck, in which four neighbours are always a mixed group.
 static func avatar_for(window: Dictionary) -> String:
 	var agent: Variant = window.get("agent")
 	var a: Dictionary = agent if agent is Dictionary else {}
 	var wanted: String = a.get("avatar", "")
 	if not entry(wanted).is_empty():
 		return wanted
-	var harness: String = a.get("harness", "")
-	var fit := roster().filter(func(e: Dictionary) -> bool: return harness in e["harness"])
-	if fit.is_empty():
-		fit = roster().filter(func(e: Dictionary) -> bool: return (e["harness"] as Array).is_empty())
-	return fit[Palette.hash_of(str(window.get("id", ""))) % fit.size()]["id"]
+	return roster()[Palette.hash_of(str(window.get("id", ""))) % roster().size()]["id"]
+
+## One person in ten uses a wheelchair. It goes with the window, whatever they look like.
+## (The number in the text only makes sure that the demo castle has one too.)
+static func uses_wheelchair(window_id: String) -> bool:
+	return Palette.hash_of("wheels78838 " + window_id) % 10 == 0
+
+## How much taller or smaller than the figure of the library someone is.
+static func size_of(id: String) -> float:
+	var e := entry(id)
+	return float(e.get("height", TALL[e["gender"]])) / TALL[e["gender"]]
 
 static func scene_path(id: String) -> String:
 	return DIR + "avatars/%s/%s.scn" % [id, id]

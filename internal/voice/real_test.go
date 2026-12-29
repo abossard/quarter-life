@@ -39,7 +39,7 @@ func realDir(t testing.TB, need ...model) string {
 
 func realEngine(t testing.TB, o Options) *Engine {
 	t.Helper()
-	need := []model{voiceModel}
+	need := []model{voiceModel, accentModel}
 	if !o.NoSTT {
 		need = append(need, vadModel, earsModel)
 	}
@@ -58,7 +58,7 @@ func realEngine(t testing.TB, o Options) *Engine {
 
 func TestRealVoices(t *testing.T) {
 	e := realEngine(t, Options{NoSTT: true})
-	for _, id := range []int{Voices("f")[0], Voices("m")[0], Voices("f")[7], Voices("m")[7], Announcer} {
+	for _, id := range append([]int{Announcer}, append(Voices("f")[:4], Voices("m")[:4]...)...) {
 		s, err := e.Say(t.Context(), story, id)
 		if err != nil {
 			t.Fatal(err)
@@ -111,7 +111,7 @@ func TestRealRoundTrip(t *testing.T) {
 		"Push the branch and open a pull request.",
 		"Attention, please. The build is green again.",
 	} {
-		voice := []int{Voices("f")[3], Voices("m")[3], Announcer}[i]
+		voice := []int{Voices("f")[0], Voices("m")[10], Announcer}[i]
 		s, err := e.Say(t.Context(), line, voice)
 		if err != nil {
 			t.Fatal(err)
@@ -123,6 +123,113 @@ func TestRealRoundTrip(t *testing.T) {
 		if plain(got) != plain(line) {
 			t.Errorf("voice %d said %q, heard %q", voice, line, got)
 		}
+	}
+}
+
+// wrongWords counts the words of a line that were not heard.
+func wrongWords(line, heard string) int {
+	code := map[string]byte{}
+	words := func(s string) []byte {
+		var out []byte
+		for w := range strings.FieldsSeq(plain(s)) {
+			if code[w] == 0 {
+				code[w] = byte(len(code) + 1)
+			}
+			out = append(out, code[w])
+		}
+		return out
+	}
+	a, b := words(line), words(heard)
+	d := distance(a, b, func(x, y byte) float64 {
+		if x == y {
+			return 0
+		}
+		return 1
+	})
+	return int(math.Round(d * float64(max(len(a), len(b)))))
+}
+
+// Every accent must be understood, and the second model has to give the first sound of a line. The models never speak a
+// line twice in the same way, so a word may go wrong here and there.
+func TestRealAccents(t *testing.T) {
+	e := realEngine(t, Options{})
+	line := "Careful, both tests failed. The branch is not ready."
+	wrong, lost := 0, 0
+	for name, ids := range accentGroups {
+		s, err := e.Say(t.Context(), line, ids[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		checkSpeech(t, s)
+		checkMouth(t, s)
+		got, err := e.Hear(t.Context(), s.PCM, s.Rate)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := wrongWords(line, got)
+		if wrong += n; n > 2 {
+			t.Errorf("%s, voice %d: heard %q", name, ids[0], got)
+		}
+		if !strings.HasPrefix(plain(got), "careful") {
+			t.Logf("%s, voice %d: heard %q", name, ids[0], got)
+			lost++
+		}
+	}
+	if wrong > len(accentGroups)/2 || lost > 2 {
+		t.Errorf("%d words were not understood, and %d lines lost their start", wrong, lost)
+	}
+}
+
+// Somebody who is old speaks a little slower and lower. Everybody must still understand them, and the mouth must fit.
+func TestRealAges(t *testing.T) {
+	e := realEngine(t, Options{})
+	line := "Please refactor the session router and run the tests again."
+	var wrong [2]int
+	for _, id := range []int{Voices("f")[0], Voices("m")[0], Voices("f")[4], Voices("m")[6]} {
+		var length, hz [2]float64
+		for i, age := range []float64{25, 84} {
+			s, err := e.SayAs(t.Context(), line, id, Manner{Age: age})
+			if err != nil {
+				t.Fatal(err)
+			}
+			checkSpeech(t, s)
+			checkMouth(t, s)
+			got, err := e.Hear(t.Context(), s.PCM, s.Rate)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if n := wrongWords(line, got); n > 0 {
+				wrong[i] += n
+				t.Logf("voice %d at %g: heard %q", id, age, got)
+			}
+			x := make([]float32, len(s.PCM))
+			for j, v := range s.PCM {
+				x[j] = float32(v) / 32768
+			}
+			lo, hi := pitches(x, s.Rate)
+			length[i], hz[i] = s.Duration().Seconds(), math.Sqrt(lo*hi)
+		}
+		if r := length[1] / length[0]; r < 1.03 || r > 1.3 {
+			t.Errorf("voice %d takes %.2f times as long when old", id, r)
+		}
+		if st := 12 * math.Log2(hz[1]/hz[0]); st > 1 || st < -3.5 {
+			t.Errorf("voice %d moves by %.1f semitones when old", id, st)
+		}
+	}
+	if wrong[1] > 5 {
+		t.Errorf("%d of 40 words were not understood from the young and %d from the old", wrong[0], wrong[1])
+	}
+}
+
+func TestRealHints(t *testing.T) {
+	e := realEngine(t, Options{})
+	s, err := e.Say(t.Context(), "What is Goolnahra working on right now?", Voices("f")[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := e.HearWith(t.Context(), s.PCM, s.Rate, []string{"Gulnara", "Rizal", "goroutine"})
+	if err != nil || !strings.Contains(got, "Gulnara") {
+		t.Errorf("heard %q, %v", got, err)
 	}
 }
 

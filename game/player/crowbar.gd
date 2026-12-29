@@ -17,7 +17,7 @@ const SWINGS := [
 	[[0.0, REST], [0.18, [Vector3(0.17, 0.02, -0.40), Vector3(46, 6, 8), Vector3(0.36, -0.34, 0.10)]], [0.30, [Vector3(0.12, -0.10, -0.62), Vector3(-44, 10, 10), Vector3(0.36, -0.16, 0.10)]], [0.48, [Vector3(0.12, -0.31, -0.55), Vector3(-68, 6, 8), Vector3(0.36, -0.14, 0.10)]], [1.0, REST]],
 ]
 const HIT := {"wood": "wood", "carpet": "wood", "metal": "metal", "grate": "metal", "glass": "glass"}   ## surface -> sound
-const REFUSALS := ["STRIKING STAFF IS NOT A MANAGEMENT TECHNIQUE", "PLEASE USE WORDS", "FACILITIES HAS BEEN NOTIFIED", "HAVE YOU TRIED HOLDING V"]
+const REFUSALS := ["STRIKING STAFF IS NOT A MANAGEMENT TECHNIQUE", "PLEASE USE WORDS", "FACILITIES HAS BEEN NOTIFIED", "HAVE YOU TRIED TALKING"]
 
 var player: Player
 var drawn := false
@@ -41,7 +41,7 @@ var _refusal := 0
 func _ready() -> void:
 	add_child(_hand)
 	add_child(_sleeve)
-	_make_arm()
+	build_arm(_hand, _sleeve, _arm)
 	var bar := Props.make("crowbar_01")
 	_hand.add_child(bar)
 	bar.position = Vector3(0.004, 0.125, 0)
@@ -52,7 +52,7 @@ func _ready() -> void:
 		mi.layers = 1 | VIEW_LAYER
 		mi.lod_bias = 100.0   # its coarse versions tear at the seams, and it always fills the view
 		for i in mi.mesh.get_surface_count():
-			mi.set_surface_override_material(i, _view_material(mi.get_active_material(i)))
+			mi.set_surface_override_material(i, view_material(mi.get_active_material(i)))
 	# A dim light of its own, so that the hand is never a black shape in a dark room.
 	_lamp.light_cull_mask = VIEW_LAYER
 	_lamp.position = Vector3(-0.35, 0.40, 0.05)
@@ -111,7 +111,7 @@ func _process(delta: float) -> void:
 	_lag = _lag.lerp(turn.limit_length(5.0), 1.0 - exp(-11.0 * delta))
 	var phase := player.stride * PI
 	var step := Vector3(cos(phase) * 0.013, -absf(cos(phase)) * 0.016, 0) * player.bob
-	var breath := sin(Time.get_ticks_msec() * 0.0014) * 0.0025
+	var breath := 0.0 if Settings.calm else sin(Time.get_ticks_msec() * 0.0014) * 0.0025
 	var where: Vector3 = pose[0]
 	var turned: Vector3 = pose[1]
 	_hand.position = where + step + Vector3(_lag.x * 0.011, -_lag.y * 0.011 + breath, 0)
@@ -198,7 +198,8 @@ func _recoil() -> void:
 	_recover = 1.0
 	_time = -1.0
 
-func _make_arm() -> void:
+## The right arm of the person: the hand below `hand`, the cuff below `sleeve`, and the two bones between them.
+static func build_arm(hand: Node3D, sleeve: Node3D, arm: Skeleton3D) -> void:
 	var m := StandardMaterial3D.new()
 	m.albedo_texture = preload("res://player/assets/arm_diff.webp")
 	m.albedo_color = Color(0.88, 0.87, 0.85)
@@ -211,20 +212,20 @@ func _make_arm() -> void:
 		mi.get_parent().remove_child(mi)
 		mi.owner = null
 		if mi.name.begins_with("sleeve"):
-			_sleeve.add_child(mi)
+			sleeve.add_child(mi)
 		else:
-			_add_hand(mi)
+			hand.add_child(arm)
+			_skin_hand(mi, arm)
 		mi.set_surface_override_material(0, m)
 	parts.free()
 
 ## The skin beyond the wrist follows the sleeve. Stiff, it would come out of the cuff's side in a swing.
-func _add_hand(mi: MeshInstance3D) -> void:
-	_hand.add_child(_arm)
-	_arm.add_bone("hand")
-	_arm.add_bone("wrist")
-	_arm.set_bone_parent(1, 0)
-	_arm.set_bone_rest(1, Transform3D(Basis.IDENTITY, WRIST))
-	_arm.reset_bone_poses()
+static func _skin_hand(mi: MeshInstance3D, arm: Skeleton3D) -> void:
+	arm.add_bone("hand")
+	arm.add_bone("wrist")
+	arm.set_bone_parent(1, 0)
+	arm.set_bone_rest(1, Transform3D(Basis.IDENTITY, WRIST))
+	arm.reset_bone_poses()
 	var arrays := mi.mesh.surface_get_arrays(0)
 	var bones := PackedInt32Array()
 	var weights := PackedFloat32Array()
@@ -238,12 +239,12 @@ func _add_hand(mi: MeshInstance3D) -> void:
 	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	mi.mesh = mesh
 	mi.custom_aabb = mesh.get_aabb().grow(0.12)
-	_arm.add_child(mi)
-	mi.skin = _arm.create_skin_from_rest_transforms()
+	arm.add_child(mi)
+	mi.skin = arm.create_skin_from_rest_transforms()
 	mi.skeleton = NodePath("..")
 
 ## Drawn in a thin slice of depth right before the eye, so the bar does not poke into walls, and with its own field of view.
-func _view_material(from: Material) -> Material:
+static func view_material(from: Material) -> Material:
 	var m := from.duplicate() as BaseMaterial3D
 	m.use_z_clip_scale = true
 	m.z_clip_scale = 0.12

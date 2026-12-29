@@ -209,3 +209,50 @@ func TestLogJoinsRepeats(t *testing.T) {
 		contains(t, log, `"times":9`, `0.9`)
 	})
 }
+
+// A session that got another name while no bridge was there finds its look again, and undo knows it by the new name.
+func TestLooksFollowTheSession(t *testing.T) {
+	b := newBench(t, builtinConfig)
+	b.in("s1", "")
+	b.must("name_room", `{"room":"api","name":"The Orangery"}`)
+	if err := b.Close(); err != nil {
+		t.Fatal(err)
+	}
+	contains(t, content(b.state.path), `"id":"s1"`)
+	b.open()
+	b.Rooms(map[string]string{"s1": "backend", "s2": "api"})
+	if got, other := b.look("backend").Name, b.look("api").Name; got != "The Orangery" || other != "" {
+		t.Errorf("the room is called %q, and the new one %q", got, other)
+	}
+	// The game may hear of the other name a moment later, and the person changes the room in between.
+	b.Observe(json.RawMessage(testWorld))
+	b.Rooms(map[string]string{"s1": "backend"})
+	if _, _, err := b.Handle(t.Context(), "look_set", json.RawMessage(`{"session":"s1","look":{"brightness":1.2}}`)); err != nil {
+		t.Fatal(err)
+	}
+	b.Rooms(map[string]string{"s1": "backend"})
+	if look := b.look("backend"); look.Name != "The Orangery" || look.Brightness == nil {
+		t.Errorf("a change right after the rename: %+v", look)
+	}
+	// One that is gone leaves its look to the next one of that name.
+	b.Rooms(map[string]string{"s2": "api"})
+	b.Rooms(map[string]string{"s2": "api", "s9": "backend"})
+	if got := b.look("backend").Name; got != "The Orangery" {
+		t.Errorf("the session that was made again is called %q", got)
+	}
+	// A file from before the ids were kept.
+	b.do(func() { b.st.Rooms["backend"].ID = "" })
+	b.Rooms(map[string]string{"s9": "backend"})
+	b.Rooms(map[string]string{"s9": "server"})
+	if got := b.look("server").Name; got != "The Orangery" {
+		t.Errorf("without an id the look is lost: %q", got)
+	}
+	b.Observe(json.RawMessage(strings.ReplaceAll(strings.ReplaceAll(testWorld, `"s1"`, `"s9"`), `"name":"api"`, `"name":"server"`)))
+	b.must("restyle", `{"room":"server","warmth":0.5}`)
+	b.Rooms(map[string]string{"s9": "last"})
+	b.Observe(json.RawMessage(strings.ReplaceAll(strings.ReplaceAll(testWorld, `"s1"`, `"s9"`), `"name":"api"`, `"name":"last"`)))
+	b.must("undo", `{}`)
+	if look := b.look("last"); look.Name != "The Orangery" || look.Warmth != nil {
+		t.Errorf("undo gives %+v", look)
+	}
+}

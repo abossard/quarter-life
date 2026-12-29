@@ -4,6 +4,7 @@ extends Control
 signal closed()
 
 const Glass := preload("res://ui/glass.gd")
+const Words := preload("res://ui/words.gd")
 const KeyButton := preload("res://ui/panels/key_button.gd")
 
 const WIDTH := 640.0
@@ -16,7 +17,7 @@ var _panel: PanelContainer
 var _title: Label
 var _question: Label
 var _body := RichTextLabel.new()
-var _keys := HBoxContainer.new()
+var _keys := HFlowContainer.new()
 var _slide := 0.0
 var _floor := 0.0
 var _open := false
@@ -46,7 +47,7 @@ func _ready() -> void:
 	_body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_body.add_theme_font_size_override("normal_font_size", 24)
 	box.add_child(_body)
-	_keys.add_theme_constant_override("separation", 14)
+	_keys.add_theme_constant_override("h_separation", 14)
 	box.add_child(_keys)
 	visible = false
 
@@ -57,17 +58,18 @@ func show_answer(from: String, answer: Dictionary) -> void:
 	window = from
 	_open = true
 	visible = true
-	_title.text = "%s ANSWERS" % Store.name_of(from).to_upper()
+	_title.text = "%s ANSWERS" % Words.both_names(from).to_upper()
 	var q := Glass.one_line(str(answer.get("question", "")))
 	_question.text = "You: " + q
-	_question.visible = q != ""
+	_question.visible = q != "" and not _short()
 	write(_body, str(answer.get("text", "")))
 	_body.scroll_to_line(0)
 	for c in _keys.get_children():
 		c.queue_free()
 	_keys.add_child(KeyButton.create(Glass.key_name("listen"), "HEAR AGAIN", Callable()))
 	_keys.add_child(KeyButton.create(Glass.key_name("type"), "REPLY", Callable()))
-	_keys.add_child(KeyButton.create("WHEEL", "SCROLL", Callable(), Glass.DIM))
+	if not _short():
+		_keys.add_child(KeyButton.create("WHEEL", "SCROLL", Callable(), Glass.DIM))
 	_keys.add_child(KeyButton.create("ESC", "CLOSE", close, Glass.DIM))
 
 func close() -> void:
@@ -75,6 +77,10 @@ func close() -> void:
 		_open = false
 		Sfx.play("ui_close")
 		closed.emit()
+
+## With large text there is only room for what matters most.
+func _short() -> bool:
+	return size.y < 620.0
 
 func scroll(steps: float) -> void:
 	var bar := _body.get_v_scroll_bar()
@@ -90,13 +96,15 @@ func _process(delta: float) -> void:
 	visible = _slide > 0.0
 	if not visible:
 		return
-	var most := maxf(_floor - size.y * 0.17, 190.0)
-	var extra := 150.0 + (_question.size.y if _question.visible else 0.0)
-	var h := clampf(_body.get_content_height() + extra, 190.0, most)
-	_panel.size = Vector2(WIDTH, h)
+	# At least three lines of the answer show, however little room there is.
+	_body.custom_minimum_size.y = minf(_body.get_content_height(), 100.0)
+	var others := _panel.get_combined_minimum_size().y - _body.custom_minimum_size.y
+	var most := maxf(_floor - (8.0 if _short() else size.y * 0.17), 190.0)
+	var h := clampf(_body.get_content_height() + others, 150.0, most)
+	_panel.size = Vector2(minf(WIDTH, size.x - 60.0), h)
 	var w := _panel.size.x   # the keys may need more
 	var off := (1.0 - smoothstep(0.0, 1.0, _slide)) * (w + 60.0)
-	_panel.position = Vector2(size.x - w - 40.0 + off, size.y * 0.17).round()
+	_panel.position = Vector2(size.x - w - 40.0 + off, maxf(minf(size.y * 0.17, _floor - _panel.size.y), 8.0)).round()
 
 ## Puts text into a label with a light touch of its markdown: headings, bold, code. Built from plain pieces:
 ## the text is never parsed as BBCode, and links stay text.

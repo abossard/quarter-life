@@ -20,7 +20,8 @@ func setup(director: Director) -> void:
 	_d = director
 	Bus.mail_received.connect(receive)
 	Bus.window_removed.connect(func(window: String, _session: String) -> void:
-		plan.forget(window)
+		if not Store.windows.has(window):   # else they have a phone in another room now
+			plan.forget(window)
 		release(window))
 
 func receive(mail: Dictionary) -> void:

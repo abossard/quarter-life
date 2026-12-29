@@ -15,6 +15,8 @@ const (
 	followMax  = 2 * time.Hour
 	// restFor is how long an agent has to rest before its screen counts as an answer.
 	restFor = 1500 * time.Millisecond
+	// renamedLate is how long the news of another name may take on a busy machine.
+	renamedLate = 5 * time.Second
 
 	waitsForRest = "It is typed as soon as the agent is at rest."
 )
@@ -78,6 +80,7 @@ type follow struct {
 	id, text       string
 	status, detail string
 	next           time.Duration // when to look again without a sign of progress
+	refused        time.Time     // since when TUIOS does not know the window or the prompt
 
 	// For stepQueue. The text was typed after the time in after, and was not in the queue any more at the time in left.
 	after, left time.Time
@@ -125,23 +128,20 @@ func (f *follow) run(ctx context.Context) {
 
 // step looks once, and reports whether the prompt is over.
 func (f *follow) step(ctx context.Context) (over bool) {
+	f.findSession()
 	var out tuios.ReadAgent
 	err := f.l.call(ctx, "read-agent", tuios.Params{"session": f.at.session, "window": f.at.pane, "answer_to": f.id}, &out)
 	switch tuios.Code(err) {
 	case "":
-	case "window_not_found", "session_not_found":
-		f.tell(StatusFailed, "The agent is gone.")
-		return true
 	case "no_transcript", "unsupported_harness", "unknown_verb":
 		return f.stepQueue(ctx)
 	default:
-		f.l.refused("read-agent", err)
-		f.lost()
-		return true
+		return f.gone("read-agent", err)
 	}
 	if err != nil || out.Prompt == nil {
 		return false // The daemon is away. It keeps the prompt.
 	}
+	f.refused = time.Time{}
 	switch p := out.Prompt; p.Status {
 	case "queued":
 		f.tell(StatusQueued, waitsForRest)
@@ -174,6 +174,33 @@ func (f *follow) step(ctx context.Context) (over bool) {
 		return f.stepQueue(ctx)
 	}
 	return false
+}
+
+// findSession looks up the name of the session again. It may have another one by now, and another session the old one.
+func (f *follow) findSession() {
+	if at, err := f.l.place(f.at.ID); err == nil && at.pane == f.at.pane {
+		f.at = at
+	}
+}
+
+// gone gives up when TUIOS refuses. As long as the window is in our world, that may only mean that its session has
+// another name and we did not hear of it yet.
+func (f *follow) gone(verb string, err error) (over bool) {
+	if f.refused.IsZero() {
+		f.refused = time.Now()
+	}
+	if _, left := f.l.place(f.at.ID); left == nil && time.Since(f.refused) < renamedLate {
+		f.next = queueTick
+		return false
+	}
+	switch tuios.Code(err) {
+	case "window_not_found", "session_not_found":
+		f.tell(StatusFailed, "The agent is gone.")
+	default:
+		f.l.refused(verb, err)
+		f.lost()
+	}
+	return true
 }
 
 // lost gives up. The prompt may have been dropped, or answered where nobody could see it.
@@ -225,6 +252,10 @@ const (
 	boxes      = "│┃║╭╮╰╯┌┐└┘├┤"
 	promptMark = "❯›>┃"
 	replyMark  = "●•⏺✦◆"
+	resultMark = "└⎿"
+	doneMark   = "✻ "        // Claude Code: "✻ Baked for 2s", at the start of a line
+	effortMark = "◐◓◑◒○◔◕●◉" // Claude Code: "◐ medium · /effort", at the right just above its box
+	farRight   = 20
 )
 
 // answerOnScreen returns the last thing that an agent said after a prompt, without the frames around it.
@@ -236,12 +267,13 @@ func answerOnScreen(screen, question string) string {
 		lines[i] = strings.TrimRight(row(l, len(l)+1), " ")
 	}
 	lines = lines[:inputBox(lines)]
-	from := -1
+	from, asked := -1, false
 	needle := strings.TrimSpace(line(question, 40))
 	needle = strings.TrimSuffix(needle, "…")
 	for i, l := range lines {
-		if needle != "" && strings.Contains(l, needle) || needle == "" && isPrompt(l) {
-			from = i
+		// An answer may repeat the words of a short question, so a line with a mark in front counts more.
+		if p := isPrompt(l); strings.Contains(l, needle) && (p || needle != "" && !asked) {
+			from, asked = i, p
 		}
 	}
 	if from < 0 {
@@ -255,6 +287,7 @@ func answerOnScreen(screen, question string) string {
 			}
 		}
 	}
+	from += moreOf(question, lines[from:])
 	var out []string
 	for _, l := range lines[from+1:] {
 		l = strings.Trim(l, boxes)
@@ -263,11 +296,24 @@ func answerOnScreen(screen, question string) string {
 		}
 		out = append(out, strings.TrimRight(l, " "))
 	}
+	out = withoutFooter(out)
 	// What it did comes first and what it says last, each with a mark in front.
-	for i := len(out) - 1; i > 0; i-- {
-		if t := strings.TrimSpace(out[i]); t != "" && strings.ContainsRune(replyMark, []rune(t)[0]) {
-			out = out[i:]
+	// Further in, such a mark is a point of a list.
+	last, edge := 0, -1
+	for i, l := range out {
+		t := strings.TrimSpace(l)
+		if in := len(l) - len(t); t != "" && strings.ContainsRune(replyMark, []rune(t)[0]) && (edge < 0 || in <= edge) {
+			last, edge = i, in
+		}
+	}
+	out = out[last:]
+	for _, l := range out[min(1, len(out)):] {
+		t := strings.TrimSpace(l)
+		if t == "" {
 			break
+		}
+		if mark, _, _ := strings.Cut(t, " "); mark != "" && strings.Trim(mark, resultMark) == "" {
+			return "" // This is something it did, with what came of it. It said nothing after it.
 		}
 	}
 	// The lines after the first one are indented to stand under it.
@@ -275,6 +321,42 @@ func answerOnScreen(screen, question string) string {
 		out[i] = strings.TrimPrefix(out[i], "  ")
 	}
 	return strings.TrimSpace(strings.TrimLeft(strings.TrimSpace(strings.Join(out, "\n")), replyMark))
+}
+
+// moreOf counts the lines after the first one that still belong to the question, because it did not fit in one.
+func moreOf(question string, lines []string) (more int) {
+	bare := func(s string) string {
+		return strings.Join(strings.Fields(strings.Trim(strings.TrimSpace(s), boxes)), "")
+	}
+	start := strings.TrimSuffix(line(question, 40), "…")
+	at := strings.Index(lines[0], start)
+	if question == "" || at < 0 {
+		return 0
+	}
+	rest, ok := strings.CutPrefix(bare(question), bare(lines[0][at:]))
+	for i := 1; ok && rest != "" && i < len(lines); i++ {
+		if rest, ok = strings.CutPrefix(rest, bare(lines[i])); ok {
+			more = i
+		}
+	}
+	return more
+}
+
+// withoutFooter drops what Claude Code writes under a finished answer: how long it took, and how hard it thinks.
+func withoutFooter(lines []string) []string {
+	for n := 1; n <= len(lines) && n <= 4; n++ { // The first of them may be broken in a narrow pane.
+		l := lines[len(lines)-n]
+		t := strings.TrimSpace(l)
+		switch {
+		case n == 1 && t == "",
+			n == 1 && len(l)-len(t) >= farRight && strings.ContainsRune(effortMark, []rune(t)[0]),
+			strings.HasPrefix(l, doneMark):
+			return withoutFooter(lines[:len(lines)-n])
+		case t == "" || l[0] != ' ':
+			return lines
+		}
+	}
+	return lines
 }
 
 // isPrompt reports a line that shows what someone typed to the agent.
@@ -321,13 +403,26 @@ func isInput(l string) bool {
 	return len(t) > 0 && strings.ContainsRune(promptMark, t[0]) && (len(t) == 1 || t[1] == ' ')
 }
 
-// Interrupt presses Escape in a window.
+// Interrupt presses Escape in a window. While the agent asks something that would be an answer, so it refuses then.
 func (l *Live) Interrupt(ctx context.Context, window string) error {
 	at, err := l.place(window)
 	if err != nil {
 		return err
 	}
-	return l.call(ctx, "send-keys", tuios.Params{"session": at.session, "window": at.pane, "keys": "Escape"}, nil)
+	asks := &Fault{Code: "prompt_open", Message: "It is waiting for an answer, and stopping it now would be one."}
+	var peek tuios.Peek // The prompt may be younger than the last look.
+	err = l.call(ctx, "peek-prompt", tuios.Params{"session": at.session, "window": at.pane}, &peek)
+	if l.asking(window) || err == nil && peek.Blocked {
+		l.Peek(window)
+		return asks
+	}
+	// It has just been asked, so an older TUIOS may do without the condition.
+	err = l.call(ctx, "send-keys", tuios.Params{"session": at.session, "window": at.pane, "keys": "Escape",
+		"expect": tuios.Optional(map[string]bool{"no_question": true})}, nil)
+	if tuios.Code(err) == "condition_failed" {
+		return asks
+	}
+	return err
 }
 
 type keystrokes struct{ window, data string }

@@ -24,6 +24,7 @@ func _ready() -> void:
 	Bus.agent_changed.connect(func(window: String, _a: Dictionary, _s: String) -> void: _refresh(window))
 	Bus.prompt_changed.connect(func(window: String, _p: Dictionary) -> void: _refresh(window))
 	Bus.window_changed.connect(func(w: Dictionary) -> void: _refresh(w["id"]))
+	Bus.manager_changed.connect(func(_m: Dictionary) -> void: _refresh("manager"))
 
 func _physics_process(delta: float) -> void:
 	_tick += 1
@@ -136,9 +137,12 @@ func _resolve(hit: Node) -> Dictionary:
 	return {"kind": ""}
 
 func _person(window_id: String, node: Node3D, kind: String, reach: float) -> Dictionary:
-	if Store.window(window_id).is_empty():
+	if not _exists(window_id):
 		return {"kind": ""}
 	return {"kind": kind, "window": window_id, "node": node, "title": Store.name_of(window_id), "actions": actions_for(window_id), "reach": reach}
+
+static func _exists(window_id: String) -> bool:
+	return window_id == "manager" or not Store.window(window_id).is_empty()
 
 func _thing(node: Node3D) -> Dictionary:
 	var info: Variant = node.call("interact_info") if node.has_method("interact_info") else node.get_meta("interact")
@@ -150,6 +154,8 @@ func _thing(node: Node3D) -> Dictionary:
 
 ## What can be done with a window now: [{action, label, hold}], in the order that the hints show them.
 static func actions_for(window_id: String) -> Array:
+	if window_id == "manager":
+		return _office_actions()
 	var out: Array = []
 	var agent := Store.agent(window_id)
 	if not agent.is_empty():
@@ -163,15 +169,28 @@ static func actions_for(window_id: String) -> Array:
 		out.append({"action": "talk", "label": "SPEAK", "hold": true})
 		out.append({"action": "type", "label": "TYPE"})
 		out.append({"action": "listen", "label": "LISTEN"})
+		out.append({"action": "rename", "label": "NAME"})
 	out.append({"action": "use", "label": "TERMINAL"})
 	if agent.get("state", "") == "working":
 		out.append({"action": "interrupt", "label": "INTERRUPT", "hold": true})
 	return out
 
+## The manager is an agent like the others when one was hired. The built-in one has no pane, but a book that one can read.
+static func _office_actions() -> Array:
+	var mode: String = Store.manager.get("mode", "off")
+	var out: Array = []
+	if mode != "off":
+		out.append({"action": "talk", "label": "SPEAK", "hold": true})
+		out.append({"action": "type", "label": "TYPE"})
+	if mode != "off":
+		out.append({"action": "use", "label": "TERMINAL" if mode == "agent" else "READ THE BOOK"})
+	out.append({"action": "rename", "label": "SETTINGS"})
+	return out
+
 func _refresh(window_id: String) -> void:
 	if target.get("window", "") != window_id or not target["kind"] in ["character", "station"]:
 		return
-	if Store.window(window_id).is_empty() or not is_instance_valid(target.get("node")):
+	if not _exists(window_id) or not is_instance_valid(target.get("node")):
 		clear()
 	else:
 		_set_target(_person(window_id, target["node"], target["kind"], target["reach"]))

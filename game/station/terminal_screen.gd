@@ -15,6 +15,8 @@ const LED: Array[Vector3] = [Vector3(0.255, -0.2685, 0.059), Vector3(0.25, -0.27
 const STRETCH := 1.18                    ## how far a cell may leave its natural shape to fill the glass
 const BUDGET := 2200                     ## microseconds a frame for all screens together
 const BUDGET_READING := 7000
+const AGAIN := 2.0                       ## seconds between two attempts to find a slot for a glyph
+const TURN := 30                         ## frames after which a screen with much to draw lets the next one go on
 const GLASS_LAYER := 1 << 19
 const NOTICE := "\n\n\n\u001b[1m         NO CARRIER\u001b[0m\n\n    the process has left\n        the building"
 
@@ -32,6 +34,7 @@ var _kind := "agent"
 var _latest := {}
 var _rev := -1
 var _wait_until := 0.0
+var _again_at := 0.0
 var _power := 1.0
 var _level := 1.0
 var _reading := false
@@ -41,6 +44,7 @@ var _tween: Tween
 
 static var _queue: Array[TerminalScreen] = []
 static var _pumped := -1
+static var _turn := 0                    ## frames that the first in the queue has had
 static var _glass: ArrayMesh
 
 ## Builds the tube. style is an index in MODELS; shell a material for the case; phosphor the colour of plain text.
@@ -194,11 +198,14 @@ func view_from(fov: float, aspect := 16.0 / 9.0) -> Transform3D:
 
 func _process(_delta: float) -> void:
 	_pump()
-	if _latest.is_empty() or _parsing or _mode == CARRIER_LOST:
-		if not _parsing:
-			set_process(false)
-		return
 	var now := Time.get_ticks_msec() / 1000.0
+	if _latest.is_empty() or _parsing or _mode == CARRIER_LOST:
+		if not _parsing and not _grid.lacks:
+			set_process(false)
+		elif not _parsing and now >= _again_at and not GlyphAtlas.is_full():
+			_grid.again()
+			_enqueue()
+		return
 	if now < _wait_until:
 		return
 	_wait_until = now + _interval()
@@ -243,7 +250,14 @@ static func _pump() -> void:
 		var s := _queue[0]
 		var until := now + (BUDGET_READING if s._reading else BUDGET)
 		if not s._grid.work(until):
+			_turn += 1
+			if _turn >= TURN:
+				# What somebody reads waits for one other only.
+				_turn = 0
+				_queue.pop_front()
+				_queue.insert(mini(1, _queue.size()) if s._reading else _queue.size(), s)
 			return
+		_turn = 0
 		_queue.pop_front()
 		s._parsing = false
 		s._shown()
@@ -251,6 +265,7 @@ static func _pump() -> void:
 			return
 
 func _shown() -> void:
+	_again_at = Time.get_ticks_msec() / 1000.0 + AGAIN
 	_mat.set_shader_parameter("cells", _grid.cells)
 	_mat.set_shader_parameter("thumb", _grid.thumb)
 	_mat.set_shader_parameter("grid", Vector2(_grid.cols, _grid.rows))

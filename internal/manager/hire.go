@@ -110,8 +110,9 @@ func (m *Manager) attend(ctx context.Context) {
 	if m.o.Daemon == nil {
 		return
 	}
-	if mode == ModeAsk && now.Sub(s.looked) > time.Minute {
-		m.readChoices(ctx)
+	// The settings page offers them later as well, so they are read once in every mode.
+	if s.looked.IsZero() || mode == ModeAsk && now.Sub(s.looked) > time.Minute {
+		m.readChoices()
 	}
 	if mode != ModeAgent {
 		if post != nil || home != nil {
@@ -231,47 +232,9 @@ func codeOf(err error) string {
 	return ""
 }
 
-// readChoices asks which agents could be hired.
-func (m *Manager) readChoices(ctx context.Context) {
-	var out struct {
-		Agents []struct {
-			Harness, Name string
-			Installed     bool
-			SignedIn      string `json:"signed_in"`
-		}
-	}
-	params := map[string]any{}
-	if path := os.Getenv("PATH"); path != "" {
-		params["env"] = map[string]string{"PATH": path}
-	}
-	err := m.call(ctx, "agent-readiness", params, &out)
-	known := []string{"claude-code", "codex", "gemini-cli", "opencode"}
-	choices := []Choice{}
-	for _, a := range out.Agents {
-		if a.Installed || slices.Contains(known, a.Harness) {
-			choices = append(choices, Choice{ID: a.Harness, Label: cmp.Or(a.Name, a.Harness), Installed: a.Installed, SignedIn: cmp.Or(a.SignedIn, "unknown")})
-		}
-	}
-	rank := func(c Choice) int {
-		r := slices.Index(known, c.ID)
-		if r < 0 {
-			r = len(known)
-		}
-		if !c.Installed {
-			r += 100
-		}
-		if c.SignedIn == "no" {
-			r += 10
-		}
-		return r
-	}
-	slices.SortStableFunc(choices, func(a, b Choice) int { return cmp.Compare(rank(a), rank(b)) })
-	m.do(func() {
-		m.staff.looked = m.now()
-		if err == nil {
-			m.choices = choices
-		}
-	})
+func (m *Manager) readChoices() {
+	choices := lookForChoices()
+	m.do(func() { m.staff.looked, m.choices = m.now(), choices })
 }
 
 // hire starts the agent.

@@ -30,9 +30,9 @@ func _process(delta: float) -> void:
 	_hit = move_toward(_hit, 0.0, delta * 5.0)
 	var c := Glass.ORANGE
 	if on:
-		var agent := Store.agent(t.get("window", ""))
-		if not agent.is_empty() and agent.get("state", "") != "working":
-			c = Palette.state_color(agent["state"])
+		var agent := Words.own(t.get("window", "")) if t.get("window", "") != "" else {}
+		if not agent.is_empty() and agent.get("state", "working") != "working":
+			c = Glass.state_color(Glass.shown_state(agent))
 	if mic >= 0.0:
 		c = Glass.RED.lerp(Glass.ORANGE, 0.25)
 	_color = _color.lerp(c, k)

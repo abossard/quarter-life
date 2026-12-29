@@ -398,6 +398,7 @@ func _pneumatic(b: MeshBatch, focal: AABB) -> void:
 		b.box(RoomKit.old_brass(), end + Vector3(0, -0.16, 0), Vector3(0.26, 0.34, 0.22), 0.02)
 		b.box(Mats.plain(Color("#15100B"), 0.8), end + Vector3(0, -0.2, 0.1 if end.x > 0 else 0.0), Vector3(0.17, 0.16, 0.05 if end.x > 0 else 0.235))
 		b.beam(RoomKit.iron(), end + Vector3(0, -0.33, 0), Vector3(end.x, 0, end.z), 0.05, 0.05, 0.006)
+	var ring := accent_glow(1.4)
 	for i in 7:
 		var c := Node3D.new()
 		c.name = "Capsule"
@@ -405,7 +406,7 @@ func _pneumatic(b: MeshBatch, focal: AABB) -> void:
 		var cb := MeshBatch.new()
 		cb.xf = Transform3D(Basis(Vector3.RIGHT, PI / 2), Vector3.ZERO)
 		cb.lathe(RoomKit.copper(), PackedVector2Array([Vector2(0, -0.1), Vector2(0.035, -0.095), Vector2(0.044, -0.07), Vector2(0.044, 0.07), Vector2(0.035, 0.095), Vector2(0, 0.1)]), 12)
-		cb.lathe(Mats.glow(room.accent, 1.4), PackedVector2Array([Vector2(0.044, -0.03), Vector2(0.048, -0.028), Vector2(0.048, 0.028), Vector2(0.044, 0.03)]), 12)
+		cb.lathe(ring, PackedVector2Array([Vector2(0.044, -0.03), Vector2(0.048, -0.028), Vector2(0.048, 0.028), Vector2(0.044, 0.03)]), 12)
 		cb.commit(c, "Shell", false)
 		_capsules.append(c)
 

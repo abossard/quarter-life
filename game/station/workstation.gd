@@ -212,6 +212,10 @@ func _show_state() -> void:
 func is_asleep() -> bool:
 	return _asleep
 
+## Somebody has the terminal of this pane open.
+func is_read() -> bool:
+	return _read
+
 func set_asleep(on: bool) -> void:
 	if on == _asleep:
 		return

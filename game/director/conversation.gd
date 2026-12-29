@@ -5,6 +5,7 @@ extends Node
 const Desk := preload("res://director/voice_desk.gd")
 
 const PATIENCE := 90.0        ## seconds that an answer waits until you have time for it
+const THINKS := 10.0          ## seconds that the manager stays turned to you while the answer is on its way
 const BUSY_LIMIT := 6.0       ## seconds that it waits for the end of the agent's own call
 const ACKS := {
 	"working": ["Got it. I finish this first.", "Heard you. It is next on my list.", "Right. After this one."],
@@ -50,7 +51,8 @@ func _on_started(window: String) -> void:
 	_said = ""
 	_ack = null
 	_d.calls.release(window)
-	if not _item.is_empty() and _told < 0.5:
+	# Who interrupts somebody does not want to hear it once more.
+	if not _item.is_empty() and _told < 0.5 and _item["window"] != window:
 		_news.push_front(_item)   # they start again when you are done
 	_item = {}
 	_telling = ""
@@ -58,6 +60,11 @@ func _on_started(window: String) -> void:
 	if c == null:
 		return
 	c.stop_speaking()
+	if window == "manager":
+		# They answer in a moment, in words of their own. On the radio they stay at what they do.
+		if _d.ears.is_near(c.global_position):
+			_face_you(c)
+		return
 	_face_you(c)
 	_ack = _d.voices.order(window, _pick(ACKS.get(c.state, ACKS[""])), "status")
 
@@ -71,6 +78,10 @@ func _on_ended(window: String) -> void:
 		_acknowledge(window, line, "accept")
 		return
 	_d.voices.drop(line)
+	if window == "manager" and _said != "":
+		await _pause(THINKS)
+		if partner == window or has(window):
+			return
 	if _telling != window:
 		_let_go(window)
 

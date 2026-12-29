@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -40,7 +41,7 @@ func doctor(ctx context.Context, o options, out io.Writer) error {
 		look func(context.Context, options) finding
 	}{
 		{"TUIOS", checkDaemon}, {"Person", checkPresence}, {"Demo", checkTuios}, {"Display", checkScreen}, {"Game", checkGame},
-		{"Godot", checkGodot}, {"Voice", checkVoices}, {"Bridge", checkPort},
+		{"Godot", checkGodot}, {"Voice", checkVoices}, {"Bridge", checkPort}, {"Browser", checkPack},
 	}
 	bad := 0
 	for _, c := range checks {
@@ -214,6 +215,21 @@ func checkGodot(ctx context.Context, o options) finding {
 }
 
 func checkVoices(ctx context.Context, o options) finding {
+	f := voices(ctx, o)
+	f.details = append(f.details, aboutLibrary(voice.Library())...)
+	return f
+}
+
+// aboutLibrary warns of voice libraries that are only in Go's module cache. The program does not start at all without them.
+func aboutLibrary(dir string) []string {
+	if !strings.Contains(filepath.ToSlash(dir), "github.com/k2-fsa/sherpa-onnx-go") {
+		return nil
+	}
+	return []string{"Its libraries are only in Go's module cache, and without them quarterlife does not start:", dir,
+		"Build it again after go clean -modcache. tools/dist.sh makes a folder that can be moved and copied."}
+}
+
+func voices(ctx context.Context, o options) finding {
 	if o.noVoice {
 		return remark("off")
 	}
@@ -222,6 +238,13 @@ func checkVoices(ctx context.Context, o options) finding {
 		return remark("the voice engine does not start", err.Error())
 	}
 	defer v.Close()
+	if !voice.Neural {
+		<-v.Ready()
+		if s := v.Status(); s.TTS {
+			return remark("this build speaks with " + s.Engine + " and has no speech recognition, so you type")
+		}
+		return remark("this build has no voices, so there are only subtitles, and you type")
+	}
 	// The models load in the background.
 	for deadline := time.Now().Add(15 * time.Second); time.Now().Before(deadline); {
 		if s := v.Status(); s.TTS && s.STT {
@@ -247,4 +270,13 @@ func checkPort(context.Context, options) finding {
 	}
 	defer l.Close()
 	return good("the game can reach the bridge on 127.0.0.1")
+}
+
+func checkPack(_ context.Context, o options) finding {
+	g, err := findGate(o)
+	if err != nil {
+		first, rest, _ := strings.Cut(err.Error(), "\n")
+		return remark("quarterlife --browser does not work yet: "+first, rest)
+	}
+	return good("quarterlife --browser can use %s, version %s", g.pack.Dir, g.pack.Version)
 }

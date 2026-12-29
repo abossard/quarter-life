@@ -84,13 +84,13 @@ func (d *fakeDaemon) serve(c net.Conn) {
 		if refusal != nil {
 			reply = map[string]any{"id": r.ID, "error": refusal}
 		}
-		if json.NewEncoder(c).Encode(reply) != nil {
-			return
-		}
 		if r.Verb == "subscribe" && refusal == nil {
 			d.mu.Lock()
-			d.streams = append(d.streams, c)
+			d.streams = append(d.streams, c) // Before the reply, because the next one may come right after it.
 			d.mu.Unlock()
+		}
+		if json.NewEncoder(c).Encode(reply) != nil {
+			return
 		}
 	}
 }

@@ -5,37 +5,49 @@ const (
 	releases    = "https://github.com/k2-fsa/sherpa-onnx/releases/download/"
 )
 
-// voiceModel is Piper's libritts_r voice (CC BY 4.0). The two publishers pack the same weights:
+// voiceModel is Piper's libritts_r voice (CC BY 4.0): 904 American readers. The two publishers pack the same weights:
 // Hugging Face as loose files at a fixed revision, GitHub as an archive that also holds 100 languages we skip.
-var voiceModel = model{
-	dir: "vits-piper-en_US-libritts_r-medium", label: "voice model",
-	sources: []source{
-		{files: append(at(piperURL,
-			file{path: "en_US-libritts_r-medium.onnx", size: 78581047, sha256: "acd9425049d887a4d04681010c3b2ed143898b824e5bc1f2ef6ddaee4b11ad0e"},
-		), at(piperURL, piperData...)...)},
-		{
-			archive: &file{
-				path: "vits-piper-en_US-libritts_r-medium.tar.bz2", size: 82038311, sha256: "10dc268f3e371696d721486123e2705a9fc1faa113491979fde4d88dba1f1b1c",
-				url: releases + "tts-models/vits-piper-en_US-libritts_r-medium.tar.bz2",
-			},
-			files: append([]file{
-				{path: "en_US-libritts_r-medium.onnx", size: 78529840, sha256: "8cce84cee4060bc3c2194bf95d33253c48dc8ff15e197b3b7a00b334ee0017f4"},
-			}, piperData...),
-		},
-	},
+var voiceModel = piperModel("vits-piper-en_US-libritts_r-medium", "voice model", "fe872db7e697e9f2a45d09328953f1fd2a9df630",
+	file{path: "en_US-libritts_r-medium.onnx", size: 78581047, sha256: "acd9425049d887a4d04681010c3b2ed143898b824e5bc1f2ef6ddaee4b11ad0e"},
+	file{path: "en_US-libritts_r-medium.onnx", size: 78529840, sha256: "8cce84cee4060bc3c2194bf95d33253c48dc8ff15e197b3b7a00b334ee0017f4"},
+	file{path: "tokens.txt", size: 954, sha256: "620e1aecf1a68fea3ba5850d137b0138fa2037c9b372dad13b95a2a215d0849a"},
+	file{size: 82038311, sha256: "10dc268f3e371696d721486123e2705a9fc1faa113491979fde4d88dba1f1b1c"},
+)
+
+// accentModel is Piper's vctk voice (CC BY 4.0): 109 speakers from Britain, Ireland, North America, India, South Africa,
+// Australia and New Zealand. Both publishers have the very same file.
+var accentModel = piperModel("vits-piper-en_GB-vctk-medium", "voice model with more accents", "808fe9a67d183147d0fdae38fdde60018660d138",
+	accentFile, accentFile,
+	file{path: "tokens.txt", size: 921, sha256: "87c8ef66eae5473ed0cc0366b3964c736ca6c5f676c979522ea31234e47430b9"},
+	file{size: 80488085, sha256: "abafd35bdab0a72a3c6b947228ae3cccdf3624db83313c77d1abb5cbc75e1f64"},
+)
+
+var accentFile = file{path: "en_GB-vctk-medium.onnx", size: 76952891, sha256: "589b35f4acb05410179f0e46f34c2749634dde801b1e2883717782b100b6e9d5"}
+
+// piperModel is a voice as the sherpa-onnx project packs it: loose files on Hugging Face and an archive on GitHub.
+func piperModel(name, label, revision string, loose, packed, tokens, archive file) model {
+	rest := append([]file{tokens}, speechData...)
+	archive.path = name + ".tar.bz2"
+	archive.url = releases + "tts-models/" + archive.path
+	return model{dir: name, label: label, sources: []source{
+		{files: at(huggingface+name+"/resolve/"+revision+"/", append([]file{loose}, rest...)...)},
+		{archive: &archive, files: append([]file{packed}, rest...)},
+	}}
 }
 
-const piperURL = huggingface + "vits-piper-en_US-libritts_r-medium/resolve/fe872db7e697e9f2a45d09328953f1fd2a9df630/"
+// britishVoice is the part of speechData that only the second model needs. Versions before it did not fetch this file.
+const britishVoice = "espeak-ng-data/lang/gmw/en-GB-x-rp"
 
-// piperData are the token table and the part of espeak-ng's data that American English needs.
-var piperData = []file{
-	{path: "tokens.txt", size: 954, sha256: "620e1aecf1a68fea3ba5850d137b0138fa2037c9b372dad13b95a2a215d0849a"},
+// speechData is the part of espeak-ng's data for American and British English. Each voice model carries both, because
+// the runtime reads this data once in a process, from the folder of whichever model loads first.
+var speechData = []file{
 	{path: "espeak-ng-data/phontab", size: 55796, sha256: "886f3fa402cb0ba73d483aa8ad000af47a6b7cc06293c75a97913fba68a530f6"},
 	{path: "espeak-ng-data/phonindex", size: 39074, sha256: "3ca7b8fa3b42624e4b0f152707e7a39245fce569aa99ea47c055d9e622fcf0c4"},
 	{path: "espeak-ng-data/phondata", size: 550424, sha256: "4e0288957874029a8c3c9f41a8f517ad4bf18127046decbdd4b9d1d6807ce3a3"},
 	{path: "espeak-ng-data/intonations", size: 2040, sha256: "3f8af65fd3eda9759a10f021d61361c120871f463515229c925995c7f90918cc"},
 	{path: "espeak-ng-data/en_dict", size: 166944, sha256: "71bd330ba8a2e3e8076e631508208ef49449d6147c17b7bd2b4b1e1468292e35"},
 	{path: "espeak-ng-data/lang/gmw/en-US", size: 257, sha256: "41534c2a22df5dd4f1052ff9e1a33a3ea7bff5a26b5c02bdad5ba8ddb7524704"},
+	{path: britishVoice, size: 249, sha256: "d0625af7f58561b1b8cf96fd7f93eee6553bcb3eadb9020ae0757bf96e5115e5"},
 }
 
 // earsModel is Parakeet Ultra: Moondream's further training of NVIDIA's parakeet-tdt-0.6b-v3 (CC BY 4.0). It knows

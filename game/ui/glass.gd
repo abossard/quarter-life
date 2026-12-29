@@ -14,6 +14,7 @@ const DIM := Color(1.0, 0.70, 0.36, 0.86)
 const FAINT := Color(1.0, 0.647, 0.227, 0.32)
 const PALE := Color("#FFE3BF")
 const PANEL := Color(0.030, 0.032, 0.040, 0.84)
+const ASLEEP := Color("#9FB4D8")
 const WELL := Color(0.0, 0.0, 0.0, 0.42)
 const LEFT := HORIZONTAL_ALIGNMENT_LEFT
 const CENTER := HORIZONTAL_ALIGNMENT_CENTER
@@ -69,6 +70,24 @@ static func fit(font: Font, s: String, size: int, width: float) -> String:
 			high = mid - 1
 	return s.left(low).strip_edges() + "…"
 
+## Breaks a text into at most so many rows. What is still too much is cut and marked.
+static func rows(font: Font, s: String, size: int, width: float, most: int) -> PackedStringArray:
+	var out := PackedStringArray()
+	var line := ""
+	var words := one_line(s).split(" ", false)
+	for i in words.size():
+		if out.size() == most - 1:
+			line = " ".join(words.slice(i)) if line == "" else line + " " + " ".join(words.slice(i))
+			break
+		var longer := words[i] if line == "" else line + " " + words[i]
+		if line == "" or measure(font, longer, size) <= width:
+			line = longer
+		else:
+			out.append(fit(font, line, size, width))
+			line = words[i]
+	out.append(fit(font, line, size, width))
+	return out
+
 static func one_line(s: String) -> String:
 	return " ".join(s.replace("\t", " ").split("\n", false)).strip_edges()
 
@@ -121,25 +140,75 @@ static func key_cap(ci: CanvasItem, at: Vector2, name: String, height: float, co
 	ci.draw_string(RAJ_BOLD, at + Vector2(0, height * 0.76), name, CENTER, w, size, color)
 	return w
 
-## What the first key of an action is called.
+## What is printed on the first key of an action, on this person's keyboard.
 static func key_name(action: String) -> String:
-	for e in InputMap.action_get_events(action):
-		if e is InputEventKey:
-			var k := (e as InputEventKey).physical_keycode
-			match k:
-				KEY_ESCAPE: return "ESC"
-				KEY_CTRL: return "CTRL"
-				KEY_SHIFT: return "SHIFT"
-				KEY_SPACE: return "SPACE"
-				KEY_TAB: return "TAB"
-			return OS.get_keycode_string(k).to_upper()
-	return "?"
+	return Settings.key_name(action)
+
+## "HOLD: SPEAK" or just "SPEAK", as the person likes their keys.
+static func held(action: String, label: String) -> String:
+	return "HOLD: " + label if Settings.holds(action) else label
+
+## A light that breathes, between low and 1. In calm mode it just shines.
+static func beat(speed: float, low: float) -> float:
+	return 1.0 if Settings.calm else lerpf(low, 1.0, 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.001 * speed))
+
+## Every state has a shape of its own, the same as the plate at the desk: a ring that runs, a triangle, a dash, a tick, a cross,
+## an hourglass, three dots, and a moon for "asleep".
+static func state_mark(ci: CanvasItem, at: Vector2, r: float, state: String, color := Color.TRANSPARENT) -> void:
+	var c := color if color.a > 0.0 else state_color(state)
+	var w := maxf(r * 0.28, 1.6)
+	match state:
+		"working":
+			var turn := 0.0 if Settings.calm else Time.get_ticks_msec() * 0.0022
+			ci.draw_arc(at, r * 0.8, turn + 0.55, turn + TAU - 0.55, 28, c, w * 0.9, true)
+			ci.draw_circle(at, r * 0.27, c, true, -1.0, true)
+		"needs_input":
+			var up := at + Vector2(0, r * 0.14)
+			var p := PackedVector2Array([up + Vector2(0, -r * 1.08), up + Vector2(r * 1.02, r * 0.74), up + Vector2(-r * 1.02, r * 0.74)])
+			ci.draw_colored_polygon(p, c)
+			p.append(p[0])
+			ci.draw_polyline(p, c, 1.2, true)
+			ci.draw_line(up + Vector2(0, -r * 0.5), up + Vector2(0, r * 0.12), Palette.INK, w * 0.85, true)
+			ci.draw_circle(up + Vector2(0, r * 0.45), w * 0.46, Palette.INK, true, -1.0, true)
+		"idle":
+			ci.draw_line(at - Vector2(r * 0.8, 0), at + Vector2(r * 0.8, 0), c, w * 1.2, true)
+		"done":
+			ci.draw_polyline(PackedVector2Array([at + Vector2(-r * 0.78, 0.0), at + Vector2(-r * 0.2, r * 0.6), at + Vector2(r * 0.84, -r * 0.64)]), c, w * 1.15, true)
+		"errored":
+			ci.draw_line(at - Vector2(r, r) * 0.7, at + Vector2(r, r) * 0.7, c, w * 1.2, true)
+			ci.draw_line(at + Vector2(-r, r) * 0.7, at + Vector2(r, -r) * 0.7, c, w * 1.2, true)
+		"limit_reached":
+			for s: float in [-1.0, 1.0]:
+				ci.draw_colored_polygon(PackedVector2Array([at, at + Vector2(-r * 0.62, s * r * 0.8), at + Vector2(r * 0.62, s * r * 0.8)]), c)
+				ci.draw_line(at + Vector2(-r * 0.8, s * r * 0.88), at + Vector2(r * 0.8, s * r * 0.88), c, w * 0.7, true)
+		"asleep":
+			# A disc of 0.92 with another of 0.74 taken out of it. The two circles meet at these angles, seen from each centre.
+			var moon := PackedVector2Array()
+			var bite := Vector2(0.42, -0.26)
+			for i in 17:
+				moon.append(at + Vector2.from_angle(bite.angle() + lerpf(0.931, TAU - 0.931, i / 16.0)) * r * 0.92)
+			for i in range(1, 12):
+				moon.append(at + (bite + Vector2.from_angle(bite.angle() - lerpf(1.496, TAU - 1.496, i / 12.0)) * 0.74) * r)
+			ci.draw_colored_polygon(moon, c)
+		_:
+			for i in 3:
+				ci.draw_circle(at + Vector2((i - 1) * r * 0.66, 0), maxf(r * 0.2, 1.4), c, true, -1.0, true)
+
+static func state_color(state: String) -> Color:
+	return ASLEEP if state == "asleep" else Palette.state_color(state)
+
+static func state_label(state: String) -> String:
+	return "ASLEEP" if state == "asleep" else Palette.state_label(state)
+
+## The state that shows: somebody who fell asleep has no other.
+static func shown_state(agent: Dictionary) -> String:
+	return "asleep" if People.is_asleep(agent) else str(agent.get("state", "unknown"))
 
 ## How long ago a time in Unix milliseconds was: "42s", "7m", "3h 05m". "" when the time is not known.
 static func ago(ms: float) -> String:
 	if ms <= 0.0:
 		return ""
-	var s := int(maxf(Time.get_unix_time_from_system() - ms / 1000.0, 0.0))
+	var s := int(maxf(Store.now_ms() - ms, 0.0) / 1000.0)
 	if s < 60:
 		return "%ds" % s
 	if s < 3600:

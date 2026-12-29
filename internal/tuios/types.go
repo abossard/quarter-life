@@ -189,6 +189,7 @@ type Option struct {
 // Peek is the answer of peek-prompt.
 type Peek struct {
 	State      string   `json:"state"`
+	StateAt    int64    `json:"state_at"`
 	Blocked    bool     `json:"blocked"`
 	Found      bool     `json:"found"`
 	Answerable bool     `json:"answerable"`
@@ -198,6 +199,7 @@ type Peek struct {
 	Message    string   `json:"message"`
 	PromptID   string   `json:"prompt_id"`
 	Lines      []string `json:"lines"`
+	Detail     []string `json:"detail"` // What it is about, when that does not stand in the lines.
 	Options    []Option `json:"options"`
 	Actions    []string `json:"actions"`
 }

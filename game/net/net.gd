@@ -41,6 +41,7 @@ var _retry := 0
 var _wait := 0.0
 var _away := 0.0
 var _told := false
+var _keys_lost := false    ## the person knows that what they type at a terminal gets nowhere
 var _count := 0
 var _pending := {}         ## req_id -> {kind, window, left}
 var _watched: Array = []
@@ -73,7 +74,7 @@ static func user_arg(arg: String) -> String:
 
 # --- the line -----------------------------------------------------------------------------------------------------------
 
-## Opens the line that this start of the game was given: --fixture=res://…, or the bridge from the environment.
+## Opens the line that this start of the game was given: --fixture=res://…, or the bridge whose address is in the environment.
 ## A line that is open already, from a test or a dev scene, stays.
 func start() -> void:
 	if mode != "none":
@@ -81,10 +82,25 @@ func start() -> void:
 	var path := user_arg("fixture")
 	if path != "":
 		start_fixture(path)
+	elif user_arg("bridge") != "":
+		# The page in the browser gets both from the bridge that serves it. There is no environment there.
+		connect_to_bridge(user_arg("bridge"), user_arg("token"))
 	elif OS.get_environment("QUARTERLIFE_URL") != "":
-		connect_to_bridge(OS.get_environment("QUARTERLIFE_URL"), OS.get_environment("QUARTERLIFE_TOKEN"))
-		# Nothing that the game starts later needs to inherit it.
-		OS.unset_environment("QUARTERLIFE_TOKEN")
+		connect_to_bridge(OS.get_environment("QUARTERLIFE_URL"), first_token())
+
+## The token that lets this game in. The bridge hands it over on stdin, because every program of the same user can read
+## an environment. Somebody who starts the game by hand may still put it there, as for a start from the editor.
+static func first_token() -> String:
+	var token := OS.get_environment("QUARTERLIFE_TOKEN")
+	# Nothing that the game starts later needs to inherit it.
+	OS.unset_environment("QUARTERLIFE_TOKEN")
+	if user_arg("token-on-stdin") == "":
+		return token
+	# Reading waits for a line or the end, and at a terminal that may be for ever.
+	if OS.get_stdin_type() == OS.STD_HANDLE_CONSOLE:
+		push_error("--token-on-stdin needs the token file: … < FILE")
+		return ""
+	return OS.read_string_from_stdin().strip_edges()
 
 ## The token stays out of every message and log.
 func connect_to_bridge(address: String, token: String) -> void:
@@ -187,6 +203,7 @@ func _greet() -> void:
 	_retry = 0
 	_away = 0.0
 	_told = false
+	_keys_lost = false
 	_post({"type": "hello", "v": VERSION, "client": "quarterlife-game"})
 	if not _watched.is_empty():
 		_post({"type": "watch", "windows": _watched})
@@ -207,6 +224,10 @@ func receive(msg: Dictionary) -> void:
 	var window := _text(msg, "window") if not msg.get("window") is Dictionary else ""
 	match msg.get("type", ""):
 		"hello":
+			# A token opens one connection. This one is for when the line breaks.
+			if _text(msg, "token") != "":
+				_token = _text(msg, "token")
+			msg.erase("token")
 			Store.hello = msg
 			if msg.has("now"):
 				Store.clock_offset = float(msg["now"]) - Time.get_unix_time_from_system() * 1000.0
@@ -380,6 +401,8 @@ func voice_end(req_id: String, action: String) -> void:
 	_recording = ""
 	if _pending.has(req_id):
 		_pending[req_id]["left"] = HEARING
+		if action == "say":
+			said.emit(req_id, str(_pending[req_id].get("window", "")), "")
 	_post({"type": "voice_end", "req_id": req_id, "action": action})
 
 func tts(window: String, text: String, purpose: String, voice := -1) -> String:
@@ -388,10 +411,11 @@ func tts(window: String, text: String, purpose: String, voice := -1) -> String:
 func peek(window: String) -> void:
 	_post({"type": "peek", "window": window})
 
-func respond(window: String, action: String, value := "", risk_ack: Array = []) -> String:
-	var p: Dictionary = Store.prompts.get(window, {})
-	var id := _ask("respond", {"window": window, "action": action, "value": value, "prompt_id": _text(p, "prompt_id"),
-		"request_id": _text(p, "request_id"), "risk_ack": risk_ack})
+## prompt is the one that the person has before their eyes. The Store may have the next one already, and the bridge refuses
+## an answer that is not for the one that is open.
+func respond(window: String, action: String, value: String, risk_ack: Array, prompt: Dictionary) -> String:
+	var id := _ask("respond", {"window": window, "action": action, "value": value, "prompt_id": _text(prompt, "prompt_id"),
+		"request_id": _text(prompt, "request_id"), "risk_ack": risk_ack})
 	responded.emit(id, window, action)
 	return id
 
@@ -399,7 +423,9 @@ func read_answer(window: String) -> String:
 	return _ask("read_answer", {"window": window})
 
 func term(window: String, data: String) -> void:
-	_post({"type": "term", "window": window, "data": data})
+	if not _post({"type": "term", "window": window, "data": data}) and not _keys_lost:
+		_keys_lost = true
+		Bus.notice.emit("warn", "There is no line to TUIOS now. What you type at a terminal is lost.", -1.0)
 
 func interrupt(window: String) -> String:
 	return _ask("interrupt", {"window": window})

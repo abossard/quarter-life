@@ -35,7 +35,7 @@ func test_from_a_fixture_to_play() -> String:
 	var wrong := ""
 	if not await _until(func() -> bool: return main.playing):
 		wrong = "it never starts"
-	elif main.director.characters.size() != Store.agents().size() or main.director.characters.is_empty():
+	elif main.director.characters.keys().filter(func(w: String) -> bool: return w != "manager").size() != Store.agents().size() or main.director.characters.is_empty():
 		wrong = "%d people for %d agents" % [main.director.characters.size(), Store.agents().size()]
 	elif not main.player.global_position.is_equal_approx(main.level.spawn_transform().origin) and main.player.global_position.distance_to(main.level.spawn_transform().origin) > 1.0:
 		wrong = "the person stands at %s" % main.player.global_position
@@ -71,8 +71,8 @@ func test_an_empty_keep_fills_later() -> String:
 		wrong = "it never starts"
 	elif notices.is_empty() or not "Nobody is on the line" in notices[0]:
 		wrong = "no word about the missing line: %s" % [notices]
-	elif not main.director.characters.is_empty():
-		wrong = "people without sessions"
+	elif main.director.characters.keys().any(func(w: String) -> bool: return w != "manager"):
+		wrong = "people without sessions: %s" % [main.director.characters.keys()]
 	Bus.notice.disconnect(hear)
 	# Somebody starts TUIOS. The level may open rooms or not; the start must not break.
 	Net.start_fixture("res://dev/fixtures/keep.json")

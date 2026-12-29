@@ -6,6 +6,7 @@ const FONT := preload("res://assets/fonts/Rajdhani-Bold.ttf")
 const FULL := 5.5
 const GONE := 9.0
 const FACE_TO_FACE := 1.3
+const ASLEEP := Color("#9FB4D8")
 
 static var _quad: QuadMesh
 
@@ -48,11 +49,16 @@ func setup(c: Character) -> void:
 func refresh() -> void:
 	var a := _c.agent
 	_name.text = str(a.get("name", "")).left(28)
-	_color = Palette.state_color(_c.state)
-	_state.text = Palette.state_label(_c.state) if _c.state != "unknown" else ""
-	_mat.set_shader_parameter("kind", ["working", "needs_input", "idle", "done", "errored", "limit_reached", "unknown"].find(_c.state))
+	_color = ASLEEP if _c.asleep else Palette.state_color(_c.state)
+	_state.text = "ASLEEP" if _c.asleep else Palette.state_label(_c.state) if _c.state != "unknown" else ""
+	_mat.set_shader_parameter("kind", 7 if _c.asleep else ["working", "needs_input", "idle", "done", "errored", "limit_reached", "unknown"].find(_c.state))
 	_mat.set_shader_parameter("color", _color)
 	_alpha = -1.0
+	# The name that was given goes first, and the one that TUIOS knows stays beside it.
+	var given := str(a.get("display_name", ""))
+	if given != "" and given.to_lower() != _name.text.to_lower():
+		_state.text += ("  ·  " if _state.text != "" else "") + _name.text
+		_name.text = given.left(28)
 
 func fade(cam: Camera3D, far: float) -> void:
 	var a := 0.0

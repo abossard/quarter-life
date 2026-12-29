@@ -82,7 +82,7 @@ func _pool(b: Kit.Build) -> void:
 	var t := Transform3D(Basis.IDENTITY, _core)
 	b.lathe(stone, t, PackedVector2Array([Vector2(2.50, 0), Vector2(2.50, 0.10), Vector2(2.46, 0.14), Vector2(2.0, 0.14)]), 8, PI / 8)
 	b.lathe(stone, t, PackedVector2Array([Vector2(2.12, 0.13), Vector2(2.12, 0.18), Vector2(2.07, 0.20), Vector2(2.07, 0.42)]), 48)
-	b.lathe(Mats.glow(room.accent, 1.3), t, PackedVector2Array([Vector2(2.07, 0.42), Vector2(2.08, 0.42), Vector2(2.08, 0.45), Vector2(2.07, 0.45)]), 48)
+	b.lathe(accent_glow(1.3), t, PackedVector2Array([Vector2(2.07, 0.42), Vector2(2.08, 0.42), Vector2(2.08, 0.45), Vector2(2.07, 0.45)]), 48)
 	b.lathe(Kit.iron(), t, PackedVector2Array([Vector2(2.07, 0.45), Vector2(2.18, 0.47), Vector2(2.2, 0.49), Vector2(2.2, 0.55), Vector2(2.16, 0.58), Vector2(1.80, 0.58), Vector2(1.76, 0.54), Vector2(1.76, 0.2)]), 48)
 	b.lathe(_pulse.shader(POOL, {"centre": _core}), t, PackedVector2Array([Vector2(1.77, 0.40), Vector2(0, 0.40)]), 48)
 	# Ladder down into the shaft, and a rail for the towel nobody should need.
@@ -98,7 +98,7 @@ func _cage(b: Kit.Build, h: float) -> void:
 	var spring := h * 0.52
 	var crown := h - 0.62
 	var foot := 1.96
-	var inlay := Mats.glow(room.accent, 1.6)
+	var inlay := accent_glow(1.6)
 	for i in 8:
 		var a := TAU * (i + 0.5) / 8.0
 		var out := Vector3(cos(a), 0, sin(a))

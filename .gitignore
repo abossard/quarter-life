@@ -6,3 +6,4 @@
 *.translation
 /shots/
 __pycache__/
+/build/

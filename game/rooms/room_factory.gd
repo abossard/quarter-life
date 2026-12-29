@@ -2,11 +2,14 @@ class_name RoomFactory
 extends RefCounted
 ## Owner: rooms module.
 
+## theme: what the room has of its own. The look that is saved for the session comes on top.
 static func create(session: Dictionary, theme: String) -> Room:
 	var r := Room.new()
 	r.session = session
-	r.theme = theme
-	r.accent = Palette.accent_of(session)
+	r.look = Looks.of(session)
+	r.own_theme = theme
+	r.theme = r.look["theme"] if r.look["theme"] != "" else theme
+	r.accent = Looks.accent_of(session)
 	r.name = "Room_" + str(session.get("name", "x")).validate_node_name()
 	return r
 

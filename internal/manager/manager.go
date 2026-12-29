@@ -6,10 +6,12 @@ package manager
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -39,6 +41,8 @@ type Daemon interface {
 	QueuePrompt(ctx context.Context, session, window, text string) error
 	// Answer is what the agent in a pane answered to the prompt that has mark in it. ok is false until it finished.
 	Answer(ctx context.Context, session, window, mark string) (answer string, ok bool)
+	// OnScreen is what the screen of an agent at rest shows as its answer to prompt, or "" when that is not clear.
+	OnScreen(ctx context.Context, session, window, prompt string) string
 	// TakeBack drops the prompts with mark in them that were not typed yet.
 	TakeBack(ctx context.Context, session, window, mark string)
 }
@@ -119,7 +123,7 @@ type Manager struct {
 	wake  chan struct{}
 }
 
-// change is what changed last, for "undo that": a room by its name in TUIOS, or a person.
+// change is what changed last, for "undo that": a room by its session id, or a person.
 type change struct {
 	room, window string
 	at           time.Time
@@ -414,11 +418,9 @@ func (m *Manager) tell() {
 
 func (m *Manager) current() Status {
 	c := m.cfg.cfg.Manager
-	s := Status{Type: "manager", Mode: c.Mode, Window: Window, Name: m.ownName(), Pronouns: c.Pronouns, Avatar: c.Avatar, Voice: c.Voice, State: "idle"}
-	switch c.Mode {
-	case ModeAsk:
-		s.Choices = m.choices
-	case ModeAgent:
+	s := Status{Type: "manager", Mode: c.Mode, Window: Window, Name: m.ownName(), Pronouns: c.Pronouns, Avatar: c.Avatar, Voice: c.Voice, State: "idle", Choices: m.choices}
+	s.Settings = PageSettings{Model: c.Model, Effort: c.Effort, Personality: c.Personality, Language: c.Language, SpeaksUp: c.SpeaksUp, Instructions: c.Instructions, MayRestyle: m.cfg.cfg.Rooms.ManagerMayRestyle}
+	if c.Mode == ModeAgent {
 		s.Harness = c.runs()
 		s.State, s.Detail = m.staff.shown()
 	}
@@ -571,6 +573,30 @@ func (m *Manager) KeepFace(window string, f Face) {
 	}
 }
 
+// Rooms hears the names of the sessions by id, before anybody asks how their rooms look. What is kept about a room goes
+// along when its session gets another name.
+func (m *Manager) Rooms(names map[string]string) {
+	m.do(func() {
+		moved := map[string]*roomState{}
+		for name, s := range m.st.Rooms {
+			if now := names[s.ID]; s.ID != "" && now != "" && now != name {
+				delete(m.st.Rooms, name)
+				moved[now], m.dirty = s, true
+			}
+		}
+		maps.Copy(m.st.Rooms, moved)
+		for id, name := range names {
+			if s := m.st.Rooms[name]; s != nil && s.ID != id {
+				s.ID, m.dirty = id, true
+			}
+		}
+		// The next world may take a moment, and until then somebody may change a room.
+		for _, r := range m.rooms {
+			r.Name = cmp.Or(names[r.ID], r.Name)
+		}
+	})
+}
+
 // LookOf gives the saved look of a session, or nil.
 func (m *Manager) LookOf(sessionName string) json.RawMessage {
 	m.mu.Lock()
@@ -716,9 +742,26 @@ func (o *object) ownPatch() json.RawMessage {
 	return raw
 }
 
+// patchPage takes a change from the settings page. What the manager may do to rooms has a section of its own in the file.
+func (m *Manager) patchPage(partial json.RawMessage) error {
+	o, err := parseObject(partial)
+	if err != nil || !o.has("may_restyle") {
+		return m.cfg.patch("manager", partial)
+	}
+	rooms := newObject()
+	rooms.set("manager_may_restyle", o.vals["may_restyle"])
+	raw, _ := json.Marshal(rooms)
+	if err := m.cfg.patch("rooms", raw); err != nil || len(o.keys) == 1 {
+		return err
+	}
+	o.remove("may_restyle")
+	raw, _ = json.Marshal(o)
+	return m.cfg.patch("manager", raw)
+}
+
 func (m *Manager) handleConfig(o *object) (data any, err error) {
 	m.do(func() {
-		if err = m.cfg.patch("manager", orNull(o.vals["manager"])); err != nil {
+		if err = m.patchPage(orNull(o.vals["manager"])); err != nil {
 			return
 		}
 		m.staff.tryAgain()

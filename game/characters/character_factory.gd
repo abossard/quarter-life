@@ -12,7 +12,8 @@ static func create(window: Dictionary) -> Character:
 static func preload_for(agents: Array) -> void:
 	var ids := {}
 	for a: Variant in agents:
-		ids[a if a is String else Cast.avatar_for(a)] = true
+		# Somebody that the roster does not know is played by somebody else.
+		ids[a if a is String and not Cast.entry(a).is_empty() else Cast.avatar_for({"id": a} if a is String else a)] = true
 	var paths := PackedStringArray()
 	for id: String in ids:
 		paths.append(Cast.scene_path(id))

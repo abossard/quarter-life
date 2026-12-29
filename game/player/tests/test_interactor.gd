@@ -65,7 +65,7 @@ func test_finds_things_people_and_desks() -> String:
 	var t: Dictionary = p.interactor.scan()
 	if t.get("window", "") != "w" or t["title"] != "ada": out = "the desk belongs to %s" % [t]
 	var names := (p.interactor.actions_for("w") as Array).map(func(a: Dictionary) -> String: return a["action"])
-	if names != ["talk", "type", "listen", "use", "interrupt"]: out = "actions %s" % [names]
+	if names != ["talk", "type", "listen", "rename", "use", "interrupt"]: out = "actions %s" % [names]
 	Store.prompts["w"] = {"kind": "approval", "can_answer": true}
 	if p.interactor.actions_for("w")[0]["action"] != "approve": out = "approve is not first when it is asked for"
 	for n: Node in [button, wall, ws, floor_body, p]:

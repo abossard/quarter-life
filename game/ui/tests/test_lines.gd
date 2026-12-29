@@ -1,0 +1,110 @@
+extends "res://ui/tests/rig.gd"
+## Small things on the glass: commands that ended, a held pane, the first steps.
+
+func _pane() -> void:
+	Store.window("bob").merge({"kind": "shell", "command": {"line": "make test", "exit": 2}}, true)
+
+func test_a_command_ends_in_a_pane_that_one_watches() -> String:
+	set_up()
+	_pane()
+	Bus.command_finished.emit("bob", 2, "make test")
+	var stranger := hud.ticker._lines.size()
+	hud.ticker.watched["bob"] = true
+	Bus.command_finished.emit("bob", 2, "make test")
+	var line: Dictionary = hud.ticker._lines[0] if not hud.ticker._lines.is_empty() else {}
+	Store.window("bob")["command"] = {"line": "tail -f log"}
+	Bus.command_finished.emit("bob", 0, "tail -f log")
+	var silent: Dictionary = hud.ticker._lines[0] if not hud.ticker._lines.is_empty() else {}
+	pass_time(hud.ticker, hud.ticker.LIFE + 0.5)
+	var left := hud.ticker._lines.size()
+	tear_down()
+	if stranger != 0: return "every pane of the keep reports here"
+	if line.get("state") != "errored" or not "failed with 2" in line.get("text", ""): return "%s" % line
+	if silent.get("state") != "unknown" or "finished" in silent.get("text", ""): return "it claims to know how a command ended: %s" % silent
+	return "" if left == 0 else "the line stays"
+
+func test_a_held_pane_warns_before_you_type() -> String:
+	set_up()
+	Store.window("ada")["hold"] = {"by": "bob", "reason": "a deploy is running"}
+	var ws := Workstation.new()
+	level.add_child(ws)
+	ws.setup(Store.window("ada"), Color.ORANGE)
+	level.desks["ada"] = ws
+	look_at_window("ada")
+	tap(KEY_E)
+	var out := ""
+	if not "deploy" in hud.terminal.warning(): out = "no warning: '%s'" % hud.terminal.warning()
+	tap(KEY_L)
+	if not net.all("term").is_empty(): out = "it types into a held pane"
+	tap(KEY_ENTER)
+	if hud.terminal.warning() != "" or not net.all("term").is_empty(): out = "Enter does not pass over it, or was typed: %s" % [net.all("term")]
+	tap(KEY_L)
+	if net.all("term") != [["term", "ada", "l"]]: out = "after that: %s" % [net.all("term")]
+	Store.window("ada")["hold"] = {"by": "cleo", "reason": "backup"}
+	if not "backup" in hud.terminal.warning(): out = "a new hold does not warn again"
+	tear_down()
+	return out
+
+func test_the_four_first_steps() -> String:
+	set_up()
+	Settings.welcomed = false
+	var over := []
+	hud.welcome.finished.connect(func(skipped: bool) -> void: over.append(skipped))
+	hud.welcome.open()
+	hud.welcome._process(0.1)
+	player.global_position += Vector3(6, 0, 0)
+	hud.welcome._process(0.1)
+	var out := ""
+	if hud.welcome.next() == "walk": out = "walking is not noticed"
+	look_at_window("ada")
+	key(KEY_V)
+	key(KEY_V, false)
+	tap(KEY_ESCAPE)
+	if hud.welcome._ticks.has("call") or not hud.welcome._ticks.has("talk"): out = "talking is not noticed: %s" % [hud.welcome._ticks.keys()]
+	Bus.terminal_opened.emit("ada")
+	key(KEY_G)
+	recorder.speak(0.5)
+	key(KEY_G, false)
+	if hud.welcome.next() != "": out = "%s is missing" % hud.welcome.next()
+	pass_time(hud.welcome, 12.0)
+	if over != [false] or not Settings.welcomed: out = "it does not end: %s" % [over]
+	Settings.welcomed = false
+	hud.radio._set_state("")
+	hud.welcome.open()
+	tap(KEY_ESCAPE)
+	if hud.mode != "play" or over != [false, true] or not Settings.welcomed: out = "Esc does not skip it: %s, %s" % [hud.mode, over]
+	tear_down()
+	return out
+
+## The pane goes on in another room, and so does what the person was about to say about it.
+func test_a_pane_that_moves_closes_no_panel() -> String:
+	set_up()
+	_pane()
+	var move := func(id: String, to: String) -> void:
+		var world := Store.world.duplicate(true)
+		for s: Dictionary in world["sessions"]:
+			for w: Dictionary in (s["windows"] as Array).filter(func(x: Dictionary) -> bool: return x["id"] == id):
+				(s["windows"] as Array).erase(w)
+				w["session"] = to
+				(world["sessions"].filter(func(x: Dictionary) -> bool: return x["id"] == to)[0]["windows"] as Array).append(w)
+		Store.apply_world(world)
+	var out := ""
+	Store.prompts["cleo"] = {"window": "cleo", "open": true, "kind": "question", "summary": "Which?", "lines": ["Which?"], "actions": ["text"], "can_answer": true}
+	hud.prompt.open("cleo")
+	pass_time(hud.prompt, 1.0)
+	hud.prompt._write()
+	hud.prompt._edit.text = "the second one"
+	move.call("cleo", "s1")
+	if hud.prompt.state != "text" or hud.prompt._edit.text != "the second one": out = "the answer that one was writing is gone"
+	hud.prompt.close()
+	hud.open_rename("ada")
+	move.call("ada", "s2")
+	if hud.mode != "rename": out = "the plate that one was writing is gone"
+	hud.rename.close()
+	hud.ticker.watched["bob"] = true
+	move.call("bob", "s2")
+	if not hud.ticker.watched.has("bob"): out = "a pane that one watches is forgotten"
+	Store.apply_world({"sessions": []})
+	if not hud.ticker.watched.is_empty(): out = "a pane that is gone is still watched"
+	tear_down()
+	return out

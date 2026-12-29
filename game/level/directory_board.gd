@@ -70,9 +70,9 @@ func refresh(directory: Array) -> void:
 		var h := line_height * 0.86
 		if line.has("session"):
 			var s: Dictionary = line["session"]
-			var accent := Palette.accent_of(s)
+			var accent := Looks.accent_of(s)
 			bars.box(Mats.glow(accent, 1.8), Vector3(x + 0.13, y, 0.096), Vector3(0.05, h * 0.55, 0.008), 0.0)
-			_text(KeepSigns.clean(str(s.get("label", s.get("name", "")))).to_upper(), "crt", h, accent.lerp(Color.WHITE, 0.35) * 1.15, x + 0.2, y, width - 0.75)
+			_text(KeepSigns.clean(Looks.name_of(s)).to_upper(), "crt", h, accent.lerp(Color.WHITE, 0.35) * 1.15, x + 0.2, y, width - 0.75)
 			var chips := x + width - 0.08
 			for state: String in ["errored", "needs_input", "working"]:
 				var c := 0

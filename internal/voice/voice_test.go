@@ -1,11 +1,13 @@
 package voice
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"math"
 	"math/rand/v2"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -19,10 +21,24 @@ type fakeVoice struct {
 	delay            time.Duration
 	closed           atomic.Bool
 	fail             error
+
+	mu  sync.Mutex
+	ids []int
+}
+
+// speakers are the voices that spoke, in the order of their numbers.
+func (f *fakeVoice) speakers() []int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	slices.Sort(f.ids)
+	return slices.Compact(slices.Clone(f.ids))
 }
 
 func (f *fakeVoice) speak(text string, speaker int, speed float32) ([]float32, int, error) {
 	f.calls.Add(1)
+	f.mu.Lock()
+	f.ids = append(f.ids, speaker)
+	f.mu.Unlock()
 	n := f.now.Add(1)
 	defer f.now.Add(-1)
 	for m := f.most.Load(); n > m && !f.most.CompareAndSwap(m, n); m = f.most.Load() {
@@ -55,7 +71,10 @@ func hum(text string, seed uint64) []float32 {
 	return append(out, make([]float32, rate/5)...)
 }
 
-type fakeEars struct{ writes atomic.Int32 }
+type fakeEars struct {
+	writes atomic.Int32
+	text   string // what it writes, or " words "
+}
 
 func (f *fakeEars) speech(x []float32) []span {
 	var out []span // everything louder than a whisper
@@ -74,7 +93,7 @@ func (f *fakeEars) speech(x []float32) []span {
 
 func (f *fakeEars) write(x []float32) string {
 	f.writes.Add(1)
-	return " words "
+	return cmp.Or(f.text, " words ")
 }
 
 func (f *fakeEars) close() {}
@@ -375,6 +394,28 @@ func recording(seconds float64) []int16 {
 	return out
 }
 
+func TestHearWith(t *testing.T) {
+	e := testEngine(t, nil, &fakeEars{text: " Tell M<unk>Kulnar to fix the go routine."})
+	pcm := make([]int16, 16000)
+	for i := range pcm {
+		pcm[i] = int16(8000 * math.Sin(float64(i)/5))
+	}
+	for _, c := range []struct {
+		hints []string
+		want  string
+	}{
+		{nil, "Tell MKulnar to fix the go routine."},
+		{[]string{"goroutine", "Xiomara"}, "Tell MKulnar to fix the goroutine."},
+	} {
+		if got, err := e.HearWith(t.Context(), pcm, 16000, c.hints); err != nil || got != c.want {
+			t.Errorf("%v: %q, %v", c.hints, got, err)
+		}
+	}
+	if got, err := e.Hear(t.Context(), pcm, 16000); err != nil || got != "Tell MKulnar to fix the go routine." {
+		t.Errorf("%q, %v", got, err)
+	}
+}
+
 func TestHear(t *testing.T) {
 	e := testEngine(t, nil, &fakeEars{})
 	if got, err := e.Hear(t.Context(), recording(2), 48000); err != nil || got != "words" {
@@ -459,6 +500,25 @@ func TestResample(t *testing.T) {
 	// 11 kHz does not fit into 16 kHz audio and must vanish, not turn into 5 kHz.
 	if l := loudRMS(resample(tone(11000, 48000), 48000, hearRate)[1000:15000], hearRate); l > 0.002 {
 		t.Errorf("alias at %.4f", l)
+	}
+}
+
+func TestShortenPauses(t *testing.T) {
+	const rate = 22050
+	word := glide(200, 200, rate, 300)
+	quiet := func(ms int) []float32 { return make([]float32, rate*ms/1000) }
+	x := slices.Concat(quiet(50), word, quiet(900), word, quiet(120), word, quiet(400))
+	y := shortenPauses(x, rate, 0.02, 280)
+	if ms := len(y) * 1000 / rate; ms < 50+3*300+280+120+280-30 || ms > 50+3*300+280+120+280+30 {
+		t.Errorf("%d ms became %d ms", len(x)*1000/rate, ms)
+	}
+	if a, b := rms(x)*math.Sqrt(float64(len(x))), rms(y)*math.Sqrt(float64(len(y))); math.Abs(a-b) > a/1000 {
+		t.Errorf("the words lost something: %g and %g", a, b)
+	}
+	for _, x := range [][]float32{nil, {0.1}, quiet(20), word} {
+		if y := shortenPauses(x, rate, 0.02, 280); !slices.Equal(x, y) {
+			t.Errorf("%d samples became %d", len(x), len(y))
+		}
 	}
 }
 

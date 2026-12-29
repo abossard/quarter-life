@@ -954,7 +954,8 @@
      },
      {
       "n": 2,
-      "label": "Yes, and don't ask again for make deploy"
+      "label": "Yes, and don't ask again for make deploy",
+      "lasting": true
      },
      {
       "n": 3,
@@ -965,6 +966,9 @@
      "approve",
      "approve_always",
      "deny"
+    ],
+    "always": [
+     "Yes, and don't ask again for make deploy"
     ],
     "prompt_id": "p1",
     "request_id": "",

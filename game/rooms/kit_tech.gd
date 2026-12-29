@@ -707,24 +707,12 @@ static func _fade(l: Light3D) -> void:
 ## Text that fills w x h metres: the largest size at which it fits. Faces +Z. shaded = false makes it glow.
 static func text(parent: Node, t: Transform3D, words: String, font: String, w: float, h: float, color: Color, shaded := true, left := false) -> Label3D:
 	var l := Label3D.new()
-	var f: Font = load(FONTS[font])
-	var align := HORIZONTAL_ALIGNMENT_LEFT if left else HORIZONTAL_ALIGNMENT_CENTER
-	var px := h / 60.0
-	var gap := -14.0 if font == "sign" or font == "note" else -4.0
-	for i in 60:
-		var box := f.get_multiline_string_size(words, align, w / px, 64, -1, TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND)
-		var lines := maxf(1.0, box.y / f.get_height(64))
-		if box.x <= w / px + 1.0 and box.y + gap * (lines - 1.0) <= h / px and _longest(f, words) <= w / px:
-			break
-		px *= 0.94
-	l.font = f
+	l.font = load(FONTS[font])
 	l.font_size = 64
-	l.pixel_size = px
-	l.text = words
-	l.width = w / px
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD
-	l.line_spacing = gap
-	l.horizontal_alignment = align
+	l.line_spacing = -14.0 if font == "sign" or font == "note" else -4.0
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT if left else HORIZONTAL_ALIGNMENT_CENTER
+	write(l, words, w, h)
 	l.modulate = color
 	# Thin letters vanish in a small mipmap; a line of the same colour round them keeps them readable.
 	l.outline_size = {"sign": 0, "terminal": 2}.get(font, 6)
@@ -737,6 +725,27 @@ static func text(parent: Node, t: Transform3D, words: String, font: String, w: f
 	l.transform = t
 	parent.add_child(l)
 	return l
+
+## Other words on a label that text() made, again as large as they fit.
+static func write(l: Label3D, words: String, w: float, h: float) -> void:
+	var f := l.font
+	var px := h / 60.0
+	for i in 60:
+		var box := f.get_multiline_string_size(words, l.horizontal_alignment, w / px, 64, -1, TextServer.BREAK_MANDATORY | TextServer.BREAK_WORD_BOUND)
+		var lines := maxf(1.0, box.y / f.get_height(64))
+		if box.x <= w / px + 1.0 and box.y + l.line_spacing * (lines - 1.0) <= h / px and _longest(f, words) <= w / px:
+			break
+		px *= 0.94
+	l.pixel_size = px
+	l.text = words
+	l.width = w / px
+
+## A name in one or two lines, as large as the box of light_box or a board of that size allows.
+static func write_name(title: Label3D, small: Label3D, middle: Vector3, w: float, h: float, words: String, line: String) -> void:
+	write(title, words, w * 0.84, h * (1.05 if line == "" else 0.74))
+	write(small, line, w * 0.84, h * 0.32)
+	title.position = middle + title.basis.y * (0.0 if line == "" else h * 0.12)
+	small.position = middle - title.basis.y * h * 0.32
 
 static func _longest(f: Font, words: String) -> float:
 	var w := 0.0

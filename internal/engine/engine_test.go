@@ -202,13 +202,59 @@ func TestFindGame(t *testing.T) {
 func TestLaunchHidesTheToken(t *testing.T) {
 	t.Setenv("QUARTERLIFE_TOKEN", "old")
 	t.Setenv("TUIOS_SOCKET", "/pane")
-	cmd := Launch{Godot: "godot", Game: "/g", URL: "ws://x", Token: "s3cret", Windowed: true, Quality: "low"}.Command(context.Background())
-	if want := []string{"godot", "--path", "/g", "--windowed", "--", "--quality=low"}; !slices.Equal(cmd.Args, want) {
+	l := Launch{Godot: "godot", Game: "/g", URL: "ws://x", Token: "s3cret", Windowed: true, Quality: "low"}
+	cmd := l.command(context.Background(), io.Discard)
+	if want := []string{"godot", "--path", "/g", "--windowed", "--", "--token-on-stdin", "--quality=low"}; !slices.Equal(cmd.Args, want) {
 		t.Errorf("args %q", cmd.Args)
 	}
-	has := func(kv string) bool { return slices.Contains(cmd.Env, kv) }
-	if !has("QUARTERLIFE_TOKEN=s3cret") || !has("QUARTERLIFE_URL=ws://x") || has("QUARTERLIFE_TOKEN=old") || has("TUIOS_SOCKET=/pane") {
+	if !slices.Contains(cmd.Env, "QUARTERLIFE_URL=ws://x") || slices.Contains(cmd.Env, "TUIOS_SOCKET=/pane") {
 		t.Error("the environment is wrong")
+	}
+	for _, kv := range cmd.Env {
+		if strings.HasPrefix(kv, "QUARTERLIFE_TOKEN") || strings.Contains(kv, l.Token) {
+			t.Errorf("the environment has %s", kv)
+		}
+	}
+}
+
+func TestOnlyTheGameGetsTheToken(t *testing.T) {
+	// The thief comes first, as any program of the same user can on Linux.
+	godot := script(t, `test ! -d /proc/self/fd || sh -c "cat < /proc/$$/fd/0" 2>/dev/null | sed 's/^/thief /'; read -r a; echo "game $a"; read -r b || echo end`)
+	var said bytes.Buffer
+	if err := (Launch{Godot: godot, Game: "/g", URL: "ws://x", Token: "s3cret", Log: &said}).Run(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if said.String() != "game s3cret\nend\n" {
+		t.Errorf("the game said %q", said.String())
+	}
+	said.Reset()
+	if err := (Launch{Godot: godot, Game: "/g", Fixture: "res://a.json", Log: &said}).Run(t.Context()); err != nil || said.String() != "game \nend\n" {
+		t.Errorf("without a bridge: %q, %v", said.String(), err)
+	}
+}
+
+// Quitting is no crash, whatever it takes. Everything else is one.
+func TestAGameThatLeaves(t *testing.T) {
+	defer func(d time.Duration) { leaveGrace = d }(leaveGrace)
+	leaveGrace = 300 * time.Millisecond
+	for body, good := range map[string]bool{
+		"echo " + leaving + "; exit 0":                              true,
+		"echo " + leaving + "; kill -9 $$":                          true,
+		"echo " + leaving + " >&2; exec sleep 60":                   true,
+		"printf 'QUARTER'; sleep 0.1; echo LIFE LEAVES; kill -9 $$": true,
+		"echo " + leaving + "; kill -ABRT $$":                       false,
+		"echo " + leaving + "; exit 1":                              false,
+		"kill -9 $$":                                                false,
+		"echo He said " + leaving + "; kill -9 $$":                  false,
+		"echo " + leaving + " now; kill -9 $$":                      false,
+	} {
+		start := time.Now()
+		if err := (Launch{Godot: script(t, body), Game: "/g", Log: io.Discard}).Run(t.Context()); (err == nil) != good {
+			t.Errorf("%s: %v", body, err)
+		}
+		if took := time.Since(start); took > 30*time.Second {
+			t.Errorf("%s: took %s", body, took)
+		}
 	}
 }
 

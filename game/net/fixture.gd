@@ -28,6 +28,9 @@ const SMALL_TALK: Array[String] = [
 const JOBS: Array[String] = ["reading the logs", "running the tests", "splitting the long function", "checking the edge cases", "writing it up", "bisecting"]
 const RESULTS: Array[String] = ["tests pass", "the report is written", "three files changed, tests pass", "found it, and fixed it"]
 
+## What a `manager` message carries under "settings".
+const PAGE: Array[String] = ["model", "effort", "personality", "language", "speaks_up", "instructions", "may_restyle"]
+
 var held := false             ## see Net.hold_tape
 
 var _net: Node
@@ -44,6 +47,7 @@ var _waiting := {}                   ## window -> [{req_id, text}] said to someo
 var _before := {}                    ## session -> looks before the present one
 var _typed := {}                     ## window -> the line at the prompt
 var _heard := 0
+var _listener := ""                    ## whom the open recording is for
 var _mail_id := 9000
 var _life_at := INF
 var _dice := RandomNumberGenerator.new()
@@ -112,6 +116,7 @@ func request(msg: Dictionary) -> void:
 			_in(0.05, _hear_words.bind(msg))
 		"voice_begin":
 			_heard = 0
+			_listener = window
 		"voice_end":
 			_end_recording(msg)
 		"tts":
@@ -150,7 +155,10 @@ func _end_recording(msg: Dictionary) -> void:
 		said = "Can you check the tests, please?"
 	_in(0.9, func() -> void:
 		_send({"type": "transcript", "req_id": msg["req_id"], "text": said, "error": ""})
-		_result(msg))
+		if msg["action"] == "say":
+			_hear_words(msg.merged({"text": said, "window": _listener}, true))
+		else:
+			_result(msg))
 
 func _hear_words(msg: Dictionary) -> void:
 	var window: String = msg["window"]
@@ -242,7 +250,7 @@ func _repeat_answer(msg: Dictionary) -> void:
 func _decide(msg: Dictionary) -> void:
 	var window: String = msg["window"]
 	var open: Dictionary = Store.prompts.get(window, {})
-	if open.is_empty() or str(open.get("prompt_id", "")) != str(msg.get("prompt_id", "")):
+	if open.is_empty() or ["prompt_id", "request_id"].any(func(id: String) -> bool: return str(open.get(id, "")) != str(msg.get(id, ""))):
 		_result(msg, "prompt_changed", "That question is no longer open.")
 		return
 	_result(msg)
@@ -334,7 +342,13 @@ func _set_name(msg: Dictionary) -> void:
 
 func _set_manager(msg: Dictionary) -> void:
 	_result(msg)
-	_send(Store.manager.merged(msg["manager"], true).merged({"type": "manager", "window": "manager"}, true))
+	var now := Store.manager.duplicate(true)
+	for key: String in msg["manager"]:
+		if key in PAGE:
+			(now.get_or_add("settings", {}) as Dictionary)[key] = msg["manager"][key]
+		else:
+			now[key] = msg["manager"][key]
+	_send(now.merged({"type": "manager", "window": "manager"}, true))
 
 # --- voices -------------------------------------------------------------------------------------------------------------------
 

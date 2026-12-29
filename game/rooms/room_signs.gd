@@ -1,63 +1,8 @@
 class_name RoomSigns
 extends RefCounted
-## The writing on the walls: the session's name, bay signs, vacant places, the board for windows that got no desk.
+## The writing on the walls: bay signs, vacant places, the board for windows that got no desk, and painted cloth.
 
 static var _faces := {}
-
-## What people call the session.
-static func title_of(session: Dictionary) -> String:
-	var label: String = session.get("label", "")
-	return label if label != "" else str(session.get("name", "session"))
-
-## The name in glass tube on a dark board, hung on chains, readable from both sides. pos is its middle.
-static func neon(parent: Node3D, text: String, sub: String, accent: Color, pos: Vector3, ceiling: float, width := 3.4) -> Node3D:
-	var root := Node3D.new()
-	root.name = "NameSign"
-	parent.add_child(root)
-	root.position = pos
-	var tube := StandardMaterial3D.new()
-	tube.albedo_color = accent
-	tube.emission_enabled = true
-	tube.emission = accent
-	tube.emission_energy_multiplier = 2.2
-	var probe := RoomKit.letters(root, text.to_upper(), Vector3.ZERO, 0.4, tube, RoomKit.RAJDHANI, width - 0.5)
-	var w := maxf(1.7, probe.mesh.get_aabb().size.x * probe.scale.x + 0.55)
-	probe.free()
-	var h := 0.74 if sub == "" else 0.88
-	var b := MeshBatch.new()
-	var iron := RoomKit.iron()
-	b.box(Mats.plain(Color("#0D1013"), 0.5, 0.4), Vector3.ZERO, Vector3(w, h, 0.05), 0.012)
-	for s: float in [-1.0, 1.0]:
-		b.box(iron, Vector3(0, s * h * 0.5, 0), Vector3(w + 0.08, 0.05, 0.09), 0.012)
-		b.box(iron, Vector3(s * w * 0.5, 0, 0), Vector3(0.05, h, 0.09), 0.012)
-		RoomKit.chain(b, iron, Vector3(s * w * 0.38, h * 0.5, 0), Vector3(s * w * 0.38, ceiling - pos.y, 0), 0.08)
-		b.box(RoomKit.metal(Color("#4A4E52"), 0.5), Vector3(s * w * 0.3, h * 0.5 + 0.05, 0), Vector3(0.22, 0.09, 0.08), 0.01)
-	b.commit(root, "Board", true)
-	for face in 2:
-		var side := Node3D.new()
-		root.add_child(side)
-		side.rotation.y = PI * face
-		RoomKit.letters(side, text.to_upper(), Vector3(0, 0.0 if sub == "" else 0.09, 0.055), 0.4, tube, RoomKit.RAJDHANI, width - 0.5, 0.022)
-		RoomKit.halo(side, Vector3(0, 0.05, 0.03), Vector2(w * 1.05, h * 1.25), Color(accent, 1.0) * 0.32, false)
-		if sub != "":
-			RoomKit.letters(side, sub, Vector3(0, -0.29, 0.03), 0.11, RoomKit.sign_paint(Color("#C9BFA8")), RoomKit.RAJDHANI, w - 0.3, 0.006)
-	return root
-
-## Heavy cloth with the name in gold, on a pole. pos is the middle of the pole.
-static func name_banner(parent: Node3D, text: String, accent: Color, pos: Vector3, ceiling: float) -> Node3D:
-	var size := Vector2(4.4, 1.25)
-	var root := Node3D.new()
-	root.name = "NameSign"
-	parent.add_child(root)
-	root.position = pos
-	var face: Texture2D = await _paint(parent, "name|%s|%s" % [text, accent.to_html()], Vector2i(1408, 400), _draw_name.bind(text, accent))
-	cloth(root, face, size, 0.03)
-	var b := MeshBatch.new()
-	_pole(b, size.x)
-	for s: float in [-1.0, 1.0]:
-		RoomKit.chain(b, RoomKit.iron(), Vector3(s * size.x * 0.42, 0.03, 0), Vector3(s * size.x * 0.42, ceiling - pos.y, 0), 0.1)
-	b.commit(root, "Pole")
-	return root
 
 ## A long narrow banner in the session's colour with the mark. pos is the middle of the pole; it hangs in the xy plane.
 static func wall_banner(parent: Node3D, accent: Color, pos: Vector3, yaw: float, size := Vector2(0.95, 2.6)) -> ShaderMaterial:
@@ -66,10 +11,11 @@ static func wall_banner(parent: Node3D, accent: Color, pos: Vector3, yaw: float,
 	parent.add_child(root)
 	root.position = pos
 	root.rotation.y = yaw
-	var face: Texture2D = await _paint(parent, "wall|" + accent.to_html(), Vector2i(320, 880), _draw_wall.bind(accent))
+	var face: Texture2D = await paint(parent, "wall", Vector2i(320, 880), _draw_wall)
 	var mat := cloth(root, face, size, 0.035)
+	mat.set_shader_parameter("dye", dye(accent))
 	var b := MeshBatch.new()
-	_pole(b, size.x)
+	pole(b, size.x)
 	for s: float in [-1.0, 1.0]:
 		b.beam(RoomKit.iron(), Vector3(s * size.x * 0.4, 0, 0), Vector3(s * size.x * 0.4, 0.02, -0.16), 0.025, 0.04, 0.004)
 	b.commit(root, "Pole")
@@ -90,7 +36,7 @@ static func cloth(parent: Node3D, face: Texture2D, size: Vector2, amplitude: flo
 	parent.add_child(mi)
 	return mat
 
-static func _pole(b: MeshBatch, width: float) -> void:
+static func pole(b: MeshBatch, width: float) -> void:
 	var turn := Basis(Vector3.BACK, PI / 2)
 	b.cylinder(RoomKit.oak(), Vector3.ZERO, 0.028, width + 0.16, 10, 0.004, turn)
 	for s: float in [-1.0, 1.0]:
@@ -148,17 +94,18 @@ static func stencil(parent: Node3D, text: String, pos: Vector3, height: float, c
 	return l
 
 ## The house rules by the door, with one that belongs to this room. Faces +Z.
-static func rules(parent: Node3D, pos: Vector3, yaw: float, session: Dictionary, rule: String) -> void:
+static func rules(parent: Node3D, pos: Vector3, yaw: float, session: Dictionary, rule: String) -> Node3D:
 	var root := RoomKit.sign(parent, pos, Vector2(0.62, 0.86), Color("#DDD3BC"), [])
 	root.rotation.y = yaw
 	var ink := Color("#2A2119")
 	RoomKit.letters(root, "HOUSE RULES", Vector3(0, 0.34, 0.014), 0.062, Mats.plain(Color("#8E2B1A"), 0.7), RoomKit.RAJDHANI, 0.5, 0.003)
 	var where: String = session.get("dir", "")
 	stencil(root, "1. Knock before you kill.\n2. Phones are for agents.\n3. %s\n4. Lost work is found in\n    the scrollback.\n\nWORKING DIR  %s" % [rule, where if where != "" else "unknown"], Vector3(0, -0.06, 0.0145), 0.036, ink, RoomKit.RAJDHANI, 0.54)
+	return root
 
 ## Names of the windows for which there was no desk.
-static func overflow(parent: Node3D, pos: Vector3, windows: Array) -> void:
-	var board := RoomKit.put(parent, "standing_chalkboard_01", pos, 150.0, "box")
+static func overflow(parent: Node3D, pos: Vector3, yaw: float, windows: Array) -> Node3D:
+	var board := RoomKit.put(parent, "standing_chalkboard_01", pos, yaw, "box")
 	var names := PackedStringArray()
 	for w: Dictionary in windows.slice(0, 8):
 		names.append(str(w.get("title", "?")).left(18))
@@ -166,10 +113,11 @@ static func overflow(parent: Node3D, pos: Vector3, windows: Array) -> void:
 		names.append("and %d more" % (windows.size() - 8))
 	var l := stencil(board, "STANDING ROOM ONLY\n" + "\n".join(names), Vector3(0, 0.9, 0.2), 0.06, Color("#E8E4D8"), RoomKit.VT323, 0.7)
 	l.rotation.x = deg_to_rad(-14.0)
+	return board
 
 # --- cloth faces: drawn once in a small viewport, then kept as a picture with mipmaps ---
 
-static func _paint(host: Node, key: String, size: Vector2i, draw: Callable) -> Texture2D:
+static func paint(host: Node, key: String, size: Vector2i, draw: Callable) -> Texture2D:
 	if _faces.has(key):
 		return _faces[key]
 	var view := SubViewport.new()
@@ -196,13 +144,14 @@ static func _paint(host: Node, key: String, size: Vector2i, draw: Callable) -> T
 	return _faces[key]
 
 const GOLD := Color("#D9A94A")
+const WOOL := Color(0, 0, 1)    ## what is dyed: cloth.gdshader puts the session's colour in place of pure blue
 
 ## The session's colour as dyed wool: deeper than on a screen.
 static func dye(accent: Color) -> Color:
 	return Color.from_hsv(accent.h, clampf(accent.s * 1.25, 0.0, 0.92), clampf(accent.v * 0.52, 0.18, 0.55))
 
-static func _draw_name(c: Control, size: Vector2, text: String, accent: Color) -> void:
-	var field := dye(accent)
+static func draw_name(c: Control, size: Vector2, text: String, motto: String) -> void:
+	var field := WOOL
 	var hem := size.y * 0.8
 	var outline := PackedVector2Array([Vector2.ZERO, Vector2(size.x, 0), Vector2(size.x, hem)])
 	var teeth := 11
@@ -217,12 +166,15 @@ static func _draw_name(c: Control, size: Vector2, text: String, accent: Color) -
 	c.draw_line(Vector2(0, 40), Vector2(size.x, 40), GOLD, 7.0, true)
 	for x: float in [110.0, size.x - 110.0]:
 		_mark(c, Vector2(x, size.y * 0.43), 72.0, GOLD)
-	_text(c, text.to_upper(), Rect2(210, 52, size.x - 420, hem - 90), 150, Color("#F2DFB4"))
+	var high := hem - 90 if motto == "" else hem - 152
+	_text(c, text.to_upper(), Rect2(210, 52, size.x - 420, high), 150 if motto == "" else 128, Color("#F2DFB4"))
+	if motto != "":
+		_text(c, motto, Rect2(230, 52 + high, size.x - 460, 56), 48, GOLD)
 	for i in teeth:
 		c.draw_circle(Vector2(size.x * (i + 0.5) / teeth, size.y - 34), 8.0, GOLD, true, -1.0, true)
 
-static func _draw_wall(c: Control, size: Vector2, accent: Color) -> void:
-	var field := dye(accent)
+static func _draw_wall(c: Control, size: Vector2) -> void:
+	var field := WOOL
 	var dark := field.darkened(0.5)
 	c.draw_colored_polygon(PackedVector2Array([Vector2.ZERO, Vector2(size.x, 0), Vector2(size.x, size.y), Vector2(size.x * 0.5, size.y * 0.87), Vector2(0, size.y)]), field)
 	c.draw_colored_polygon(PackedVector2Array([Vector2(size.x * 0.5, size.y * 0.28), Vector2(size.x * 0.5, size.y * 0.87), Vector2(0, size.y), Vector2(0, size.y * 0.41)]), dark)

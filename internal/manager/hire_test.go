@@ -310,19 +310,34 @@ func TestDaemonAway(t *testing.T) {
 	})
 }
 
+// Who could be hired is a question of what lies in the PATH. No program of the person runs for it, also not through TUIOS,
+// however long the question stays open.
 func TestChoices(t *testing.T) {
+	dir := t.TempDir()
+	for _, program := range []string{"claude", "aider", "kiro-cli"} {
+		put(t, filepath.Join(dir, program), "#!/bin/sh\necho x >> "+dir+"/ran\n")
+		if err := os.Chmod(filepath.Join(dir, program), 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("PATH", dir)
 	hired(t, "", func(t *testing.T, b *bench) {
-		pass(10 * time.Second)
+		pass(5 * time.Minute)
 		st := last[Status](t, b.game)
 		var ids []string
 		for _, c := range st.Choices {
-			ids = append(ids, c.ID)
+			ids = append(ids, fmt.Sprint(c.ID, "/", c.Label, "/", c.Installed, "/", c.SignedIn))
 		}
-		if st.Mode != ModeAsk || fmt.Sprint(ids) != "[claude-code aider codex]" || st.Choices[0].SignedIn != "yes" || st.Choices[1].SignedIn != "unknown" {
-			t.Errorf("%+v", st)
+		want := []string{"claude-code/Claude Code/true/unknown", "aider/Aider/true/unknown", "kiro/Kiro/true/unknown",
+			"codex/Codex/false/unknown", "gemini-cli/Gemini CLI/false/unknown", "opencode/opencode/false/unknown"}
+		if st.Mode != ModeAsk || !slices.Equal(ids, want) {
+			t.Errorf("%s: %q", st.Mode, ids)
 		}
 		if b.daemon.count("start-agent") > 0 {
 			t.Error("somebody was hired without being asked for")
+		}
+		if n := b.daemon.count("agent-readiness"); n > 0 || content(filepath.Join(dir, "ran")) != "" {
+			t.Errorf("a program of the person ran: %d times asked for", n)
 		}
 		if lines, by := b.say("warmer"); by != "builtin" || len(lines) != 1 {
 			t.Errorf("%q %s", lines, by)
@@ -426,6 +441,24 @@ func TestAnswerWithoutSpeaking(t *testing.T) {
 		b.say("and the other one")
 		pass(30 * time.Second)
 		if lines := b.spoken(); !slices.Contains(phrases["silent"], lines[len(lines)-1]) {
+			t.Errorf("said %q", lines)
+		}
+
+		// Its screen may have the answer to this very note.
+		b.answers(3*time.Second, func(p *fakePane, note string) {
+			b.daemon.mu.Lock()
+			defer b.daemon.mu.Unlock()
+			p.screen = "The person spoke (note " + note + "). Read the note with heard, then answer with speak.\nThe drains are **fine**."
+		})
+		b.say("and the drains")
+		pass(30 * time.Second)
+		if lines := b.spoken(); lines[len(lines)-1] != "The drains are fine." {
+			t.Errorf("said %q", lines)
+		}
+		// Asked again, they are still fine, and that is an answer too.
+		b.say("are you sure about the drains")
+		pass(30 * time.Second)
+		if lines := b.spoken(); lines[len(lines)-1] != "The drains are fine." {
 			t.Errorf("said %q", lines)
 		}
 	})

@@ -2,7 +2,7 @@ extends "dev_stage.gd"
 ## Every agent state at its own desk, seen from where a visitor would stand.
 
 const STATES: Array[String] = ["working", "needs_input", "idle", "done", "errored", "limit_reached", "unknown"]
-const CAST: Array[String] = ["medical_female_02", "construction_male_03", "business_male_06", "medical_male_03", "pilot_female_01", "wood_male_01", "security_male_01"]
+const CAST: Array[String] = ["medical_female_02", "construction_male_03", "business_male_05", "medical_male_03", "pilot_female_01", "wood_male_01", "security_male_01"]
 const NAMES: Array[String] = ["planner", "deploy", "reviewer", "writer", "contrast", "paper", "notes"]
 const STEP := 4.5
 

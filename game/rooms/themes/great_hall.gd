@@ -158,7 +158,8 @@ func _build_hearth(b: MeshBatch, focal: AABB) -> void:
 
 func _fireside(b: MeshBatch, focal: AABB, front: float) -> void:
 	var z := front + 2.05
-	var rug := RoomKit.shader("carpet", {"size": Vector2(4.2, 2.3), "ground": RoomSigns.dye(room.accent).darkened(0.35), "figure": Color("#B98C48"), "weave": RoomKit.normal_map("quatrefoil_jacquard_fabric"), "wear": 0.3})
+	var rug := RoomKit.shader("carpet", {"size": Vector2(4.2, 2.3), "figure": Color("#B98C48"), "weave": RoomKit.normal_map("quatrefoil_jacquard_fabric"), "wear": 0.3})
+	dye(func(c: Color) -> void: rug.set_shader_parameter("ground", RoomSigns.dye(c).darkened(0.35)))
 	_rug(rug, Vector3(0, 0.008, z), Vector2(4.2, 2.3), 0.0)
 	var wide := minf(2.05, focal.size.x * 0.5 - 2.4)
 	RoomKit.put(self, "armchair_01", Vector3(-wide, 0, z + 0.1), 62.0, "box")
@@ -205,7 +206,8 @@ func _torch(b: MeshBatch, pos: Vector3, side: float) -> OmniLight3D:
 func _runner(focal: AABB) -> void:
 	var length := absf(focal.end.z) - 0.75
 	var width := 1.7
-	var mat := RoomKit.shader("carpet", {"size": Vector2(length, width), "ground": RoomSigns.dye(room.accent).darkened(0.25), "figure": Color("#C79A52"), "weave": RoomKit.normal_map("quatrefoil_jacquard_fabric"), "wear": 0.55})
+	var mat := RoomKit.shader("carpet", {"size": Vector2(length, width), "figure": Color("#C79A52"), "weave": RoomKit.normal_map("quatrefoil_jacquard_fabric"), "wear": 0.55})
+	dye(func(c: Color) -> void: mat.set_shader_parameter("ground", RoomSigns.dye(c).darkened(0.25)))
 	_rug(mat, Vector3(0, 0.006, -0.75 - length * 0.5), Vector2(length, width), PI / 2)
 
 func _rug(mat: Material, pos: Vector3, size: Vector2, yaw: float) -> void:
@@ -274,6 +276,9 @@ func _banners() -> void:
 	for i in range(1, room.shell.bay_edges.size() - 1):
 		for s: float in [-1.0, 1.0]:
 			_cloths.append(await RoomSigns.wall_banner(self, room.accent, Vector3(s * x, room.shell.wall_height - 0.16, room.shell.bay_edges[i] + 0.2), 0.0, Vector2(half * 2.0 - 0.7, 1.95)))
+	dye(func(c: Color) -> void:
+		for cloth in _cloths:
+			cloth.set_shader_parameter("dye", RoomSigns.dye(c)))
 
 ## The first window throws its pattern on the floor. A projector needs a shadow, so the others only colour the air.
 func _moonlight() -> void:

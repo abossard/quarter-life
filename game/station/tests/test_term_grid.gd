@@ -12,7 +12,7 @@ func _grid(text: String, cols := 20, rows := 5) -> TermGrid:
 
 func _slot(g: TermGrid, x: int, y: int) -> int:
 	var i := y * g.cols + x
-	return (g._front[i] >> 24 & 255) | (g._back[i] >> 24 & 15) << 8
+	return (g._front[i] >> 24 & 255) | (g._back[i] >> 24 & 31) << 8
 
 func _fg(g: TermGrid, x: int, y: int) -> int: return g._front[y * g.cols + x] & 0xFFFFFF
 func _bg(g: TermGrid, x: int, y: int) -> int: return g._back[y * g.cols + x] & 0xFFFFFF
@@ -115,22 +115,136 @@ func test_sizes_and_budget() -> String:
 		if Time.get_ticks_usec() - t2 > 40000: return "one line of %s took %d us" % [size, Time.get_ticks_usec() - t2]
 	return ""
 
-func test_atlas_starts_again_when_full() -> String:
-	var g := _grid("hello")
-	var before := GlyphAtlas.generation
-	var text := ""
-	for i in 4300:
-		text += char(0x4E00 + i)
-	var big := TermGrid.new()
-	big.set_content(text.substr(0, 1000), 400, 5)
-	big.work(Time.get_ticks_usec() + 60000000)
-	for i in 5:
+## The longest call to work(), in milliseconds, until the content is on the glass. -1 when it never gets there.
+func _longest(text: String, cols: int, rows: int, seconds := 20.0) -> float:
+	var g := TermGrid.new()
+	g.set_content(text, cols, rows)
+	var started := Time.get_ticks_msec()
+	var worst := 0
+	while true:
+		var t := Time.get_ticks_usec()
+		var done := g.work(t + 2000)
+		worst = maxi(worst, Time.get_ticks_usec() - t)
+		if done:
+			return worst / 1000.0
+		if Time.get_ticks_msec() - started > seconds * 1000.0:
+			return -1.0
+	return -1.0
+
+## Letters under a heap of marks, no two alike.
+func _heaps(letters: int, marks: int, salt := 0) -> String:
+	var out := ""
+	for i in letters:
+		out += char(0x61 + i % 26)
+		for m in marks:
+			out += char(0x300 + (salt + i * 7 + m * (1 + i / 26)) % 112)
+	return out
+
+## One line like this used to stop the whole game for ever.
+func test_no_line_takes_the_clock_away() -> String:
+	var line := _heaps(140, 31)
+	var ms := _longest(line, 140, 40)
+	if ms < 0.0: return "a line of heaps never gets there"
+	if ms > 200.0: return "a line of heaps took %d ms in one go" % ms
+	var g := _grid(line, 140, 1)
+	for x in 140:
+		if _slot(g, x, 0) == 0: return "cell %d is empty" % x
+	return "" if g._slots[0].size() == 140 else "%d slots for 140 cells" % g._slots[0].size()
+
+func test_marks_have_a_limit_and_one_slot_for_a_stack() -> String:
+	GlyphAtlas.ensure()
+	var before := GlyphAtlas.made
+	var g := _grid("q" + "\u0321\u0322\u0323\u0324\u0325\u0326\u0327" + "b")
+	if GlyphAtlas.made != before + 1: return "%d pictures for one letter" % (GlyphAtlas.made - before)
+	if not _is(g, 1, 0, "b"): return "the letter after it"
+	if _slot(_grid("q\u0321\u0322\u0323\u0324"), 0, 0) != _slot(g, 0, 0): return "the fifth mark counts"
+	return ""
+
+## The same width as in TUIOS, else all that follows stands in the wrong column.
+func test_clusters_are_as_wide_as_in_tuios() -> String:
+	for row: Array in [["\U01f468\u200d\U01f469\u200d\U01f467", 2], ["\U01f469\U01f3fd\u200d\u2764\ufe0f\u200d\U01f48b\u200d\U01f468\U01f3ff", 2], ["\U01f44d\U01f3fd", 2],
+			["1\ufe0f\u20e3", 2], ["\u2764", 1], ["\u2764\ufe0f", 2], ["\U01f1e9", 2], ["\U01f1e9\U01f1ea\U01f1eb", 4], ["\u1100\u1161\u11a8", 2], ["\ud55c", 2],
+			["\u2800", 1], ["\ue0b0", 1], ["\u3164", 2], ["a\u200db", 2], ["\u0627\u064e\u0644", 2], ["\U01f3f4\U0e0067\U0e0062\U0e007f", 2],
+			# Hindi, Bengali and Khmer write consonants that belong together as one.
+			["\u0939\u093f\u0928\u094d\u0926\u0940", 2], ["\u0938\u094d\u0924\u094d\u0930\u0940", 1], ["\u0995\u09cd\u09b7\u09ae", 2],
+			["\u0915\u094d\u200d\u0937", 1], ["\u0915\u094d\u200c\u0937", 2], ["\u1781\u17d2\u1798\u17c2\u179a", 2], ["\u0915\u094dx", 2], ["\u0ba8\u0bcd\u0ba4", 2]]:
+		var g := _grid(row[0] + "X")
+		if not _is(g, row[1], 0, "X"):
+			var at := range(20).filter(func(x: int) -> bool: return _is(g, x, 0, "X"))
+			return "%s: X stands in %s, not %d" % [(row[0] as String).to_utf32_buffer().to_int32_array(), at, row[1]]
+	return ""
+
+## A full atlas takes nothing away from a pane that stands still, and gives its slots to whoever comes next.
+func test_a_full_atlas_keeps_what_is_shown() -> String:
+	var still := _grid("\u6f22 still \u5b57", 20, 2)
+	var was := [_slot(still, 0, 0), _slot(still, 1, 0), _slot(still, 9, 0)]
+	var hans := func(from: int, count: int) -> String:
 		var lines := PackedStringArray()
-		for y in 5:
-			lines.append(text.substr(i * 850 + y * 170, 170))
-		big.set_content("\n".join(lines), 400, 5)
-		big.work(Time.get_ticks_usec() + 60000000)
-	if GlyphAtlas.generation == before: return "never full"
-	g.set_content("hello", 20, 5)
-	g.work(Time.get_ticks_usec() + 1000000)
-	return "" if _is(g, 0, 0, "h") and _is(g, 4, 0, "o") else "a pane with stale slots"
+		for y in range(0, count, 50):
+			var line := ""
+			for x in mini(50, count - y): line += char(from + y + x)
+			lines.append(line)
+		return "\n".join(lines)
+	# Twice as many as there is room for: some find none, and they are a box.
+	var big := _grid(hans.call(0x3400, 5000), 100, 100)
+	var boxes := 0
+	for y in 100:
+		for x in range(0, 100, 2):
+			boxes += 1 if _slot(big, x, y) == GlyphAtlas.box + 1 else 0
+	if boxes < 500 or boxes > 1500: return "%d boxes" % boxes
+	if [_slot(still, 0, 0), _slot(still, 1, 0), _slot(still, 9, 0)] != was or GlyphAtlas.cluster("\u6f22", false, 2) != was[0] | was[1] << 16: return "a still pane lost its letters"
+	# What that pane showed is free again as soon as it shows something else.
+	big.set_content(hans.call(0x5000, 3000), 100, 100)
+	while not big.work(Time.get_ticks_usec() + 1000000): pass
+	for y in 60:
+		for x in range(0, 100, 2):
+			if _slot(big, x, y) == GlyphAtlas.box + 1: return "a box although there is room, in line %d" % y
+	return _books([still, big])
+
+## Every slot counts the cells that show it.
+func _books(grids: Array) -> String:
+	var want := PackedInt32Array()
+	want.resize(GlyphAtlas.CAPACITY)
+	for g: TermGrid in grids:
+		for y in g.rows:
+			for x in g.cols:
+				var s := _slot(g, x, y)
+				if s >= GlyphAtlas.kept: want[s] += 1
+	for s in GlyphAtlas.CAPACITY:
+		if GlyphAtlas.refs[s] != want[s]: return "slot %d counts %d cells, not %d" % [s, GlyphAtlas.refs[s], want[s]]
+	return ""
+
+func test_the_books_are_right_after_anything() -> String:
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 5
+	var grids: Array = []
+	for i in 6: grids.append(TermGrid.new())
+	for step in 120:
+		var g: TermGrid = grids[dice.randi() % grids.size()]
+		if dice.randf() < 0.05:
+			grids.erase(g)
+			g = TermGrid.new()
+			grids.append(g)
+		g.set_content(_junk(dice, 12), dice.randi_range(1, 30), dice.randi_range(1, 14))
+		# Not every content gets to its end before the next one comes.
+		for slice in dice.randi_range(0, 4): g.work(0)
+		if dice.randf() < 0.5:
+			while not g.work(0): pass
+	for g: TermGrid in grids:
+		g.set_content(_junk(dice, 12), 30, 14)
+		while not g.work(0): pass
+	return _books(grids)
+
+func _junk(dice: RandomNumberGenerator, lines: int) -> String:
+	const FROM: Array[Vector2i] = [Vector2i(0x20, 0x7E), Vector2i(0x300, 0x36F), Vector2i(0x5D0, 0x64F), Vector2i(0x900, 0x97F), Vector2i(0x1100, 0x11FF), Vector2i(0x200B, 0x200F),
+		Vector2i(0x2500, 0x28FF), Vector2i(0x4E00, 0x4EFF), Vector2i(0xAC00, 0xACFF), Vector2i(0xFE00, 0xFE0F), Vector2i(0x1F1E6, 0x1F1FF), Vector2i(0x1F3FB, 0x1F3FF), Vector2i(0x1F600, 0x1F64F), Vector2i(1, 0x10FFFF)]
+	var out := PackedStringArray()
+	for y in lines:
+		var line := ""
+		for i in dice.randi_range(0, 40):
+			if dice.randf() < 0.1: line += E + "[%d;38;2;%d;9;9m" % [dice.randi_range(0, 9), dice.randi_range(0, 255)]
+			var r: Vector2i = FROM[dice.randi() % FROM.size()]
+			var cp := dice.randi_range(r.x, r.y)
+			if cp < 0xD800 or cp > 0xDFFF: line += char(cp)
+		out.append(line)
+	return "\n".join(out)

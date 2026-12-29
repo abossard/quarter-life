@@ -1,6 +1,8 @@
 class_name GlyphAtlas
 extends RefCounted
-## All glyphs that any pane has shown, each in a slot of one texture array that every CRT shares.
+## All glyphs that any pane shows, each in a slot of one texture array that every CRT shares.
+## A glyph keeps its slot for as long as a pane shows it. After that it stays until somebody needs the slot, so that a
+## full atlas never takes a letter away from a pane that stands still. When all slots are in use, new glyphs are a box.
 ## Letters come from JetBrains Mono (then system fonts). Lines, blocks and the marks that coding agents
 ## draw all day are made here, so that they join at the cell edges and look the same on every machine.
 
@@ -10,8 +12,10 @@ const SLOT := Vector2i(32, 64)
 const LAYER := 512                   ## pixels
 const PER_ROW := 16
 const PER_LAYER := 128
-const LAYERS := 32
-const CAPACITY := PER_LAYER * LAYERS
+const LAYERS := 64
+const CAPACITY := PER_LAYER * LAYERS ## a wide character takes two; the shader has 13 bits for it
+const FULL := -1
+const LETTERS := 95                  ## from the space to the tilde: the first slots, and the same bold after them
 const BASELINE := 46
 const PAD := Vector2i(2, 2)
 const BOLD := 1 << 24
@@ -20,14 +24,22 @@ const BOLD := 1 << 24
 const BOX := "10102020010102020000000000000000000000000000000000110021001200221001200110022002011001200210022011002100120022000111012102110112021202210122022211012101120111021202220121022202101120111021202110122012102220221110211011202120121022101220222011112111112121211211111212122211122121121122222121222212122222220000000000000000303003030031001300333001100330030130031003303100130033000131031303333101130333033031101330333130131033303131131333330000000000000000000000000000100001000010000120000200002000021020010220100201"
 
 static var texture: Texture2DArray
-static var generation := 0           ## goes up when the atlas was full and started again
+static var made := 0                 ## glyphs drawn so far. Each costs time, so whoever asks for many looks at the clock
+static var kept := 0                 ## slots below this hold the alphabet and the box, and are never given away
+static var refs := PackedInt32Array()    ## how many cells show each slot
+static var box := 0                  ## what stands for a glyph that no font has: one cell, then the two halves of a wide one
 static var top := PackedInt32Array()     ## ink in the upper half of each slot, 0..256, for thumbnails
 static var bottom := PackedInt32Array()
 
 static var _layers: Array[Image] = []
 static var _dirty: Array[bool] = []
-static var _map := {}
+static var _map := {}                ## glyph -> its slot, or both of them, 16 bits each
+static var _glyphs := []             ## slot -> glyph, or null
+static var _nowhere := {}            ## glyphs that no font has
 static var _next := 0
+static var _hand := 0                ## where the search for a slot goes on
+static var _full := false            ## the last search found nothing, and nobody gave a slot back since
+static var _neighbour := {}          ## block of 256 characters -> the font that the system named for one of them
 static var _regular: FontFile
 static var _bold: FontFile
 static var _pages := {}
@@ -45,67 +57,119 @@ static func ensure() -> void:
 	_start()
 
 static func _start() -> void:
-	_map.clear()
-	_next = 0
 	top.resize(CAPACITY)
 	bottom.resize(CAPACITY)
-	top.fill(0)
-	bottom.fill(0)
+	refs.resize(CAPACITY)
+	_glyphs.resize(CAPACITY)
 	var ts := TextServerManager.get_primary_interface()
 	for f: FontFile in [_regular, _bold]:
 		ts.font_render_range(f.get_rids()[0], Vector2i(FONT_SIZE, 0), 32, 126)
-	for cp in range(32, 127):
-		slot(cp, false)
-	for cp in range(32, 127):
-		slot(cp, true)
+	for bold: bool in [false, true]:
+		for cp in range(32, 32 + LETTERS):
+			slot(cp, bold)
 	_pages.clear()
+	box = _next
+	for cells: int in [1, 2]:
+		var img := _unknown(Vector2i(CELL.x * cells, CELL.y))
+		for i in cells:
+			_draw(img.get_region(Rect2i(i * CELL.x, 0, CELL.x, CELL.y)), _take())
+	kept = _next
 	flush()
 
-## Slot of a character one cell wide.
+## Slot of a character one cell wide, or FULL.
 static func slot(cp: int, bold: bool) -> int:
 	var key := cp | (BOLD if bold else 0)
 	var at: Variant = _map.get(key)
 	if at != null:
 		return at
+	if _nowhere.has(key):
+		return box
+	if _full:
+		return FULL
+	made += 1
 	var img := _drawn(cp, bold)
 	if img == null:
 		img = _typeset(char(cp), bold, 1)
-	var s := _store(img)
-	_map[key] = s
-	return s
+	return _store(key, img, 1)
 
-## First of the slots (one for each cell) of a cluster: a wide character, or a base with combining marks.
+## Slots of the cells of a cluster, 16 bits for each: a wide character, or a base with combining marks. Or FULL.
 static func cluster(text: String, bold: bool, cells: int) -> int:
 	var key := text + ("b" if bold else "r") + str(cells)
 	var at: Variant = _map.get(key)
 	if at != null:
 		return at
-	var img := _typeset(text, bold, cells)
-	if _next + cells > CAPACITY:
-		_overflow()
-	var first := _next
-	for i in cells:
-		_store(img.get_region(Rect2i(i * CELL.x, 0, CELL.x, CELL.y)))
-	_map[key] = first
-	return first
+	if _nowhere.has(key):
+		return box if cells == 1 else box + 1 | (box + 2) << 16
+	if _full:
+		return FULL
+	made += 1
+	return _store(key, _typeset(text, bold, cells), cells)
 
-## Uploads what was added since the last call.
-static func flush() -> void:
+## Uploads what was added since the last call, a layer at a time. False when the time was up before the end.
+static func flush(deadline := 0) -> bool:
 	for i in LAYERS:
 		if _dirty[i]:
 			_dirty[i] = false
 			_layers[i].generate_mipmaps()
 			texture.update_layer(_layers[i], i)
+			if deadline > 0 and Time.get_ticks_usec() > deadline:
+				return not _dirty.has(true)
+	return true
 
-static func _overflow() -> void:
-	generation += 1
-	_start()
+static func is_full() -> bool:
+	return _full
 
-static func _store(cell: Image) -> int:
-	if _next >= CAPACITY:
-		_overflow()
-	var s := _next
-	_next += 1
+## A pane no longer shows these slots, one entry for each cell.
+static func give_back(slots: PackedInt32Array) -> void:
+	for s in slots:
+		refs[s] -= 1
+	if not slots.is_empty():
+		_full = false
+
+## img is null when no font has the glyph.
+static func _store(key: Variant, img: Image, cells: int) -> int:
+	if img == null:
+		# Nobody lives here, so it takes no slot. Whoever sends random characters gets no more of our memory than this.
+		if _nowhere.size() > 20000:
+			_nowhere.clear()
+		_nowhere[key] = true
+		return box if cells == 1 else box + 1 | (box + 2) << 16
+	var first := _take()
+	var second := 0
+	if cells == 2 and first != FULL:
+		refs[first] += 1
+		second = _take()
+		refs[first] -= 1
+	if first == FULL or second == FULL:
+		_full = true
+		return FULL
+	for i in cells:
+		var s := second if i == 1 else first
+		_glyphs[s] = key
+		_draw(img.get_region(Rect2i(i * CELL.x, 0, CELL.x, CELL.y)), s)
+	_map[key] = first | second << 16
+	return _map[key]
+
+## A slot that nobody has used yet, else the next one that no pane shows, else FULL.
+static func _take() -> int:
+	if _next < CAPACITY:
+		_next += 1
+		return _next - 1
+	for i in CAPACITY:
+		_hand = maxi(_hand + 1, kept) if _hand + 1 < CAPACITY else kept
+		if refs[_hand] == 0:
+			var gone: Variant = _glyphs[_hand]
+			if gone != null:
+				# Both halves go, else the one that is left could be taken for a whole.
+				var at: int = _map[gone]
+				_glyphs[at & 0xFFFF] = null
+				if at >> 16:
+					_glyphs[at >> 16] = null
+				_map.erase(gone)
+			return _hand
+	return FULL
+
+static func _draw(cell: Image, s: int) -> void:
 	var layer := s / PER_LAYER
 	var k := s % PER_LAYER
 	var at := Vector2i((k % PER_ROW) * SLOT.x, (k / PER_ROW) * SLOT.y)
@@ -124,7 +188,6 @@ static func _store(cell: Image) -> int:
 	_dirty[layer] = true
 	top[s] = _ink(cell, 0, CELL.y / 2)
 	bottom[s] = _ink(cell, CELL.y / 2, CELL.y - CELL.y / 2)
-	return s
 
 static func _ink(cell: Image, y: int, h: int) -> int:
 	var part := cell.get_region(Rect2i(0, y, CELL.x, h))
@@ -135,35 +198,46 @@ static func _ink(cell: Image, y: int, h: int) -> int:
 
 # --- letters ---
 
+## null when no font has it.
 static func _typeset(text: String, bold: bool, cells: int) -> Image:
-	var box := Vector2i(CELL.x * cells, CELL.y)
-	var canvas := Image.create_empty(box.x, box.y, false, Image.FORMAT_RGBA8)
+	var area := Vector2i(CELL.x * cells, CELL.y)
+	var canvas := Image.create_empty(area.x, area.y, false, Image.FORMAT_RGBA8)
 	canvas.fill(Color.BLACK)
 	var font := _bold if bold else _regular
 	var ts := TextServerManager.get_primary_interface()
 	var line := ts.create_shaped_text()
-	ts.shaped_text_add_string(line, text, font.get_rids(), FONT_SIZE)
+	var fonts := font.get_rids().duplicate()
+	# To ask the system for a font takes longer than all the rest. The one it named for a neighbour will do.
+	var block := text.unicode_at(0) >> 8
+	if _neighbour.has(block) and ts.font_has_char(_neighbour[block], text.unicode_at(0)):
+		fonts.append(_neighbour[block])
+	ts.shaped_text_add_string(line, text, fonts, FONT_SIZE)
 	ts.shaped_text_shape(line)
 	var glyphs := ts.shaped_text_get_glyphs(line)
 	ts.free_rid(line)
 	var own: RID = font.get_rids()[0]
 	var advance := 0.0
 	var foreign := false
-	var known := glyphs.size() > 0
+	var known := false
 	for g: Dictionary in glyphs:
-		advance += g["advance"]
 		var rid: RID = g["font_rid"]
-		foreign = foreign or rid != own
-		known = known and rid.is_valid() and g["index"] != 0
+		if rid.is_valid() and g["index"] != 0:
+			known = known or g["start"] == 0
+			advance += g["advance"]
+			foreign = foreign or rid != own
+			if rid != own and g["start"] == 0:
+				_neighbour[block] = rid
 	if not known:
-		return _unknown(box)
+		return null      # a mark that no font has is left out, but its letter must be there
 	# A symbol of another font can be wider than its cells: it shrinks around its middle.
-	var k := minf(1.0, box.x / advance) if foreign and advance > 0.0 else 1.0
-	var pen := Vector2((box.x - advance * k) * 0.5 if foreign else 0.0, BASELINE - (1.0 - k) * 17.0)
+	var k := minf(1.0, area.x / advance) if foreign and advance > 0.0 else 1.0
+	var pen := Vector2((area.x - advance * k) * 0.5 if foreign else 0.0, BASELINE - (1.0 - k) * 17.0)
 	var size := Vector2i(FONT_SIZE, 0)
 	for g: Dictionary in glyphs:
 		var rid: RID = g["font_rid"]
 		var index: int = g["index"]
+		if not rid.is_valid() or index == 0:
+			continue
 		ts.font_render_glyph(rid, size, index)
 		var uv := ts.font_get_glyph_uv_rect(rid, size, index)
 		var target := Vector2i((ts.font_get_glyph_size(rid, size, index) * k).round())
@@ -190,10 +264,10 @@ static func _page(ts: TextServer, rid: RID, size: Vector2i, index: int, alphabet
 		_pages[key] = ts.font_get_texture_image(rid, size, index)
 	return _pages[key]
 
-static func _unknown(box: Vector2i) -> Image:
-	var img := Image.create_empty(box.x, box.y, false, Image.FORMAT_L8)
-	img.fill_rect(Rect2i(5, 14, box.x - 10, 34), Color.WHITE)
-	img.fill_rect(Rect2i(8, 17, box.x - 16, 28), Color.BLACK)
+static func _unknown(area: Vector2i) -> Image:
+	var img := Image.create_empty(area.x, area.y, false, Image.FORMAT_L8)
+	img.fill_rect(Rect2i(5, 14, area.x - 10, 34), Color.WHITE)
+	img.fill_rect(Rect2i(8, 17, area.x - 16, 28), Color.BLACK)
 	return img
 
 # --- drawn marks ---

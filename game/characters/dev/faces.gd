@@ -3,7 +3,7 @@ extends "dev_stage.gd"
 
 const VISEMES: Array[int] = [10, 13, 14, 1, 2, 7, 11, 6]      # aa O U PP FF SS E CH
 const MOODS: Array[String] = ["happy", "angry", "alert", "weary", "focus", "doubt", "friendly", "calm"]
-const CAST: Array[String] = ["medical_female_01", "male_adult_12", "business_female_02", "medical_male_03", "construction_male_02", "female_adult_05", "security_male_01", "chef_female_01"]
+const CAST: Array[String] = ["medical_female_01", "male_adult_12", "business_female_02", "medical_male_03", "construction_male_03", "female_adult_05", "security_male_01", "chef_female_01"]
 const STEP := 0.42
 
 var talkers: Array[Character] = []

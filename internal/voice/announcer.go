@@ -11,63 +11,15 @@ import (
 // melody is how much of the rise and fall of the pitch is left: 1 is a person, 0 a machine.
 const melody = 0.3
 
-// announce flattens the pitch without a change of tempo or timbre (pitch-synchronous overlap and add).
+// announce flattens the pitch without a change of tempo or timbre.
 func announce(x []float32, rate int) []float32 {
-	marks, periods := pitchMarks(x, rate)
-	var voiced []float64
-	for _, p := range periods {
-		if p > 0 {
-			voiced = append(voiced, float64(p))
-		}
-	}
-	if len(voiced) < 8 {
+	p, ok := findPulses(x, rate)
+	if !ok {
 		return x
 	}
-	slices.Sort(voiced)
-	middle := voiced[len(voiced)/2]
-
-	out := make([]float32, len(x))
-	weight := make([]float32, len(x))
-	m := 0
-	for at := float64(marks[0]); at < float64(len(x)); {
-		for m+1 < len(marks) && math.Abs(float64(marks[m+1])-at) <= math.Abs(float64(marks[m])-at) {
-			m++
-		}
-		left, right := rate/200, rate/200
-		if m > 0 {
-			left = marks[m] - marks[m-1]
-		}
-		if m+1 < len(marks) {
-			right = marks[m+1] - marks[m]
-		}
-		to := int(at)
-		for i := -left; i < right; i++ {
-			from, dst := marks[m]+i, to+i
-			if from < 0 || from >= len(x) || dst < 0 || dst >= len(x) {
-				continue
-			}
-			span := right
-			if i < 0 {
-				span = left
-			}
-			w := float32(0.5 + 0.5*math.Cos(math.Pi*float64(i)/float64(span)))
-			out[dst] += w * x[from]
-			weight[dst] += w
-		}
-		if p := periods[m]; p > 0 {
-			at += middle * math.Pow(float64(p)/middle, melody)
-		} else {
-			at += float64(right)
-		}
-	}
-	for i, w := range weight {
-		if w > 0.05 {
-			out[i] /= max(w, 0.5)
-		} else {
-			out[i] = x[i]
-		}
-	}
-	return out
+	return p.respace(x, func(period float64) (float64, float32) {
+		return p.middle * math.Pow(period/p.middle, melody), 1
+	})
 }
 
 // pitchMarks finds the pulses of the voice. The period is 0 where there is no pitch; marks then are 5 ms apart.

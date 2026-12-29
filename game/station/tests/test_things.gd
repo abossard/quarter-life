@@ -157,8 +157,10 @@ func test_sleep_and_waking() -> String:
 	_tell("w1", {}, {"context_percent": 30, "state_since": Store.now_ms() - Settings.sleep_after * 1000.0 + 700.0})
 	var out := ""
 	if ws.is_asleep(): out = "too early"
-	# Nobody sends a message when somebody falls asleep.
-	await _wait(2.3)
+	# Nobody sends a message when somebody falls asleep. That goes by the real clock, and the clock of the tests runs ahead of it.
+	var end := Time.get_ticks_msec() + 20000
+	while not ws.is_asleep() and Time.get_ticks_msec() < end:
+		await get_tree().process_frame
 	if not ws.is_asleep(): out = "it never sleeps"
 	if ws.beacon.state != "off" or ws._plate.state != "asleep" or ws.screen.showing() != TerminalScreen.SAVER: out = "the beacon or the screen"
 	if (ws._things.thing("candle") as ContextCandle).burning: out = "the candle burns"

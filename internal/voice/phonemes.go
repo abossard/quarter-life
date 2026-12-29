@@ -124,7 +124,7 @@ func wordPhones(w string) string {
 		return letterNames[0]
 	}
 	plain := foldAccents(strings.ToLower(w))
-	if len(w) == 1 && w != "a" {
+	if len(w) == 1 && plain != "a" {
 		return spellPhones(plain)
 	}
 	if isCaps(w) && !capsWords[w] {
@@ -289,3 +289,59 @@ next:
 	}
 	return b.String()
 }
+
+// phones are the sounds of a respelled line in the mouth of one of the models.
+func (k *sounds) phones(text string) []phone {
+	ps := phonemes(text)
+	if k.british {
+		ps = british(ps)
+	}
+	return ps
+}
+
+// british turns the sounds of an American dictionary into those of southern England. The second voice model reads its
+// lines that way for everybody, whatever accent the speaker has.
+func british(ps []phone) []phone {
+	out := make([]phone, 0, len(ps)+8)
+	for i, p := range ps {
+		next, after := byte(0), byte(0) // the next sound, across a word but not across a pause
+		if i+1 < len(ps) {
+			next = ps[i+1].code
+		}
+		if next == pauseWord && i+2 < len(ps) {
+			after = ps[i+2].code
+		} else {
+			after = next
+		}
+		switch p.code {
+		case 'r': // only before a vowel; near, square and cure end in a schwa instead
+			switch {
+			case isVowelCode(after):
+				out = append(out, p)
+			case i > 0 && (ps[i-1].code == 'i' || ps[i-1].code == 'E' || ps[i-1].code == 'u'):
+				out = append(out, phone{code: 'x'})
+			}
+		case 'R': // nurse, letter
+			if p.stress {
+				out = append(out, phone{'^', true})
+			} else {
+				out = append(out, phone{code: 'x'})
+			}
+			if isVowelCode(after) {
+				out = append(out, phone{code: 'r'})
+			}
+		case 'o': // goat
+			out = append(out, phone{'x', p.stress}, phone{code: 'u'})
+		case 'A': // lot has round lips, start and father do not
+			if next != 'r' {
+				p.code = 'O'
+			}
+			out = append(out, p)
+		default:
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+func isVowelCode(c byte) bool { return c != 0 && strings.IndexByte("A@^xOWaEReiYoXuU", c) >= 0 }

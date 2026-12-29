@@ -6,6 +6,7 @@ signal closed()
 signal chosen(session: String, window: String)
 
 const Glass := preload("res://ui/glass.gd")
+const Words := preload("res://ui/words.gd")
 const KeyButton := preload("res://ui/panels/key_button.gd")
 
 const ROW_ROOM := 50.0
@@ -17,10 +18,11 @@ var here := ""                      ## session the person is in
 
 var _panel: PanelContainer
 var _filter := LineEdit.new()
+var _head: Label
 var _list := Control.new()
 var _section := Control.new()
 var _detail := Control.new()
-var _keys := HBoxContainer.new()
+var _keys := HFlowContainer.new()
 var _rows: Array[Dictionary] = []   ## {kind: "floor"|"room"|"desk", session, window, title, y, h, floor}
 var _floors: Array = []             ## [{title, sessions}]
 var _at := 0
@@ -37,10 +39,6 @@ func _ready() -> void:
 	theme = Glass.theme()
 	_panel = Glass.panel(30, Glass.DIM, 30)
 	_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_panel.offset_left = 44
-	_panel.offset_right = -44
-	_panel.offset_top = 44
-	_panel.offset_bottom = -44
 	add_child(_panel)
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 16)
@@ -48,8 +46,8 @@ func _ready() -> void:
 	var head := HBoxContainer.new()
 	head.add_theme_constant_override("separation", 26)
 	box.add_child(head)
-	var title := Glass.label("KEEP DIRECTORY", 42, Glass.ORANGE, Glass.wide(Glass.RAJ_BOLD, 2))
-	head.add_child(title)
+	_head = Glass.label("KEEP DIRECTORY", 42, Glass.ORANGE, Glass.wide(Glass.RAJ_BOLD, 2))
+	head.add_child(_head)
 	_filter.placeholder_text = " Type a name, a room, a state"
 	_filter.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_filter.context_menu_enabled = false
@@ -75,17 +73,29 @@ func _ready() -> void:
 	_detail.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_detail.draw.connect(_draw_detail)
 	body.add_child(_detail)
-	_keys.add_theme_constant_override("separation", 26)
+	_keys.add_theme_constant_override("h_separation", 26)
 	box.add_child(_keys)
-	_keys.add_child(KeyButton.create("ENTER", "WALK THERE", _go))
+	_keys.add_child(KeyButton.create(Settings.key_label(KEY_ENTER), "WALK THERE", _go))
 	_keys.add_child(KeyButton.create("UP / DOWN", "CHOOSE", Callable(), Glass.DIM))
 	_keys.add_child(KeyButton.create("ESC", "CLOSE", close, Glass.DIM))
 	Bus.world_changed.connect(func(_w: Dictionary) -> void:
 		if visible:
-			_rebuild())
+			_rebuild(_rows[_at] if _at < _rows.size() else {}))
 	visible = false
 
+## Large text on a small glass: the list stays, the drawing and the sheet beside it go.
+func _lay_out() -> void:
+	var edge := 44.0 if size.x > 1240.0 and size.y > 700.0 else 14.0
+	_panel.offset_left = edge
+	_panel.offset_right = -edge
+	_panel.offset_top = edge
+	_panel.offset_bottom = -edge
+	_section.visible = size.x > 1240.0
+	_detail.visible = size.x > 1000.0
+	_head.visible = size.x > 1000.0
+
 func open(opened_by := KEY_NONE) -> void:
+	_lay_out()
 	_opening_key = opened_by
 	_filter.text = ""
 	_at = 0
@@ -123,7 +133,8 @@ static func floors_of(from: Level) -> Array:
 		by[name]["sessions"].append(s["id"])
 	return by.values()
 
-func _rebuild() -> void:
+## stay: the row that keeps the choice, wherever it is now. A desk that is gone leaves it to its room.
+func _rebuild(stay := {}) -> void:
 	_floors = floors_of(level)
 	_rows.clear()
 	var y := 0.0
@@ -153,7 +164,12 @@ func _rebuild() -> void:
 				y += ROW_DESK
 			y += 8
 	_height = y
-	if needle != "":
+	var kept := _row_of(stay)
+	if kept >= 0:
+		_at = kept
+		# The list moves round the choice and not the choice over the glass.
+		_scroll_goal += _rows[kept]["y"] - float(stay["y"])
+	elif needle != "":
 		_at = 0
 		for i in _rows.size():
 			if _rows[i]["kind"] == "desk" or (_rows[i]["kind"] == "room" and _match(needle, [_rows[i]["title"]])):
@@ -164,6 +180,15 @@ func _rebuild() -> void:
 		_move(1)
 	_reveal()
 	_scroll = _scroll_goal
+
+func _row_of(was: Dictionary) -> int:
+	var room := -1
+	for i in _rows.size() if not was.is_empty() else 0:
+		if _rows[i]["kind"] == was["kind"] and (_rows[i]["window"] == was["window"] if was["kind"] == "desk" else _rows[i]["session"] == was["session"]):
+			return i
+		if _rows[i]["kind"] == "room" and _rows[i]["session"] == was["session"]:
+			room = i
+	return room
 
 static func _match(needle: String, words: Array) -> bool:
 	if needle == "":
@@ -178,7 +203,7 @@ static func _words(w: Dictionary) -> Array:
 	var out: Array = [w.get("title", ""), _running(w).get("name", "")]
 	var a: Variant = w.get("agent")
 	if a is Dictionary:
-		out.append_array([a.get("name", ""), a.get("harness_label", ""), Palette.state_label(a.get("state", "")), a.get("state", ""), a.get("message", ""), a.get("now", "")])
+		out.append_array([a.get("name", ""), a.get("display_name", ""), a.get("title", ""), a.get("pronouns", ""), "asleep" if People.is_asleep(a) else "", a.get("harness_label", ""), Palette.state_label(a.get("state", "")), a.get("state", ""), a.get("message", ""), a.get("now", "")])
 	return out
 
 static func _rank(w: Dictionary) -> int:
@@ -327,29 +352,38 @@ func _draw_room(r: Dictionary, y: float, w: float) -> void:
 			var n := str(counts[st])
 			x2 -= Glass.measure(Glass.RAJ_BOLD, n, 24)
 			Glass.text(_list, Glass.RAJ_BOLD, Vector2(x2, y + 33), n, 24, Palette.state_color(st).lerp(Color.WHITE, 0.15))
-			x2 -= 13
-			_list.draw_circle(Vector2(x2, y + 25), 6, Palette.state_color(st), true, -1.0, true)
-			x2 -= 18
+			x2 -= 14
+			Glass.state_mark(_list, Vector2(x2, y + 25), 8.0, st)
+			x2 -= 20
 
 func _draw_desk(r: Dictionary, y: float, w: float) -> void:
 	var win := Store.window(r["window"])
 	var a := Store.agent(r["window"])
 	var on := Glass.PALE if not a.is_empty() else Color(0.85, 0.75, 0.62, 0.62)
 	var x := 46.0
+	var state := Glass.shown_state(a)
 	if a.is_empty():
 		_list.draw_rect(Rect2(x - 6, y + 12, 11, 11), Glass.DIM if win.get("kind", "") == "process" else Glass.FAINT, win.get("kind", "") == "process", -1.0 if win.get("kind", "") == "process" else 1.5)
 	else:
-		_list.draw_circle(Vector2(x, y + 17), 6, Palette.state_color(a["state"]), true, -1.0, true)
-		if a["state"] == "needs_input":
-			_list.draw_arc(Vector2(x, y + 17), 9.0 + 3.0 * sin(_time * 6.0), 0, TAU, 24, Palette.state_color(a["state"]), 1.6, true)
-	var col := w * 0.36
-	Glass.text(_list, Glass.RAJ_BOLD if not a.is_empty() else Glass.RAJ, Vector2(x + 20, y + 25), Glass.fit(Glass.RAJ_BOLD, r["title"], 24, col - x - 34), 24, on)
+		Glass.state_mark(_list, Vector2(x, y + 17), 8.5, state)
+	var col := w * (0.40 if w > 760.0 else 0.56)
+	var name_font: Font = Glass.RAJ_BOLD if not a.is_empty() else Glass.RAJ
+	var real := Words.real_name(r["window"])
+	var name := Glass.fit(name_font, r["title"], 24, (col - x - 34) * (0.66 if real != "" else 1.0))
+	Glass.text(_list, name_font, Vector2(x + 20, y + 25), name, 24, on)
+	if real != "":
+		var nx := x + 29 + Glass.measure(name_font, name, 24)
+		Glass.text(_list, Glass.MONO, Vector2(nx, y + 24), Glass.fit(Glass.MONO, real, 15, col - nx - 8), 15, Glass.DIM)
 	var kind := str(a.get("harness_label", "")) if not a.is_empty() else ("machine" if win.get("kind", "") == "process" else "empty desk")
+	if w <= 760.0:
+		var word := Glass.state_label(state) if not a.is_empty() else kind.to_upper()
+		Glass.text(_list, Glass.RAJ_BOLD, Vector2(col, y + 25), Glass.fit(Glass.RAJ_BOLD, word, 20, w - col - 8), 20, Glass.state_color(state).lerp(Color.WHITE, 0.15) if not a.is_empty() else Glass.DIM)
+		return
 	Glass.text(_list, Glass.RAJ, Vector2(col, y + 25), Glass.fit(Glass.RAJ, kind, 21, 112), 21, Glass.DIM if not a.is_empty() else Glass.fade(Glass.DIM, 0.75))
 	if a.is_empty():
 		return
 	var what := str(a.get("message", "")) if str(a.get("message", "")) != "" else str(a.get("now", ""))
-	Glass.text(_list, Glass.RAJ_BOLD, Vector2(col + 120, y + 25), Palette.state_label(a["state"]), 20, Palette.state_color(a["state"]).lerp(Color.WHITE, 0.15))
+	Glass.text(_list, Glass.RAJ_BOLD, Vector2(col + 120, y + 25), Glass.state_label(state), 20, Glass.state_color(state).lerp(Color.WHITE, 0.15))
 	Glass.text(_list, Glass.RAJ, Vector2(col + 222, y + 25), Glass.fit(Glass.RAJ, what, 22, w - col - 232), 22, Glass.fade(Glass.PALE, 0.8))
 
 ## The keep cut open: a tower with one storey for each floor, a window for each room, a light for each person.
@@ -379,7 +413,7 @@ func _draw_section() -> void:
 		_section.draw_rect(Rect2(x + k * (w / 8) + 3, top - 12, w / 8 - 10, 12), Glass.fade(line, 0.7), false, 1.4)
 	var mast := Vector2(x + w / 2, top - 12)
 	_section.draw_line(mast, mast - Vector2(0, 52), line, 1.5, true)
-	var wave := sin(_time * 3.0) * 4.0
+	var wave := 0.0 if Settings.calm else sin(_time * 3.0) * 4.0
 	_section.draw_colored_polygon(PackedVector2Array([mast - Vector2(0, 52), mast + Vector2(38, -46 + wave), mast + Vector2(34, -38 + wave), mast + Vector2(38, -30 + wave), mast - Vector2(0, 30)]), Glass.ORANGE)
 	for f in n:
 		var y := ground - (f + 1) * h
@@ -409,7 +443,7 @@ func _draw_cell(r: Rect2, id: String, chosen_one: bool) -> void:
 			_section.draw_circle(at, 4.5, Color(0, 0, 0, 0.7), true, -1.0, true)
 			_section.draw_circle(at, 3.6, Palette.state_color(people[i]["agent"].get("state", "")), true, -1.0, true)
 	if id == here:
-		var tip := Vector2(r.get_center().x, r.position.y + 14 + sin(_time * 4.0) * 2.0)
+		var tip := Vector2(r.get_center().x, r.position.y + 14 + (0.0 if Settings.calm else sin(_time * 4.0) * 2.0))
 		_section.draw_colored_polygon(PackedVector2Array([tip, tip + Vector2(-7, -11), tip + Vector2(7, -11)]), Color.WHITE)
 
 func _draw_detail() -> void:
@@ -436,13 +470,17 @@ func _draw_detail() -> void:
 			["SPACE", str(s.get("space", ""))], ["HOST", str(s.get("host", ""))],
 			["YOU ARE", "attached" if s.get("attached", false) else "not attached in TUIOS"]]
 	elif not a.is_empty():
-		var c := Palette.state_color(a["state"])
-		Glass.text(_detail, Glass.RAJ_BOLD, Vector2(x, y), Palette.state_label(a["state"]) + ("  " + Glass.ago(float(a.get("state_since", 0)))), 24, c.lerp(Color.WHITE, 0.15))
+		var state := Glass.shown_state(a)
+		var c := Glass.state_color(state)
+		Glass.state_mark(_detail, Vector2(x + 9, y - 8), 9.0, state, c.lerp(Color.WHITE, 0.15))
+		Glass.text(_detail, Glass.RAJ_BOLD, Vector2(x + 28, y), Glass.state_label(state) + ("  " + Glass.ago(float(a.get("state_since", 0)))), 24, c.lerp(Color.WHITE, 0.15))
 		_detail.draw_rect(Rect2(x, y + 14, 60, 4), c)
 		var ctx := int(a.get("context_percent", -1))
 		var unread := int(a.get("unread", 0))
-		lines = [["WITH", ("%s  %s" % [a.get("harness_label", ""), a.get("model", "")]).strip_edges()], ["ROOM", str(s.get("label", ""))],
+		var life := "  ·  ".join(Array([str(a.get("pronouns", "")), Words.age(a)]).filter(func(p: String) -> bool: return p != ""))
+		lines = [["TITLE", Words.title_of(r["window"])], ["IN TUIOS", str(a.get("name", ""))], ["ABOUT", life], ["WITH", ("%s  %s" % [a.get("harness_label", ""), a.get("model", "")]).strip_edges()], ["ROOM", str(s.get("label", ""))],
 			["NOW", str(a.get("now", ""))], ["SAYS", str(a.get("message", ""))], ["CONTEXT", "%d%%" % ctx if ctx >= 0 else ""],
+			["HELD", Words.hold_of(r["window"])],
 			["QUEUE", str(int(a.get("queued", 0)))], ["MAIL", "%d unread" % unread if unread > 0 else ""]]
 		if Store.prompts.has(r["window"]):
 			lines.append(["ASKS", str(Store.prompts[r["window"]].get("summary", ""))])
@@ -451,10 +489,10 @@ func _draw_detail() -> void:
 		lines = [["RUNS", str(_running(win).get("cmdline", "")) if win.get("kind", "") == "process" else ""], ["ROOM", str(s.get("label", ""))], ["FOLDER", str(win.get("cwd", ""))]]
 	y += 54
 	for l: Array in lines:
-		if str(l[1]).strip_edges() == "":
+		if str(l[1]).strip_edges() == "" or y > _detail.size.y - 40.0:
 			continue
 		Glass.text(_detail, Glass.RAJ_BOLD, Vector2(x, y), l[0], 19, Glass.DIM)
-		var mono: bool = l[0] in ["NOW", "FOLDER", "RUNS", "ASKS"]
+		var mono: bool = l[0] in ["NOW", "FOLDER", "RUNS", "ASKS", "IN TUIOS"]
 		var font: Font = Glass.MONO if mono else Glass.RAJ
 		var size := 17 if mono else 24
 		_detail.draw_multiline_string(font, Vector2(x, y + 25), Glass.one_line(l[1]), Glass.LEFT, inner, size, 2, Glass.PALE)

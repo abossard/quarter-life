@@ -9,6 +9,8 @@ signal world_changed(world: Dictionary)
 signal session_added(session: Dictionary)
 signal session_removed(session_id: String)
 signal session_changed(session: Dictionary)
+## A window that moves to another session is removed from the one and added to the other. Store.windows has it all the time:
+## ask there before you throw something away.
 signal window_added(window: Dictionary)
 signal window_removed(window_id: String, session_id: String)
 signal window_changed(window: Dictionary)

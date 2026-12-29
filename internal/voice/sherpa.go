@@ -5,6 +5,7 @@ package voice
 import (
 	"errors"
 	"path/filepath"
+	"strings"
 
 	sherpa "github.com/k2-fsa/sherpa-onnx-go/sherpa_onnx"
 )
@@ -18,21 +19,25 @@ type piper struct {
 	rate int
 }
 
+// newPiper opens the voice model that is in dir.
 func newPiper(dir string, threads int) (synth, error) {
+	name := strings.TrimPrefix(filepath.Base(dir), "vits-piper-") + ".onnx"
 	tts := sherpa.NewOfflineTts(&sherpa.OfflineTtsConfig{
 		Model: sherpa.OfflineTtsModelConfig{
 			Vits: sherpa.OfflineTtsVitsModelConfig{
-				Model:       filepath.Join(dir, "en_US-libritts_r-medium.onnx"),
+				Model:       filepath.Join(dir, name),
 				Tokens:      filepath.Join(dir, "tokens.txt"),
 				DataDir:     filepath.Join(dir, "espeak-ng-data"),
-				NoiseScale:  0.333, // the values that the model was published with
+				NoiseScale:  0.333, // the values that both models were published with
 				NoiseScaleW: 0.333,
 				LengthScale: 1,
 			},
 			NumThreads: threads,
 			Provider:   "cpu",
 		},
-		MaxNumSentences: 1,
+		// One at a time, each sentence of "Approve it. My tests are green." would begin with a sound that the model swallows.
+		// A phrase only has several if they are short, so memory is no concern.
+		MaxNumSentences: 16,
 		SilenceScale:    1,
 	})
 	if tts == nil {

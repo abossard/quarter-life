@@ -54,14 +54,15 @@ type Live struct {
 	report  func(string) // tells the person who started the bridge
 
 	// Only the goroutine of Run uses these.
-	facts    facts
-	cast     *cast
-	cursors  map[string]uint64 // last mail told, by session name
-	mailBase uint64
-	items    map[string][]tuios.Attention // open Inbox items, by window id as in the game
-	peeked   map[string]time.Time
-	ownPane  string          // the manager's
-	unread   map[string]bool // sessions, by name, whose windows the daemon refused to list
+	facts     facts
+	cast      *cast
+	letters   map[string]letterbox         // by session id, also of those that are gone: they may come back
+	mailKnown bool                         // the mail that was there at first is known
+	mailFrom  int64                        // what was sent before that is old
+	items     map[string][]tuios.Attention // open Inbox items, by window id as in the game
+	peeked    map[string]time.Time
+	ownPane   string          // the manager's
+	unread    map[string]bool // sessions, by name, whose windows the daemon refused to list
 
 	out       sync.Mutex // guards what follows, and the order of what the game hears
 	sink      func(Message)
@@ -78,7 +79,7 @@ type Live struct {
 // dirty is what has to be asked again.
 type dirty struct {
 	everything bool
-	baseline   bool // take the mail that is there as old
+	baseline   bool // the daemon may be a new one
 	sessions   bool
 	agents     bool
 	inbox      bool
@@ -108,7 +109,7 @@ func New(socket string, roster Roster, past Past) *Live {
 	l := &Live{
 		client: tuios.New(socket), link: tuios.NewLink(socket), dirty: newDirty(), stirred: map[string]int{}, wake: make(chan struct{}, 1),
 		report: func(string) {}, unread: map[string]bool{}, refusals: map[string]bool{},
-		typing: make(chan keystrokes, 256), keeper: nobody{}, cursors: map[string]uint64{},
+		typing: make(chan keystrokes, 256), keeper: nobody{}, letters: map[string]letterbox{},
 		items: map[string][]tuios.Attention{}, peeked: map[string]time.Time{}, prompts: map[string]*openPrompt{},
 		sent:  []Session{},
 		facts: facts{info: map[string]tuios.SessionInfo{}, windows: map[string][]tuios.Window{}, sizes: map[string][2]int{}, commands: map[string]Command{}, recording: map[string]bool{}},
@@ -473,8 +474,20 @@ func (l *Live) refresh(ctx context.Context, d dirty) error {
 			l.refused("list-sessions", err)
 			return err
 		}
+		was := map[string]string{}
+		for _, s := range f.sessions {
+			was[s.Name] = s.ID
+		}
 		f.sessions = out.Sessions
 		l.forgetSessions()
+		for _, s := range f.sessions {
+			if was[s.Name] != s.ID {
+				// What is known under this name is of another session, and an event may have given this one its old name.
+				delete(f.windows, s.Name)
+				delete(f.info, s.Name)
+				d.mail[s.Name] = true
+			}
+		}
 	}
 	if d.recording != nil {
 		f.recording = d.recording
@@ -600,7 +613,6 @@ func (l *Live) forgetSessions() {
 	gone := func(name string) bool { return !live[name] }
 	maps.DeleteFunc(l.facts.windows, func(name string, _ []tuios.Window) bool { return gone(name) })
 	maps.DeleteFunc(l.facts.info, func(name string, _ tuios.SessionInfo) bool { return gone(name) })
-	maps.DeleteFunc(l.cursors, func(name string, _ uint64) bool { return gone(name) })
 	maps.DeleteFunc(l.unread, func(name string, _ bool) bool { return gone(name) })
 }
 

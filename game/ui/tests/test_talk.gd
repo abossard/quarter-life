@@ -210,3 +210,50 @@ func test_a_recording_that_you_called_off_does_not_complain_later() -> String:
 	if not after_cancel.is_empty(): return "it complains about a cancelled recording: %s" % [after_cancel]
 	if panel != "TUIOS did not answer in time." or not twice.is_empty(): return "a failure is not told once, in the panel: '%s', %s" % [panel, twice]
 	return "" if others == ["No answer yet."] else "other failures are lost: %s" % [others]
+
+## The clock sent the words while somebody was about to correct them.
+func test_a_correction_that_comes_too_late_goes_nowhere() -> String:
+	set_up()
+	var req := _record()
+	key(KEY_V, false)
+	Bus.transcript_ready.emit(req, "ship it", "")
+	pass_time(hud.talk, hud.talk.REVIEW + 0.1)
+	var said := net.all("say").size()
+	var before := net.calls.size()
+	var light := player.flashlight.visible
+	for c in "to staging, and only after lunch. every test first, buddy":
+		type_words(c)
+		hud.quiet._process(0.7)
+	var out := "" if hud.mode == "play" and net.calls.size() == before and player.flashlight.visible == light and not player.crowbar.drawn else "the correction went to the game: %s, %s" % [hud.mode, net.calls.slice(before)]
+	if not hud.toasts._list.any(func(t: Dictionary) -> bool: return "do nothing" in str(t)): out = "nobody says that the keys do nothing"
+	hud.quiet._process(1.1)
+	tap(KEY_T)
+	if hud.mode != "talk": out = "the keys stay dead"
+	tear_down()
+	return out if said == 1 else "the clock sent %d" % said
+
+## Another app takes the keyboard in the middle of a sentence, or the recording is full.
+func test_half_a_sentence_waits_for_enter() -> String:
+	for how: String in ["another app", "too long"]:
+		set_up()
+		var req := _record(0.8 if how == "another app" else 61.0)
+		if how == "another app": hud.notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
+		else: pass_time(hud.talk, 0.1)
+		var asked := net.all("voice_end")
+		Bus.transcript_ready.emit(req, "delete the old migration and", "")
+		pass_time(hud.talk, 9.0)
+		var out := ""
+		if asked != [["voice_end", req, "transcribe"]]: out = "voice_end %s" % [asked]
+		if not net.all("say").is_empty() or hud.talk.state != "editing": out = "it went out: %s" % [net.all("say")]
+		if not "cut off" in hud.talk._note.text: out = "it does not say so: %s" % hud.talk._note.text
+		tap(KEY_ENTER)
+		if out == "" and net.all("say").size() != 1: out = "ENTER does not send it"
+		# The next one is whole again.
+		req = _record()
+		key(KEY_V, false)
+		Bus.transcript_ready.emit(req, "ship it", "")
+		pass_time(hud.talk, hud.talk.REVIEW + 0.1)
+		if out == "" and net.all("say").size() != 2: out = "the next one waits, too"
+		tear_down()
+		if out != "": return "%s: %s" % [how, out]
+	return ""
