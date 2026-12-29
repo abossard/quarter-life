@@ -1,0 +1,976 @@
+{
+ "timeline": [
+  {
+   "t": 0.0,
+   "msg": {
+    "type": "hello",
+    "v": 1,
+    "bridge": "fixture",
+    "tuios": {
+     "connected": true,
+     "version": "fixture",
+     "human": true
+    },
+    "voice": {
+     "tts": true,
+     "stt": true,
+     "engine": "fixture"
+    },
+    "demo": true
+   }
+  },
+  {
+   "t": 0.0,
+   "msg": {
+    "type": "world",
+    "rev": 1,
+    "sessions": [
+     {
+      "id": "s-api",
+      "name": "castle-api",
+      "label": "Castle API",
+      "space": "payments",
+      "host": "",
+      "accent": "#4FC3F7",
+      "rank": 1,
+      "dir": "castle-api",
+      "created": 0,
+      "attached": true,
+      "workspaces": [
+       {
+        "n": 1,
+        "name": "build"
+       },
+       {
+        "n": 2,
+        "name": "ship"
+       }
+      ],
+      "windows": [
+       {
+        "id": "w-builder",
+        "session": "s-api",
+        "title": "builder",
+        "workspace": 1,
+        "cwd": "/home/me/src/api",
+        "kind": "agent",
+        "cols": 100,
+        "rows": 30,
+        "focused": false,
+        "exited": false,
+        "process": {
+         "name": "bash",
+         "cmdline": "bash",
+         "pid": 4009
+        },
+        "agent": {
+         "name": "builder",
+         "harness": "claude-code",
+         "harness_label": "Claude Code",
+         "state": "working",
+         "state_since": 0,
+         "message": "adding retry with backoff",
+         "blocked_by": "",
+         "needs_you": false,
+         "unread": 0,
+         "queued": 0,
+         "finished_unread": false,
+         "subagents": [
+          {
+           "id": "a1",
+           "name": "explorer",
+           "state": "working"
+          },
+          {
+           "id": "a2",
+           "name": "test runner",
+           "state": "working"
+          }
+         ],
+         "model": "opus",
+         "context_percent": 42,
+         "now": "Bash go test ./internal/http/...",
+         "avatar": "medical_male_01",
+         "voice": 217
+        }
+       },
+       {
+        "id": "w-reviewer",
+        "session": "s-api",
+        "title": "reviewer",
+        "workspace": 1,
+        "cwd": "/home/me/src/api",
+        "kind": "agent",
+        "cols": 100,
+        "rows": 30,
+        "focused": false,
+        "exited": false,
+        "process": {
+         "name": "bash",
+         "cmdline": "bash",
+         "pid": 4010
+        },
+        "agent": {
+         "name": "reviewer",
+         "harness": "claude-code",
+         "harness_label": "Claude Code",
+         "state": "idle",
+         "state_since": 0,
+         "message": "",
+         "blocked_by": "",
+         "needs_you": false,
+         "unread": 0,
+         "queued": 0,
+         "finished_unread": false,
+         "subagents": [],
+         "model": "sonnet",
+         "context_percent": 18,
+         "now": "",
+         "avatar": "medical_female_02",
+         "voice": 31
+        }
+       },
+       {
+        "id": "w-deploy",
+        "session": "s-api",
+        "title": "deploy",
+        "workspace": 2,
+        "cwd": "/home/me/src/api",
+        "kind": "agent",
+        "cols": 100,
+        "rows": 30,
+        "focused": false,
+        "exited": false,
+        "process": {
+         "name": "bash",
+         "cmdline": "bash",
+         "pid": 4008
+        },
+        "agent": {
+         "name": "deploy",
+         "harness": "claude-code",
+         "harness_label": "Claude Code",
+         "state": "working",
+         "state_since": 0,
+         "message": "make deploy ENV=staging",
+         "blocked_by": "",
+         "needs_you": false,
+         "unread": 0,
+         "queued": 0,
+         "finished_unread": false,
+         "subagents": [],
+         "model": "opus",
+         "context_percent": 63,
+         "now": "",
+         "avatar": "medical_male_03",
+         "voice": 402
+        }
+       },
+       {
+        "id": "w-tests",
+        "session": "s-api",
+        "title": "tests",
+        "workspace": 2,
+        "cwd": "/home/me/src/api",
+        "kind": "process",
+        "cols": 100,
+        "rows": 30,
+        "focused": false,
+        "exited": false,
+        "process": {
+         "name": "go",
+         "cmdline": "go",
+         "pid": 4007
+        },
+        "agent": null
+       },
+       {
+        "id": "w-shell",
+        "session": "s-api",
+        "title": "me@keep: ~/src",
+        "workspace": 2,
+        "cwd": "/home/me/src/api",
+        "kind": "shell",
+        "cols": 100,
+        "rows": 30,
+        "focused": false,
+        "exited": false,
+        "process": {
+         "name": "bash",
+         "cmdline": "bash",
+         "pid": 4007
+        },
+        "agent": null
+       }
+      ]
+     },
+     {
+      "id": "s-front",
+      "name": "frontend",
+      "label": "Frontend",
+      "space": "payments",
+      "host": "",
+      "accent": "#FF6FB5",
+      "rank": 2,
+      "dir": "frontend",
+      "created": 0,
+      "attached": false,
+      "workspaces": [],
+      "windows": [
+       {
+        "id": "w-codex",
+        "session": "s-front",
+        "title": "settings page",
+        "workspace": 1,
+        "cwd": "/home/me/src/front",
+        "kind": "agent",
+        "cols": 100,
+        "rows": 30,
+        "focused": false,
+        "exited": false,
+        "process": {
+         "name": "bash",
+         "cmdline": "bash",
+         "pid": 4007
+        },
+        "agent": {
+         "name": "settings page",
+         "harness": "codex",
+         "harness_label": "Codex",
+         "state": "working",
+         "state_since": 0,
+         "message": "porting settings.tsx",
+         "blocked_by": "",
+         "needs_you": false,
+         "unread": 0,
+         "queued": 0,
+         "finished_unread": false,
+         "subagents": [],
+         "model": "",
+         "context_percent": 55,
+         "now": "Edit src/settings.tsx",
+         "avatar": "construction_male_03",
+         "voice": 118
+        }
+       },
+       {
+        "id": "w-gemini",
+        "session": "s-front",
+        "title": "contrast",
+        "workspace": 1,
+        "cwd": "/home/me/src/front",
+        "kind": "agent",
+        "cols": 100,
+        "rows": 30,
+        "focused": false,
+        "exited": false,
+        "process": {
+         "name": "bash",
+         "cmdline": "bash",
+         "pid": 4008
+        },
+        "agent": {
+         "name": "contrast",
+         "harness": "gemini-cli",
+         "harness_label": "Gemini CLI",
+         "state": "errored",
+         "state_since": 0,
+         "message": "quota exceeded",
+         "blocked_by": "",
+         "needs_you": true,
+         "unread": 0,
+         "queued": 0,
+         "finished_unread": false,
+         "subagents": [],
+         "model": "",
+         "context_percent": -1,
+         "now": "",
+         "avatar": "pilot_female_01",
+         "voice": 77
+        }
+       },
+       {
+        "id": "w-vite",
+        "session": "s-front",
+        "title": "vite",
+        "workspace": 1,
+        "cwd": "/home/me/src/front",
+        "kind": "process",
+        "cols": 100,
+        "rows": 30,
+        "focused": false,
+        "exited": false,
+        "process": {
+         "name": "vite",
+         "cmdline": "vite",
+         "pid": 4006
+        },
+        "agent": null
+       }
+      ]
+     },
+     {
+      "id": "s-docs",
+      "name": "docs",
+      "label": "Docs",
+      "space": "payments",
+      "host": "",
+      "accent": "#C6E377",
+      "rank": 3,
+      "dir": "docs",
+      "created": 0,
+      "attached": false,
+      "workspaces": [],
+      "windows": [
+       {
+        "id": "w-writer",
+        "session": "s-docs",
+        "title": "writer",
+        "workspace": 1,
+        "cwd": "/home/me/src/docs",
+        "kind": "agent",
+        "cols": 100,
+        "rows": 30,
+        "focused": false,
+        "exited": false,
+        "process": {
+         "name": "bash",
+         "cmdline": "bash",
+         "pid": 4008
+        },
+        "agent": {
+         "name": "writer",
+         "harness": "claude-code",
+         "harness_label": "Claude Code",
+         "state": "done",
+         "state_since": 0,
+         "message": "guide is written",
+         "blocked_by": "",
+         "needs_you": false,
+         "unread": 0,
+         "queued": 0,
+         "finished_unread": true,
+         "subagents": [],
+         "model": "",
+         "context_percent": -1,
+         "now": "",
+         "avatar": "medical_female_01",
+         "voice": 12,
+         "completion": 1
+        }
+       },
+       {
+        "id": "w-docs-sh",
+        "session": "s-docs",
+        "title": "~/src/docs",
+        "workspace": 1,
+        "cwd": "/home/me/src/docs",
+        "kind": "shell",
+        "cols": 100,
+        "rows": 30,
+        "focused": false,
+        "exited": false,
+        "process": {
+         "name": "bash",
+         "cmdline": "bash",
+         "pid": 4009
+        },
+        "agent": null
+       }
+      ]
+     },
+     {
+      "id": "s-infra",
+      "name": "infra",
+      "label": "Infra",
+      "space": "platform",
+      "host": "",
+      "accent": "#FFB347",
+      "rank": 4,
+      "dir": "infra",
+      "created": 0,
+      "attached": false,
+      "workspaces": [],
+      "windows": [
+       {
+        "id": "w-terra",
+        "session": "s-infra",
+        "title": "terraform",
+        "workspace": 1,
+        "cwd": "/home/me/src/infra",
+        "kind": "agent",
+        "cols": 100,
+        "rows": 30,
+        "focused": false,
+        "exited": false,
+        "process": {
+         "name": "bash",
+         "cmdline": "bash",
+         "pid": 4007
+        },
+        "agent": {
+         "name": "terraform",
+         "harness": "opencode",
+         "harness_label": "opencode",
+         "state": "working",
+         "state_since": 0,
+         "message": "planning the VPC move",
+         "blocked_by": "",
+         "needs_you": false,
+         "unread": 0,
+         "queued": 0,
+         "finished_unread": false,
+         "subagents": [],
+         "model": "",
+         "context_percent": 71,
+         "now": "",
+         "avatar": "male_adult_12",
+         "voice": 300
+        }
+       },
+       {
+        "id": "w-htop",
+        "session": "s-infra",
+        "title": "htop",
+        "workspace": 1,
+        "cwd": "/home/me/src/infra",
+        "kind": "process",
+        "cols": 100,
+        "rows": 30,
+        "focused": false,
+        "exited": false,
+        "process": {
+         "name": "htop",
+         "cmdline": "htop",
+         "pid": 4006
+        },
+        "agent": null
+       },
+       {
+        "id": "w-logs",
+        "session": "s-infra",
+        "title": "journal",
+        "workspace": 1,
+        "cwd": "/home/me/src/infra",
+        "kind": "process",
+        "cols": 100,
+        "rows": 30,
+        "focused": false,
+        "exited": false,
+        "process": {
+         "name": "journalctl",
+         "cmdline": "journalctl",
+         "pid": 4006
+        },
+        "agent": null
+       }
+      ]
+     },
+     {
+      "id": "s-research",
+      "name": "research",
+      "label": "Research",
+      "space": "platform",
+      "host": "",
+      "accent": "#B388FF",
+      "rank": 5,
+      "dir": "research",
+      "created": 0,
+      "attached": false,
+      "workspaces": [],
+      "windows": [
+       {
+        "id": "w-paper",
+        "session": "s-research",
+        "title": "paper",
+        "workspace": 1,
+        "cwd": "/home/me/src/research",
+        "kind": "agent",
+        "cols": 100,
+        "rows": 30,
+        "focused": false,
+        "exited": false,
+        "process": {
+         "name": "bash",
+         "cmdline": "bash",
+         "pid": 4007
+        },
+        "agent": {
+         "name": "paper",
+         "harness": "claude-code",
+         "harness_label": "Claude Code",
+         "state": "limit_reached",
+         "state_since": 0,
+         "message": "limit resets 11:10am",
+         "blocked_by": "",
+         "needs_you": false,
+         "unread": 0,
+         "queued": 0,
+         "finished_unread": false,
+         "subagents": [],
+         "model": "",
+         "context_percent": -1,
+         "now": "",
+         "avatar": "business_female_02",
+         "voice": 45
+        }
+       },
+       {
+        "id": "w-bench",
+        "session": "s-research",
+        "title": "bench",
+        "workspace": 1,
+        "cwd": "/home/me/src/research",
+        "kind": "agent",
+        "cols": 100,
+        "rows": 30,
+        "focused": false,
+        "exited": false,
+        "process": {
+         "name": "bash",
+         "cmdline": "bash",
+         "pid": 4007
+        },
+        "agent": {
+         "name": "bench",
+         "harness": "codex",
+         "harness_label": "Codex",
+         "state": "working",
+         "state_since": 0,
+         "message": "sweeping batch sizes",
+         "blocked_by": "",
+         "needs_you": false,
+         "unread": 0,
+         "queued": 0,
+         "finished_unread": false,
+         "subagents": [],
+         "model": "",
+         "context_percent": 30,
+         "now": "",
+         "avatar": "construction_female_01",
+         "voice": 88
+        }
+       },
+       {
+        "id": "w-notes",
+        "session": "s-research",
+        "title": "notes",
+        "workspace": 1,
+        "cwd": "/home/me/src/research",
+        "kind": "agent",
+        "cols": 100,
+        "rows": 30,
+        "focused": false,
+        "exited": false,
+        "process": {
+         "name": "bash",
+         "cmdline": "bash",
+         "pid": 4007
+        },
+        "agent": {
+         "name": "notes",
+         "harness": "crush",
+         "harness_label": "Crush",
+         "state": "unknown",
+         "state_since": 0,
+         "message": "",
+         "blocked_by": "",
+         "needs_you": false,
+         "unread": 0,
+         "queued": 0,
+         "finished_unread": false,
+         "subagents": [],
+         "model": "",
+         "context_percent": -1,
+         "now": "",
+         "avatar": "security_male_01",
+         "voice": 150
+        }
+       }
+      ]
+     },
+     {
+      "id": "s-dot",
+      "name": "dotfiles",
+      "label": "dotfiles",
+      "space": "",
+      "host": "",
+      "accent": "#80CBC4",
+      "rank": 6,
+      "dir": "dotfiles",
+      "created": 0,
+      "attached": false,
+      "workspaces": [],
+      "windows": [
+       {
+        "id": "w-dot",
+        "session": "s-dot",
+        "title": "nvim",
+        "workspace": 1,
+        "cwd": "/home/me/src/dot",
+        "kind": "process",
+        "cols": 100,
+        "rows": 30,
+        "focused": false,
+        "exited": false,
+        "process": {
+         "name": "nvim",
+         "cmdline": "nvim",
+         "pid": 4005
+        },
+        "agent": null
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "t": 0.1,
+   "msg": {
+    "type": "screen",
+    "window": "w-builder",
+    "rev": 1,
+    "cols": 100,
+    "rows": 30,
+    "cursor": [
+     2,
+     21
+    ],
+    "content": "\u001b[38;2;215;119;87m╭───────────────────────────────────────────────╮\u001b[0m\n\u001b[38;2;215;119;87m│ ✻ \u001b[0m\u001b[1;38;2;255;255;255mWelcome to Claude Code!\u001b[0m\u001b[38;2;215;119;87m                     │\u001b[0m\n\u001b[38;2;215;119;87m╰───────────────────────────────────────────────╯\u001b[0m\n\n\u001b[38;2;136;136;136m> \u001b[0madd retry with backoff to the http client\n\n\u001b[38;2;78;186;101m⏺ \u001b[0m\u001b[1;38;2;255;255;255mRead\u001b[0m(internal/http/client.go)\n\u001b[38;2;136;136;136m  ⎿  Read 214 lines\u001b[0m\n\u001b[38;2;78;186;101m⏺ \u001b[0m\u001b[1;38;2;255;255;255mUpdate\u001b[0m(internal/http/client.go)\n\u001b[38;2;136;136;136m  ⎿  Added 31 lines, removed 4 lines\u001b[0m\n\u001b[38;2;78;186;101m     118 + func (c *Client) doWithRetry(ctx context.Context) error {\u001b[0m\n\u001b[38;2;78;186;101m     119 +     for attempt := range c.maxAttempts {\u001b[0m\n\u001b[38;2;224;85;97m     120 -     return c.do(ctx)\u001b[0m\n\u001b[38;2;78;186;101m⏺ \u001b[0m\u001b[1;38;2;255;255;255mBash\u001b[0m(go test ./internal/http/...)\n\u001b[38;2;136;136;136m  ⎿  Running…\u001b[0m\n\n\u001b[38;2;215;119;87m✳ Percolating… \u001b[0m\u001b[38;2;136;136;136m(42s · ↑ 3.1k tokens · esc to interrupt)\u001b[0m\n\n\u001b[38;2;102;102;102m────────────────────────────────────────────────────────────────────────\u001b[0m\n\u001b[38;2;170;170;170m❯ \u001b[0m\n\u001b[38;2;102;102;102m────────────────────────────────────────────────────────────────────────\u001b[0m\n\u001b[38;2;136;136;136m  ⏵⏵ auto mode on (shift+tab to cycle)\u001b[0m"
+   }
+  },
+  {
+   "t": 0.1,
+   "msg": {
+    "type": "screen",
+    "window": "w-reviewer",
+    "rev": 1,
+    "cols": 100,
+    "rows": 30,
+    "cursor": [
+     2,
+     14
+    ],
+    "content": "\u001b[38;2;215;119;87m╭───────────────────────────────────────────────╮\u001b[0m\n\u001b[38;2;215;119;87m│ ✻ \u001b[0m\u001b[1;38;2;255;255;255mWelcome to Claude Code!\u001b[0m\u001b[38;2;215;119;87m                     │\u001b[0m\n\u001b[38;2;215;119;87m╰───────────────────────────────────────────────╯\u001b[0m\n\n\u001b[38;2;136;136;136m> \u001b[0mreview the retry branch\n\n\u001b[38;2;78;186;101m⏺ \u001b[0mThe backoff has no jitter. Two clients that fail together retry\n  together. I would add full jitter and cap it at 30 seconds.\n\n\u001b[38;2;78;186;101m⏺ \u001b[0mTests cover the happy path only.\n\n\u001b[38;2;102;102;102m────────────────────────────────────────────────────────────────────────\u001b[0m\n\u001b[38;2;170;170;170m❯ \u001b[0m\n\u001b[38;2;102;102;102m────────────────────────────────────────────────────────────────────────\u001b[0m\n\u001b[38;2;136;136;136m  ⏵⏵ auto mode on (shift+tab to cycle)\u001b[0m"
+   }
+  },
+  {
+   "t": 0.1,
+   "msg": {
+    "type": "screen",
+    "window": "w-deploy",
+    "rev": 1,
+    "cols": 100,
+    "rows": 30,
+    "cursor": [
+     2,
+     16
+    ],
+    "content": "\u001b[38;2;215;119;87m╭───────────────────────────────────────────────╮\u001b[0m\n\u001b[38;2;215;119;87m│ ✻ \u001b[0m\u001b[1;38;2;255;255;255mWelcome to Claude Code!\u001b[0m\u001b[38;2;215;119;87m                     │\u001b[0m\n\u001b[38;2;215;119;87m╰───────────────────────────────────────────────╯\u001b[0m\n\n\u001b[38;2;136;136;136m> \u001b[0mship it to staging\n\n\u001b[38;2;78;186;101m⏺ \u001b[0m\u001b[1;38;2;255;255;255mBash\u001b[0m(make deploy ENV=staging)\n\n\u001b[1;38;2;255;176;30m  Do you want to proceed?\u001b[0m\n\u001b[38;2;177;185;249m  ❯ 1. Yes\u001b[0m\n    2. Yes, and don't ask again for make deploy\n    3. No, and tell Claude what to do differently (esc)\n\n\u001b[38;2;102;102;102m────────────────────────────────────────────────────────────────────────\u001b[0m\n\u001b[38;2;170;170;170m❯ \u001b[0m\n\u001b[38;2;102;102;102m────────────────────────────────────────────────────────────────────────\u001b[0m\n\u001b[38;2;136;136;136m  ⏵⏵ auto mode on (shift+tab to cycle)\u001b[0m"
+   }
+  },
+  {
+   "t": 0.1,
+   "msg": {
+    "type": "screen",
+    "window": "w-tests",
+    "rev": 1,
+    "cols": 100,
+    "rows": 30,
+    "cursor": [
+     2,
+     7
+    ],
+    "content": "\u001b[1;38;2;138;226;52mme@keep\u001b[0m:\u001b[1;38;2;114;159;207m~/src\u001b[0m$ go test ./...\nok      castle/internal/http     0.412s\nok      castle/internal/store    1.093s\n\u001b[38;2;224;85;97m--- FAIL: TestDrawbridge (0.02s)\u001b[0m\n    gate_test.go:41: want raised, got lowered\n\u001b[38;2;224;85;97mFAIL\u001b[0m\nFAIL    castle/internal/gate     0.031s\n\u001b[1;38;2;138;226;52mme@keep\u001b[0m:\u001b[1;38;2;114;159;207m~/src\u001b[0m$ "
+   }
+  },
+  {
+   "t": 0.1,
+   "msg": {
+    "type": "screen",
+    "window": "w-codex",
+    "rev": 1,
+    "cols": 100,
+    "rows": 30,
+    "cursor": [
+     2,
+     9
+    ],
+    "content": "\u001b[1;38;2;255;255;255m>_ OpenAI Codex\u001b[0m\n\n\u001b[38;2;136;136;136m› port the settings page to the new form components\u001b[0m\n\n• Explored\n\u001b[38;2;136;136;136m  └ Read settings.tsx, form.tsx, theme.ts\u001b[0m\n\n• Edited src/settings.tsx \u001b[38;2;78;186;101m(+88 \u001b[0m\u001b[38;2;224;85;97m-131)\u001b[0m\n\n\u001b[38;2;95;215;255m◦ Working (1m 12s • esc to interrupt)\u001b[0m"
+   }
+  },
+  {
+   "t": 0.1,
+   "msg": {
+    "type": "screen",
+    "window": "w-vite",
+    "rev": 1,
+    "cols": 100,
+    "rows": 30,
+    "cursor": [
+     2,
+     6
+    ],
+    "content": "\u001b[1;38;2;138;226;52m  VITE v7.1\u001b[0m  ready in 312 ms\n\n  ➜  Local:   \u001b[38;2;95;215;255mhttp://localhost:5173/\u001b[0m\n  ➜  Network: use --host to expose\n\n\u001b[38;2;136;136;136m12:41:07\u001b[0m\u001b[38;2;95;215;255m [vite] \u001b[0mhmr update /src/settings.tsx\n\u001b[38;2;136;136;136m12:41:22\u001b[0m\u001b[38;2;95;215;255m [vite] \u001b[0mhmr update /src/theme.ts"
+   }
+  },
+  {
+   "t": 0.1,
+   "msg": {
+    "type": "screen",
+    "window": "w-gemini",
+    "rev": 1,
+    "cols": 100,
+    "rows": 30,
+    "cursor": [
+     2,
+     6
+    ],
+    "content": "\u001b[1;38;2;71;150;228m ███ GEMINI\u001b[0m\n\n\u001b[38;2;136;136;136m> audit colour contrast in both themes\u001b[0m\n\n✦ I checked 214 pairs. 3 fail WCAG AA in the light theme.\n\n\u001b[38;2;224;85;97m✕ Error: quota exceeded, retry in 41s\u001b[0m"
+   }
+  },
+  {
+   "t": 0.1,
+   "msg": {
+    "type": "screen",
+    "window": "w-htop",
+    "rev": 1,
+    "cols": 100,
+    "rows": 30,
+    "cursor": [
+     2,
+     8
+    ],
+    "content": "  \u001b[38;2;59;224;122m▮\u001b[0m\u001b[38;2;59;224;122m▮\u001b[0m\u001b[38;2;59;224;122m▮\u001b[0m\u001b[38;2;59;224;122m▮\u001b[0m\u001b[38;2;59;224;122m▮\u001b[0m\u001b[38;2;59;224;122m▮\u001b[0m\u001b[38;2;59;224;122m▮\u001b[0m\u001b[38;2;59;224;122m▮\u001b[0m\u001b[38;2;59;224;122m▮\u001b[0m\u001b[38;2;59;224;122m▮\u001b[0m\u001b[38;2;59;224;122m▮\u001b[0m\u001b[38;2;59;224;122m▮\u001b[0m\u001b[38;2;59;224;122m▮\u001b[0m\u001b[38;2;59;224;122m▮\u001b[0m\u001b[38;2;59;224;122m▮\u001b[0m\u001b[38;2;59;224;122m▮\u001b[0m\u001b[38;2;59;224;122m▮\u001b[0m\u001b[38;2;59;224;122m▮\u001b[0m\u001b[38;2;59;224;122m▮\u001b[0m\u001b[38;2;59;224;122m▮\u001b[0m\u001b[38;2;59;224;122m▮\u001b[0m\u001b[38;2;59;224;122m▮\u001b[0m\u001b[38;2;255;176;30m▮\u001b[0m\u001b[38;2;255;176;30m▮\u001b[0m\u001b[38;2;255;176;30m▮\u001b[0m\u001b[38;2;255;176;30m▮\u001b[0m\u001b[38;2;255;176;30m▮\u001b[0m\u001b[38;2;255;176;30m▮\u001b[0m\u001b[38;2;255;176;30m▮\u001b[0m\u001b[38;2;255;176;30m▮\u001b[0m\u001b[38;2;255;176;30m▮\u001b[0m\u001b[38;2;255;59;48m▮\u001b[0m\u001b[38;2;255;59;48m▮\u001b[0m\u001b[38;2;255;59;48m▮\u001b[0m\u001b[38;2;255;59;48m▮\u001b[0m\u001b[38;2;102;102;102m▯▯▯▯▯▯▯▯▯▯▯▯▯\u001b[0m 72%\n  Mem \u001b[38;2;79;163;255m▮\u001b[0m\u001b[38;2;79;163;255m▮\u001b[0m\u001b[38;2;79;163;255m▮\u001b[0m\u001b[38;2;79;163;255m▮\u001b[0m\u001b[38;2;79;163;255m▮\u001b[0m\u001b[38;2;79;163;255m▮\u001b[0m\u001b[38;2;79;163;255m▮\u001b[0m\u001b[38;2;79;163;255m▮\u001b[0m\u001b[38;2;79;163;255m▮\u001b[0m\u001b[38;2;79;163;255m▮\u001b[0m\u001b[38;2;79;163;255m▮\u001b[0m\u001b[38;2;79;163;255m▮\u001b[0m\u001b[38;2;79;163;255m▮\u001b[0m\u001b[38;2;79;163;255m▮\u001b[0m\u001b[38;2;79;163;255m▮\u001b[0m\u001b[38;2;79;163;255m▮\u001b[0m\u001b[38;2;79;163;255m▮\u001b[0m\u001b[38;2;79;163;255m▮\u001b[0m 9.1G/16G\n\n\u001b[1;38;2;255;255;255m  PID USER   CPU%  MEM%  COMMAND\u001b[0m\n 4121 me     98.2   3.1  cc1plus\n 3920 me     61.0   1.4  tuios daemon\n 5012 me     22.4   6.6  node\n 5104 me      7.5   2.0  gopls\n 412 me      0.3   0.1  sshd"
+   }
+  },
+  {
+   "t": 6,
+   "msg": {
+    "type": "mail",
+    "id": 1,
+    "session": "s-api",
+    "thread": 1,
+    "reply_to": 0,
+    "kind": "message",
+    "from": {
+     "kind": "agent",
+     "window": "w-builder",
+     "name": "builder"
+    },
+    "to": {
+     "kind": "agent",
+     "window": "w-reviewer",
+     "name": "reviewer"
+    },
+    "subject": "retry branch",
+    "text": "The retry branch is ready. Can you look at the backoff in client.go before I merge it?",
+    "at": 0
+   }
+  },
+  {
+   "t": 18,
+   "msg": {
+    "type": "mail",
+    "id": 2,
+    "session": "s-api",
+    "thread": 1,
+    "reply_to": 1,
+    "kind": "reply",
+    "from": {
+     "kind": "agent",
+     "window": "w-reviewer",
+     "name": "reviewer"
+    },
+    "to": {
+     "kind": "agent",
+     "window": "w-builder",
+     "name": "builder"
+    },
+    "subject": "",
+    "text": "Looked at it. Add jitter, and cap the wait at thirty seconds. The rest is good.",
+    "at": 0
+   }
+  },
+  {
+   "t": 30,
+   "msg": {
+    "type": "agent",
+    "window": "w-deploy",
+    "session": "s-api",
+    "agent": {
+     "name": "deploy",
+     "harness": "claude-code",
+     "harness_label": "Claude Code",
+     "state": "needs_input",
+     "state_since": 0,
+     "message": "approve Bash: make deploy ENV=staging",
+     "blocked_by": "approval",
+     "needs_you": true,
+     "unread": 0,
+     "queued": 0,
+     "finished_unread": false,
+     "subagents": [],
+     "model": "opus",
+     "context_percent": 63,
+     "now": "",
+     "avatar": "medical_male_03",
+     "voice": 402
+    }
+   }
+  },
+  {
+   "t": 30.1,
+   "msg": {
+    "type": "prompt",
+    "window": "w-deploy",
+    "open": true,
+    "kind": "approval",
+    "summary": "Bash: make deploy ENV=staging",
+    "lines": [
+     "Bash(make deploy ENV=staging)",
+     "",
+     "Do you want to proceed?",
+     "❯ 1. Yes",
+     "  2. Yes, and don't ask again for make deploy",
+     "  3. No, and tell Claude what to do differently (esc)"
+    ],
+    "options": [
+     {
+      "n": 1,
+      "label": "Yes"
+     },
+     {
+      "n": 2,
+      "label": "Yes, and don't ask again for make deploy"
+     },
+     {
+      "n": 3,
+      "label": "No, and tell Claude what to do differently"
+     }
+    ],
+    "actions": [
+     "approve",
+     "approve_always",
+     "deny"
+    ],
+    "prompt_id": "p1",
+    "request_id": "",
+    "risk": [],
+    "can_answer": true,
+    "why_not": ""
+   }
+  },
+  {
+   "t": 42,
+   "msg": {
+    "type": "mail",
+    "id": 3,
+    "session": "s-api",
+    "thread": 3,
+    "reply_to": 0,
+    "kind": "message",
+    "from": {
+     "kind": "agent",
+     "window": "w-codex",
+     "name": "settings page"
+    },
+    "to": {
+     "kind": "agent",
+     "window": "w-builder",
+     "name": "builder"
+    },
+    "subject": "",
+    "text": "Does the settings endpoint still return snake case? My form breaks on camel case.",
+    "at": 0
+   }
+  },
+  {
+   "t": 52,
+   "msg": {
+    "type": "agent",
+    "window": "w-builder",
+    "session": "s-api",
+    "agent": {
+     "name": "builder",
+     "harness": "claude-code",
+     "harness_label": "Claude Code",
+     "state": "done",
+     "state_since": 0,
+     "message": "retry with jitter is in, tests pass",
+     "blocked_by": "",
+     "needs_you": false,
+     "unread": 0,
+     "queued": 0,
+     "finished_unread": true,
+     "subagents": [
+      {
+       "id": "a1",
+       "name": "explorer",
+       "state": "working"
+      },
+      {
+       "id": "a2",
+       "name": "test runner",
+       "state": "working"
+      }
+     ],
+     "model": "opus",
+     "context_percent": 42,
+     "now": "Bash go test ./internal/http/...",
+     "avatar": "medical_male_01",
+     "voice": 217
+    }
+   }
+  },
+  {
+   "t": 56,
+   "msg": {
+    "type": "mail",
+    "id": 4,
+    "session": "s-api",
+    "thread": 4,
+    "reply_to": 0,
+    "kind": "notice",
+    "from": {
+     "kind": "agent",
+     "window": "w-builder",
+     "name": "builder"
+    },
+    "to": null,
+    "subject": "",
+    "text": "Merging the retry branch in five minutes. Rebase if you touch the client.",
+    "at": 0
+   }
+  },
+  {
+   "t": 64,
+   "msg": {
+    "type": "agent",
+    "window": "w-gemini",
+    "session": "s-front",
+    "agent": {
+     "name": "contrast",
+     "harness": "gemini-cli",
+     "harness_label": "Gemini CLI",
+     "state": "working",
+     "state_since": 0,
+     "message": "retrying the audit",
+     "blocked_by": "",
+     "needs_you": false,
+     "unread": 0,
+     "queued": 0,
+     "finished_unread": false,
+     "subagents": [],
+     "model": "",
+     "context_percent": -1,
+     "now": "",
+     "avatar": "pilot_female_01",
+     "voice": 77
+    }
+   }
+  }
+ ],
+ "audio": {}
+}

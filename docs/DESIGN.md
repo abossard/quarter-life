@@ -1,0 +1,116 @@
+# Quarter-Life: design
+
+*It is like half a life, but a quarter.* You run TUIOS. You start `quarterlife`. It looks at your live
+TUIOS daemon and builds a castle out of it. You walk through that castle in first person.
+TUIOS stays the fabric: every fact in the game comes from the daemon and every action you take goes
+back to it. The game invents nothing about your agents.
+
+## The place
+
+**The Multiplex**: a medieval keep that a 1990s research programme moved into and never left.
+Vaulted stone, torches and iron on one side. CRTs, conduit, hazard stripes, relay racks and
+fluorescent tubes on the other. The mood is an after-hours research facility: warm pools of light in
+cold blue dark, dust in the beams, machines humming, someone's radio on two rooms away.
+
+| TUIOS | In the castle |
+| --- | --- |
+| daemon | the keep |
+| session space (`set-session-space`), or linked host | a floor. Sessions with no space fill floors in rank order |
+| session | a room off that floor's gallery, with its name over the door |
+| workspace 1-9 | a bay (cluster of desks) in the room |
+| window (pane) | a workstation: desk, CRT that shows the pane live, telephone, beacon |
+| agent in a window | a person who works at that station |
+| foreground process without an agent | a machine at the station that runs while the process runs |
+| shell at its prompt | a dormant station: dim screen, blinking cursor, empty chair |
+| subagents | small brass drones that hover around their agent, one each |
+| agent state | posture, animation, beacon colour (table below) |
+| agent mail | a phone call: sender lifts the handset, the other phone rings, they talk, you hear it |
+| session notice | the room's PA speaker |
+| Inbox item (`attention`) | beacon, waving, and the keep's announcer |
+| you | the person. Prompts you speak or type go in as `human`, verified by the daemon |
+
+| State | Person | Beacon |
+| --- | --- | --- |
+| working | seated, typing; sometimes reads papers, scratches head, stands at the bench | steady green, low |
+| needs_input | stands up, looks around for you, waves, then waits impatiently | rotating amber, the loud one |
+| idle | leans back, yawns, stretches, drinks coffee, wanders to a spot in the room, chats | off |
+| done | cheers or claps once, then as idle until you have seen it | slow blue pulse |
+| errored | angry gesture, shakes arms; smoke and sparks from the station | flashing red |
+| limit_reached | slumped, waiting, headphones on | dim violet |
+| unknown | still, looking at the screen | grey |
+
+## Look
+
+Reference points: the lived-in industrial realism of late-1990s and mid-2000s first-person shooters,
+crossed with a real castle. Not cartoonish, not clean sci-fi, not empty. **Everything must read at a
+glance as a game someone made with love.** Rules that hold everywhere:
+
+- 1 unit = 1 m. Y up. A node's forward is -Z. Eye height 1.65.
+- **Light carries the scene.** Key (warm: lantern, chandelier, desk lamp), fill (cold: blue ambient,
+  moon through tall windows), accent (session colour: neon sign, screens, core). Avoid flat ambient.
+  Every room needs at least one bright focal point, one dark corner and visible light shafts (volumetric fog).
+- Stone below, technology on top: conduit runs, cable trays, pipes, vents and signs are bolted onto
+  masonry. Hazard stripes (orange/black) mark thresholds. Orange `#FF8A1E` is the brand colour.
+- The mark is **¼ inside a ring**, orange on dark. Never use any other game's logo, names, characters or assets.
+- Materials come from `Mats` (PBR, world-space triplanar, so no stretched UVs). Props come from `Props`.
+  Do not leave a default grey or untextured primitive in view.
+- Text in the world: Cinzel for engraved stone and brass, Rajdhani for facility signs and HUD, VT323 for
+  old terminals, JetBrains Mono Nerd Font for pane contents.
+- Clutter tells stories: mugs, crates, chalkboards, a rubber duck near a debugger, a cat statue, a rat.
+- Tone: dry, warm, slightly absurd. Bureaucratic signs. "RELAY ROOM 4: DO NOT FEED THE DAEMON".
+
+### Room themes
+
+Picked per session, stable for a given name (`Palette.theme_for`), neighbours differ. Each has its own
+focal piece, floor, light palette and props.
+
+| id | Focal piece | Light |
+| --- | --- | --- |
+| `great_hall` | long hall, chandeliers, banners in the session colour, hearth | warm gold, blue windows |
+| `alchemy_lab` | glass columns with glowing liquid and floating shapes, chemistry benches | acid green, warm lamps |
+| `reactor_crypt` | caged core that pulses with the session's activity, pipes, grates | cyan core, sodium orange |
+| `archive` | two-storey bookcases, ladder, grandfather clock, green reading lamps | amber, deep brown |
+| `signals_room` | wall of radios, teleprinters, a world map with blinking links, payphone | red darkroom, CRT blue |
+| `foundry` | crane, forge, machine tools, sparks | ember orange, cold steel |
+| `observatory` | brass orrery or telescope under a star dome | midnight blue, brass |
+| `glasshouse` | overgrown greenhouse under grow lights, planters, mist | magenta grow light, moon |
+
+## Geometry contract
+
+- Storey height 7.0 m. The keep is a square hall 28 x 28 m around an open shaft 16 x 16 m with a 6 m gallery.
+- 8 room slots a floor (N1 N2 E1 E2 S1 S2 W1 W2), 14 m apart. The ground floor gives S1 and S2 to the gatehouse.
+- A **Room** has its origin at the middle of its doorway threshold, on the floor. It extends to local **-Z**.
+  It must stay inside x in [-6.5, 6.5], z in [-20, 0], y in [-0.2, 5.8]. The room builds its own floor, walls and
+  ceiling, and leaves the wall at z = 0 open for a doorway 2.4 wide and 3.0 high. The level builds the outer
+  wall, the door, the sign over it and everything outside.
+- A **Workstation** has its origin on the floor under the front edge of the desk, where the sitter's knees are.
+  The desk extends to -Z, the sitter is at +Z and faces -Z. Footprint 2.0 wide, 2.6 deep including the chair.
+- A **Character** has its origin on the floor between the feet, and faces -Z.
+
+## Code map and ownership
+
+Godot 4.8, GDScript with static types, Forward+. Go 1.27 for the bridge.
+
+| Path | What |
+| --- | --- |
+| `cmd/quarterlife`, `internal/tuios`, `internal/world`, `internal/hub`, `internal/engine` | launcher and bridge (Go) |
+| `internal/voice` | speech out and speech in, offline (Go) |
+| `demo/` | a crew of scripted agents that drive a real, private TUIOS daemon |
+| `game/core` | shared autoloads and tables: `Bus`, `Store`, `Settings`, `Palette`, `Props`, `Mats` |
+| `game/net`, `game/director`, `game/boot` | bridge client, fixtures, choreography, loading sequence, main scene |
+| `game/level` | keep, galleries, doors, lift, stairs, gatehouse, sky, floors, visibility |
+| `game/rooms` | room shells and the eight themes |
+| `game/station` | workstation, terminal renderer, phone, beacon, PA speaker, drones |
+| `game/characters` | cast, animation, state behaviour, speech, lip sync |
+| `game/player`, `game/ui` | controller, interaction, HUD, dialogue, menus, crowbar |
+| `game/audio` | sounds, ambience, buses, music, announcer processing |
+| `game/dev` | fixtures and the screenshot harness |
+
+Modules talk through `Bus` signals, `Store` reads and the public methods in the class stubs. Do not reach into
+another module's children. Do not rename or remove a public method or signal; adding is fine.
+
+## Performance
+
+Target 60 fps at 1080p on an Apple M1 or a GTX 1060 at the default preset. Only the player's floor and rooms
+with an open door in view are drawn. Per room at most 3 shadow-casting lights and about 10 lights in all.
+Share materials and meshes. No per-frame allocation in hot paths. `Settings.quality` is 0 low, 1 medium, 2 high.

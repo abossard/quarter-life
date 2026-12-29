@@ -1,0 +1,7 @@
+.godot/
+*.tmp
+/bin/
+/dist/
+.DS_Store
+*.translation
+/shots/
