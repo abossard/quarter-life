@@ -72,6 +72,8 @@ func test_nothing_is_heard_before_the_browser_opens_the_microphone() -> String:
 var _turns: Array[bool] = []
 var _works := true
 var _voice: AudioStreamPlayer
+var _said := 0                ## frames that went into the buffer of _voice
+var _room := 0                ## how many it takes
 
 func _pretend() -> void:
 	_turns = []
@@ -87,19 +89,24 @@ func _pretend() -> void:
 	add_child(_voice)
 	Recorder._open_bus()
 	_voice.play()
+	_said = 0
+	_room = (_voice.get_stream_playback() as AudioStreamGeneratorPlayback).get_frames_available()
 
 func _real() -> void:
 	_voice.free()
 	Recorder._switch = AudioServer.set_input_device_active
 	Recorder._is_open = false
 
-## Sound keeps to the real clock.
+## Sound keeps to the real clock, and where a machine has much to do it even comes later. So this goes on until so much of it has gone through.
 func _speak(seconds: float, loud := 0.4) -> void:
-	var end := Time.get_ticks_msec() + int(seconds * 1000.0)
-	while Time.get_ticks_msec() < end:
-		var into := _voice.get_stream_playback() as AudioStreamGeneratorPlayback
+	var into := _voice.get_stream_playback() as AudioStreamGeneratorPlayback
+	var rate := (_voice.stream as AudioStreamGenerator).mix_rate
+	var heard := _said - (_room - into.get_frames_available()) + int(seconds * rate)
+	var begun := Time.get_ticks_msec()
+	while Time.get_ticks_msec() < begun + seconds * 1000.0 or _said - (_room - into.get_frames_available()) < heard and Time.get_ticks_msec() < begun + 20000:
 		for i in into.get_frames_available():
 			into.push_frame(Vector2.ONE * sin(i * 0.1) * loud)
+			_said += 1
 		await get_tree().process_frame
 
 ## Lets the clock of the game go on, by which the microphone is shut.
