@@ -20,7 +20,7 @@ says() {
 # The same round through some places, as the castle in folder $2 draws it. Tells at which second a picture did not come and what stayed black.
 round() {
   local name="$1" dir="$2" from; from="$(date '+%Y-%m-%d %H:%M:%S')"; shift 2
-  SIZE=1920x1080 LIMIT=420 "$dir/tools/shot.sh" res://boot/main.tscn "$out/$name" --shots=tour --fixture=res://dev/fixtures/keep.json --warm=1 "$@" \
+  SIZE=1920x1080 LIMIT=420 "$dir/tools/shot.sh" res://boot/main.tscn "$out/$name" --shots=tour --fixture=res://dev/fixtures/keep.json --warm=1 --pipes=1 "$@" \
     --only=bridge,facade,hall,well,room_castle-api,desk_w-builder,room_docs,desk_w-writer 2>&1 | perl -pe 'BEGIN { $| = 1; $t = time } $_ = sprintf("%4d ", time - $t) . $_' > "$out/$name.log"
   # A black picture packs to almost nothing.
   echo "== $name: $(grep -c 'waiting for fence' "$out/$name.log") times no answer; black: $(find "$out/$name" -name '*.png' -size -40k -exec basename {} .png \; | tr '\n' ' ')"
@@ -32,8 +32,8 @@ if [ $# -gt 1 ]; then
   for commit in "${@:2}"; do
     old="$PWD/build/$commit"
     [ -d "$old" ] || git worktree add --detach "$old" "$commit" || exit
-    # The old shot.sh keeps its lines until it has many of them.
-    cp tools/shot.sh "$old/tools/shot.sh"
+    # The old ones keep their lines until they have many of them, and do not count.
+    cp tools/shot.sh "$old/tools/"; cp game/dev/shot.gd "$old/game/dev/"
     [ -d "$old/game/.godot" ] || cp -cR game/.godot "$old/game/.godot" 2>/dev/null || cp -R game/.godot "$old/game/.godot"
     "$GODOT" --headless --path "$old/game" --import > "$out/import-$commit.log" 2>&1
   done

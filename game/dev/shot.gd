@@ -5,6 +5,10 @@ extends Node
 ## Without shots() it takes one picture with the scene's own camera, called "shot".
 ## --cost=1 prints what every view costs to draw, --cost=only does that without pictures, --parts=1 what it is made of:
 ## see dev/cost.gd. --why=1 leaves one thing after the other out of the view and says how long a picture then takes. --quality=0|1|2 is LOW, MEDIUM (as usual) or HIGH. --plain=1 counts without a display what the renderer of browsers would get.
+## --pipes=1 says every second how many programs of the graphics card were made so far, and how long the longest picture took.
+
+const MADE := {"mesh": RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_MESH, "surface": RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SURFACE,
+	"draw": RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_DRAW, "special": RenderingServer.RENDERING_INFO_PIPELINE_COMPILATIONS_SPECIALIZATION}
 
 var _args := {}
 var _ear := Ear.new()
@@ -55,12 +59,29 @@ func _ready() -> void:
 
 ## --frames=1: which frames took the longest, and what was going on, for the promise that nothing blocks.
 func _process(_delta: float) -> void:
+	if _args.has("pipes"):
+		_count_pipes()
 	if not _args.has("frames"):
 		return
 	var now := _worked()
 	if _last > 0:
 		_frames.append([(now - _last) / 1000.0, _stage, Engine.get_process_frames()])
 	_last = now
+
+var _pipes := {"at": 0, "before": 0, "longest": 0, "pictures": 0}
+
+func _count_pipes() -> void:
+	var now := Time.get_ticks_msec()
+	_pipes["longest"] = maxi(_pipes["longest"], now - int(_pipes["before"]) if _pipes["before"] > 0 else 0)
+	_pipes["before"] = now
+	_pipes["pictures"] += 1
+	if now - int(_pipes["at"]) < 1000:
+		return
+	var line := "PIPES %6.1f s " % (now / 1000.0)
+	for kind: String in MADE:
+		line += " %s %d" % [kind, RenderingServer.get_rendering_info(MADE[kind])]
+	print("%s  %d pictures, longest %d ms  %s" % [line, _pipes["pictures"], _pipes["longest"], _stage])
+	_pipes.merge({"at": now, "longest": 0, "pictures": 0}, true)
 
 ## Microseconds that the first thread has worked. On Linux without those in which other programs had the machine.
 func _worked() -> int:
