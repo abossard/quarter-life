@@ -10,7 +10,8 @@ Voices: Piper "en_US-libritts_r-medium", 904 speakers
   Licence  CC BY 4.0, as stated by the model card for the data it was trained on
   Data     LibriTTS-R, Koizumi et al., Google, 2023, https://www.openslr.org/141/, CC BY 4.0
            made from the recordings of LibriVox volunteers (public domain)
-  Note     The model card says that training started from Piper's English "lessac" voice.
+  Note     The model card says that training started from Piper's English "lessac" voice. The recordings of that voice are
+           licensed for research only. Look into it before you use this commercially.
   Changes  None to the model. The announcer's pitch is flattened after synthesis.
            The pitch of older people is lowered and made a little uneven.
            A short word that is spoken in front of some lines is cut off after synthesis.
@@ -24,7 +25,7 @@ Voices with more accents: Piper "en_GB-vctk-medium", 109 speakers
            University of Edinburgh, The Centre for Speech Technology Research, 2019
            https://doi.org/10.7488/ds/2645, CC BY 4.0
            The gender, age and accent of the speakers come from its speaker-info.txt.
-  Note     The model card says that training started from Piper's English "lessac" voice.
+  Note     As above.
   Changes  As above.
 
 Pronunciation data: espeak-ng-data (American and British English part only)

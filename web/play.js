@@ -30,7 +30,7 @@
     const s3tc = g.getExtension('WEBGL_compressed_texture_s3tc');
     g.getExtension('WEBGL_lose_context')?.loseContext();
     if (!s3tc || matchMedia('(hover: none) and (pointer: coarse)').matches) return 'The castle needs a computer with a keyboard and a mouse. Phones and tablets cannot show it.';
-    if (typeof DecompressionStream === 'undefined') return 'This browser is too old for the castle. A current Chrome, Edge, Firefox or Safari can show it.';
+    if (typeof DecompressionStream === 'undefined') return 'This browser is too old for the castle. A current Chrome or Edge on a computer can show it.';
     return '';
   };
 
@@ -61,13 +61,16 @@
   };
 
   // It only saves time, so nothing that goes wrong here may keep the castle shut.
-  let programs = Promise.resolve();
+  let programs = Promise.resolve(), until = Infinity;
+  const MAKING = 60000;         // so long it may take when all has arrived. What is missing then the engine makes itself, one after the other
   const loadPrograms = async (part, arrived) => {
     try {
       const r = await fetch(part.path);
       if (!r.ok) throw new Error(`${part.path}: ${r.status}`);
       const from = await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();
-      programs = Programs.make($('canvas'), from).catch(e => console.warn('programs:', e));
+      programs = Programs.make($('canvas'), from, { enough: () => lost || performance.now() > until,
+        made: (n, all) => { if (until < Infinity) { $('doing').textContent = `Lighting the lamps: ${n} of ${all}`; $('bar').value = n / all; } } })
+        .catch(e => console.warn('programs:', e));
     } catch (e) { console.warn('programs:', e); }
     arrived(part.bytes);
   };
@@ -79,7 +82,7 @@
       $('doing').textContent = have < whole ? `Loading the castle: ${mb(have)} of ${mb(whole)} MB` : 'Opening the gate';
     };
     const files = {}, jobs = [];
-    if (pack.programs) jobs.push(() => loadPrograms(pack.programs, arrived));
+    if (pack.programs && !lighter()) jobs.push(() => loadPrograms(pack.programs, arrived));
     for (const f of pack.files) {
       files[f.name] = new Uint8Array(f.bytes);
       f.parts.forEach((p, i) => jobs.push(() => loadPart(p, files[f.name], i * pack.piece, arrived)));
@@ -98,7 +101,11 @@
     Programs.watch($('canvas'));
     try {
       const files = await loadAll();
+      until = performance.now() + MAKING;
       await programs;
+      $('doing').textContent = 'Opening the gate'; $('bar').value = 1;
+      if (lost) return;
+      if (lighter()) more = ['--quality=low', ...more];
       const args = ['--main-pack', 'index.pck', '--', ...(live ? [`--bridge=ws://${location.host}/ws`, `--token=${token}`] : pack.args), ...more];
       const keys = await layout();
       if (keys) args.push(`--keys=${keys}`);
@@ -106,13 +113,14 @@
       const ask = window.fetch;
       window.fetch = (what, ...rest) => String(what).endsWith('index.wasm')
         ? Promise.resolve(new Response(files['index.wasm'], { headers: { 'Content-Type': 'application/wasm' } })) : ask.call(window, what, ...rest);
-      const engine = new Engine({ canvas: $('canvas'), executable: 'index', canvasResizePolicy: 2, focusCanvas: true, fileSizes: {}, args, onExit: left,
+      engine = new Engine({ canvas: $('canvas'), executable: 'index', canvasResizePolicy: 2, focusCanvas: true, fileSizes: {}, args, onExit: () => { if (!lost) left(); },
         onPrint: text => { console.log(text); if (text.startsWith('QUARTERLIFE OPEN')) Programs.open(); } });
       await engine.preloadFile(files['index.pck'].buffer, 'index.pck');
       files['index.pck'] = null;
       await engine.init('index');
       window.fetch = ask;
       await engine.start({});
+      if (lost) { engine.requestQuit(); return; }      // the page says why
       $('gate').classList.add('gone');
       setTimeout(() => { $('gate').hidden = true; }, 900);
     } catch (e) {
@@ -129,12 +137,18 @@
     say(live ? 'Your agents stay. They work on in TUIOS.' : 'The evening goes on without you.');
   };
 
+  // Once the graphics card has given up, the next visit in this tab asks less of it.
+  let lost = false, engine = null;
+  const lighter = () => { try { return sessionStorage.getItem('lighter') === 'yes'; } catch { return false; } };
   // The engine would only say so in a box of its own, and leave a black page behind it.
   $('canvas').addEventListener('webglcontextlost', e => {
     e.preventDefault(); e.stopImmediatePropagation();
     document.exitPointerLock?.();
+    lost = true;
+    try { sessionStorage.setItem('lighter', 'yes'); } catch { /* then the next visit is like this one */ }
     left();
-    say('Your graphics card has given up on the castle. Mostly its memory is full: close other tabs, then come in again.');
+    engine?.requestQuit();       // or one would go on hearing what cannot be seen
+    say('Your graphics card has given up on the castle. Close other tabs that need it, then come in again: the castle will ask less of it.');
   });
 
   const main = async () => {

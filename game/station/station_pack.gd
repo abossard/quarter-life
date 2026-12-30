@@ -41,7 +41,10 @@ static func arrays_of(mesh: Mesh, surface: int) -> Array:
 	var held: Dictionary = mesh.get_meta(HELD, {})
 	if not held.has(surface):
 		asked += 1
-		held[surface] = mesh.surface_get_arrays(surface)
+		var a := mesh.surface_get_arrays(surface)
+		for i in range(Mesh.ARRAY_CUSTOM0, Mesh.ARRAY_CUSTOM3 + 1):
+			a[i] = null       # no material here reads them, and a surface that has them must also say how they are written
+		held[surface] = a
 		_hold(mesh, held)
 	return held[surface]
 

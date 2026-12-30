@@ -205,7 +205,7 @@ ACTS = {
  "asleep": [(0.0, dict(window="w-till", change=dict(state="idle", message="", now="", state_since=NOW - HOUR)))],
  "desks": grow("w-times-tests", sh("go test ./..."), ["ok      quay/tables      0.412s", "ok      quay/clock       0.093s", "ok      quay/board       1.204s", "ok      quay/harbour     2.031s", "ok      quay/fog         0.118s", c(GREEN, "PASS  214 tests")], 0.4, 0.5)
   + [(3.6, dict(type="command", window="w-times-tests", line="go test ./...", exit=0, ms=3900, at=NOW)),
-     (6.6, mail(31, "w-tests", None, "All green. Nobody touch anything.", kind="notice"))],
+     (8.0, mail(31, "w-tests", None, "All green. Nobody touch anything.", kind="notice"))],
  "end": [(0.0, says("m9", "Come back soon. They work better when somebody watches."))],
 }
 # What the visitor says, and what comes of it. The visitor has a voice of the same engine: see VISITOR in game/dev/film/film.gd.

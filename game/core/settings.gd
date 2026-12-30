@@ -8,6 +8,7 @@ extends Node
 signal changed(key: String)          ## also "keys", when a key was given to another action
 
 const PATH := "user://settings.cfg"
+const VERSION := 2         ## of the file; 1 had none
 const KEYS := {
 	"move_forward": [KEY_W], "move_back": [KEY_S], "move_left": [KEY_A], "move_right": [KEY_D],
 	"look_left": [KEY_LEFT], "look_right": [KEY_RIGHT], "look_up": [KEY_UP], "look_down": [KEY_DOWN],
@@ -24,7 +25,7 @@ const HELD: Array[String] = ["talk", "call_manager", "sprint", "crouch", "interr
 const FIXED: Array[String] = ["menu"]
 
 var quality := 1          ## 0 low, 1 medium, 2 high
-var auto_quality := OS.has_feature("web")   ## Pace chooses the quality by the time that pictures take. Only with OpenGL
+var auto_quality := true  ## Pace chooses the quality by the time that pictures take
 var mouse_sensitivity := 0.0022
 var look_speed := 1.9     ## radians a second with the keys that look
 var fov := 78.0
@@ -64,6 +65,8 @@ func _init() -> void:
 	if known:
 		for key in SAVED:
 			set(key, file.get_value("game", key, get(key)))
+		if int(file.get_value("game", "version", 1)) < 2 and not web:
+			auto_quality = quality == 1       # nobody chose the "no" that stands there: the menu did not offer it
 	_keys = default_keys()
 	if known and file.has_section("keys"):
 		for action: String in KEYS:
@@ -88,6 +91,7 @@ func put(key: String, value: Variant) -> void:
 
 func _save() -> void:
 	var file := ConfigFile.new()
+	file.set_value("game", "version", VERSION)
 	for k in SAVED:
 		file.set_value("game", k, get(k))
 	var usual := default_keys()

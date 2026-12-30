@@ -112,7 +112,7 @@ func show_card(opening: bool) -> void:
 	var card := EndCard.new()
 	card.opening = opening
 	var layer := CanvasLayer.new()
-	layer.layer = 30
+	layer.layer = 15         # below what is said
 	add_child(layer)
 	layer.add_child(card)
 	card.appear()

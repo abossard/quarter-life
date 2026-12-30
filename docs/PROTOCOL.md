@@ -203,7 +203,7 @@ The same game, exported for the web, in a page. There are two uses, and both ser
 - **Live**: `quarterlife --browser` serves the pack on `127.0.0.1` and opens it. No Godot is needed on the machine.
 
 ### The web pack
-Made by `tools/web.sh DIR`. Only static files, no secrets: `index.html`, `page.css`, `play.js`, `programs.js` (ours), `engine.js` (Godot's), and
+Made by `tools/web.sh DIR`. Only static files, no secrets: `index.html`, `page.css`, `play.js`, `programs.js` (ours), `engine.js` (Godot's), `licences.txt` (whose all of it is), and
 `pack.json` with the large files in parts. Each part is a gzip stream of `piece` bytes of the file, the last one of the rest:
 
 ```json
@@ -217,7 +217,9 @@ nobody gives it a bridge.
 `"programs":{"path":"p/programs.….bin","bytes":…}` is there when a visit before this one wrote down which programs the graphics card has to make (gzip, one JSON):
 `{"context":{…},"first":800,"lines":["…"],"texts":[[0,1,…]],"programs":[[0,1],[0,2,"35980 out_xform …"]]}`. A text is a list of lines, a program its vertex and fragment text and what it sends
 back. `programs.js` has the browser make them side by side: the `first` ones while the parts still arrive, the others, one now and then, after the game has printed
-`QUARTERLIFE OPEN`. `engine.js`, mended for it, gets the finished one when it asks for these texts. What is not in the list, or wrong for this graphics card, is made
+`QUARTERLIFE OPEN`. Never more than a dozen are in the making at once: the engine waits behind all of them, and a browser gives up on a graphics card that does not
+answer for long. A minute after the last part has arrived the castle opens in any case. When the graphics card gives up all the same (`webglcontextlost`), the page says so,
+and the next visit in that tab goes without this and with `--quality=low`. `engine.js`, mended for it, gets the finished one when it asks for these texts. What is not in the list, or wrong for this graphics card, is made
 when it is needed, as ever. So an old list is no harm, only slower.
 `PROGRAMS=FILE node tools/web/visit.js PACK OUT` writes the list, `PROGRAMS=FILE tools/web.sh DIR` packs it.
 

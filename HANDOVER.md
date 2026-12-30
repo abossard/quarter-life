@@ -1,14 +1,14 @@
 # Handover
 
-For the person who owns this, and for the Claude session that continues on their Mac. State of 29 December 2026.
+For whoever works on this next. State of 30 December 2026.
 How to build, test and take pictures is in [CLAUDE.md](CLAUDE.md).
 
-## What the owner asked for, in their words made short
+## What it should be
 
-1. "Like Half-Life, but Quarter-Life": a 3D world on an open source engine, with TUIOS behind it. Sessions are rooms, agents are people.
+1. A 3D world on an open source engine, with TUIOS behind it. Sessions are rooms, agents are people.
 2. Agents' messages are phone calls that you hear. TUIOS carries the real message.
 3. Walk up to anybody and talk: your voice becomes a prompt to that agent. Other interactions too.
-4. Levels are made by rules, with lots of free models, and look "really super cool, with lots of creativity".
+4. Levels are made by rules, with lots of free models, and look good and full of ideas.
 5. A manager who is a configurable agent, gives everyone a fitting name, changes rooms on the fly (as you can yourself),
    and talks with you by voice.
 6. Lots of women. Diversity matters: represent everybody, and everything that is in TUIOS.
@@ -17,10 +17,10 @@ How to build, test and take pictures is in [CLAUDE.md](CLAUDE.md).
 ## First hour on the Mac
 
 Nobody has seen this on a real Mac or a real graphics card yet. It was built on a Linux server that draws in software, and GitHub runs the tests, the demo and
-a tour on a virtual Mac for every change (run "Check", artifact `mac`). That one draws every room, the well and the keep rightly with Metal, but slowly: right after the
-first look into the hall its graphics card did not answer for some seconds ("timeout waiting for fence"), and one picture was black. Before every place was seen once in a tiny
-picture while loading, everything after the hall stayed black. Half of the waiting came from the desks, which asked the graphics card what they are made of; they no longer do.
-If a real Mac gets stuck, the bridge starts the game again with the plainer renderer and says so in the terminal (`internal/engine/graphics.go`); then please keep
+a tour on a virtual Mac for every change (run "Mac", artifact `mac`). That one draws every place rightly with Metal, the great hall in 16 to 23 milliseconds a picture. But its screen has only 1024x656
+pixels, so nothing is known about larger ones. Slow are the first seconds: all materials, shadows and mirrors of the hall at once keep its graphics card busy for longer than macOS waits ("timeout waiting for fence", 25 times, about 20 seconds in all).
+So the castle looks at every place once in a tiny picture while it loads (`Level.warm_up`). Without that, everything after the hall stayed black.
+`Pace` then finds out how many pixels and which quality the machine can do. If a real Mac gets stuck, the bridge starts the game again with the plainer renderer and says so in the terminal (`internal/engine/graphics.go`); then please keep
 `~/.cache/quarterlife/logs/game.log`. `tools/metal.sh` measures it. So do this first, in this order, and write down what you see:
 
 1. `go build -o bin/quarterlife ./cmd/quarterlife && bin/quarterlife doctor`
@@ -55,7 +55,8 @@ page was busy, until the browser gave up. `tools/webpack` mends that (`mends` in
 On Macs, and probably on most graphics cards, the people were invisible in the browser, all but their glasses and chairs: their material had two pictures too many
 (docs/DESIGN.md, Pictures). That is mended.
 The opening took 215 seconds there, and for 118 of them the page waited for the graphics card to make its programs, one after the other. Now they are written down once for each version of the
-game and made side by side during the download (`web/programs.js`, docs/PROTOCOL.md, "The web pack").
+game and made side by side during the download (`web/programs.js`, docs/PROTOCOL.md, "The web pack"). At first all of them at once: the virtual Mac then lost the picture before the first one
+was drawn, and the visit did not notice. Now a dozen at a time, the last visit on Linux sees the very pack that goes online, and black pictures are a fault.
 
 **Not proven**, please look at it on the Mac:
 
@@ -65,7 +66,7 @@ game and made side by side during the download (`web/programs.js`, docs/PROTOCOL
 - That settings and the permission for the microphone survive a new start of the bridge. The port stays the same for that, and the test sees it do so.
 - On macOS the bridge cannot ask the system who knocks, as it does on Linux. There only the key keeps other users out. That is enough as long as it is on no command line.
 
-**Still being worked on** in the cloud session that wrote this, so please do not start on it: the look and the speed in the browser, films for the README.
+**Still being worked on** in the cloud session that wrote this: the look and the speed in the browser, films for the README.
 
 **With TUIOS 0.13.3 (Homebrew)** instead of a newer build these are missing: who asked the others to wait, a desk on another branch than its room, own words as an
 answer to a question of Claude Code (pick "Type something else" and type into the terminal), a page of its own for approving a change to a file, and the exact moment

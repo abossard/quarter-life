@@ -28,6 +28,7 @@ var greets := Net.user_arg("autoplay") == "" and Net.user_arg("shots") == ""   #
 func _ready() -> void:
 	get_tree().auto_accept_quit = false
 	LentLetters.lend()
+	_fit_window()
 	_apply_quality(Net.user_arg("quality"))
 	# Nothing to see yet, and the first floor to stand on is still to be laid.
 	get_viewport().disable_3d = true
@@ -60,10 +61,21 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		Leave.game(get_tree())
 
+## Sizes are in real pixels, of which a good display has four where others have one: there the usual window would be tiny.
+func _fit_window() -> void:
+	var window := get_window()
+	if not greets or OS.has_feature("web") or DisplayServer.get_name() == "headless" or window.mode != Window.MODE_WINDOWED:
+		return
+	var there := Vector2(DisplayServer.screen_get_usable_rect(window.current_screen).size) * 0.92
+	var wanted := Vector2(window.size) * maxf(DisplayServer.screen_get_scale(window.current_screen), 1.0)
+	window.size = Vector2i(wanted * minf(1.0, minf(there.x / wanted.x, there.y / wanted.y)))
+	window.move_to_center()
+
 func _apply_quality(value: String) -> void:
 	var i := QUALITIES.find(value) if QUALITIES.has(value) else (int(value) if value.is_valid_int() else -1)
 	if i >= 0 and i < QUALITIES.size():
 		# Not put(): the choice for one run is not the person's own setting.
+		pace.pinned = true
 		Settings.quality = i
 		Settings.changed.emit("quality")
 

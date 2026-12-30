@@ -1,4 +1,4 @@
-# Builds and tests everything on Linux and on a Mac with an Apple chip, and takes pictures on the Mac, which has a GPU.
+# Builds and tests everything on Linux. What a Mac says to it is in mac.yml: GitHub does not always have one free.
 name: Check
 
 on:
@@ -12,39 +12,25 @@ permissions:
   contents: read
 
 concurrency:
-  group: check
-  cancel-in-progress: false   # Macs are scarce: a run that has one ends in peace, and only the latest push waits behind it
-
-env:
-  HOMEBREW_NO_AUTO_UPDATE: 1
-  HOMEBREW_NO_INSTALL_CLEANUP: 1
+  group: check-${{ github.ref }}   # a pull request does not push another one, or main, out of the queue
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   bridge:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
-      - if: runner.os == 'macOS'
-        run: brew install tuios && tuios --version
       - run: go build -o bin/quarterlife ./cmd/quarterlife
       - run: bin/quarterlife doctor || true
       - run: go vet ./...
       - run: go test -timeout 20m ./...
 
   game:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
@@ -59,50 +45,5 @@ jobs:
           key: game-${{ runner.os }}-${{ hashFiles('game/**', 'internal/engine/godot.go') }}
           restore-keys: game-${{ runner.os }}-
       - run: echo "GODOT=$(go run ./tools/godot)" >> "$GITHUB_ENV"
-      - if: runner.os == 'Linux'
-        run: sudo apt-get update -q && sudo apt-get install -yq fonts-noto-cjk
+      - run: sudo apt-get update -q && sudo apt-get install -yq fonts-noto-cjk
       - run: LIMIT=1200 JOBS=2 tools/check.sh
-
-  mac:
-    runs-on: macos-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-go@v6
-        with:
-          go-version-file: go.mod
-      - uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cache/quarterlife
-            game/.godot
-          key: game-macOS-${{ hashFiles('game/**', 'internal/engine/godot.go') }}
-          restore-keys: game-macOS-
-      - run: echo "GODOT=$(go run ./tools/godot)" >> "$GITHUB_ENV"
-      - run: system_profiler SPDisplaysDataType SPHardwareDataType | grep -v Serial
-      - run: '"$GODOT" --headless --path game --import 2>&1 | grep -E "ERROR|SCRIPT" | head -40 || true'
-      - name: Where letters come from that our fonts do not have
-        timeout-minutes: 3
-        continue-on-error: true
-        run: '"$GODOT" --headless --path game --script res://dev/letters.gd 2>&1 | grep --line-buffered -E "LETTER|ERROR|res://"'
-      # The start as a person sees it: with a bridge, a TUIOS and scripted agents.
-      - name: The demo, for five minutes
-        run: |
-          mkdir -p shots
-          brew install tuios
-          go build -o bin/quarterlife ./cmd/quarterlife
-          bin/quarterlife demo --windowed --no-voice > shots/demo.log 2>&1 &
-          for i in 01 02 03 04 05 06 07 08 09 10; do sleep 30; screencapture -x "shots/screen$i.png" || true; done
-          kill -INT %1; wait %1 || true
-          cat shots/demo.log | tail -40
-          cp -R ~/.cache/quarterlife/logs shots/ 2>/dev/null || true
-      - name: The tour with Metal
-        run: SIZE=1920x1080 LIMIT=900 tools/shot.sh res://boot/main.tscn shots/metal --shots=tour --warm=1 --fixture=res://dev/fixtures/keep.json 2>&1 | tee shots/metal.log | tail -60
-      - name: The tour as in a browser
-        if: always()
-        run: RENDERER=gl_compatibility SIZE=1920x1080 LIMIT=900 tools/shot.sh res://boot/main.tscn shots/plain --shots=tour --fixture=res://dev/fixtures/keep.json 2>&1 | tee shots/plain.log | tail -60
-      - if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: mac
-          path: shots

@@ -8,7 +8,7 @@ the phone and you hear them talk. Walk up to anybody and speak: your words go to
 
 <!-- When the page is online (Settings, Pages, Source: GitHub Actions):
 **[Play the demo in your browser](https://abossard.github.io/quarter-life/)**: a recorded evening with made-up sessions, nothing to install.
-It needs a computer with a graphics card, Chrome, Edge or Firefox, and loads about 200 MB the first time. With your own TUIOS: [start it on your machine](#start-it-on-a-mac).
+It needs a computer with a graphics card and Chrome or Edge (nobody has tried Firefox and Safari yet), and loads about 200 MB the first time. With your own TUIOS: [start it on your machine](#start-it-on-a-mac).
 -->
 
 [![Over the bridge and through the gate](docs/media/arrival.webp)](docs/media/arrival.mp4)
@@ -38,6 +38,9 @@ All pictures and films are from the game itself, with made-up sessions.
 
 ## Start it on a Mac
 
+**This is an early version.** It was built on Linux, and tested there and on GitHub's virtual Macs with an Apple chip. Nobody has tried it on a real Mac yet, with a real
+microphone or with real agents. [Tell us what you see](#something-is-broken).
+
 You need macOS 14 or newer (15.5 on a Mac with an Intel processor) and about 3 GB of free disk space.
 On an older one, from macOS 13 on, build with `go build -tags novoice -o bin/quarterlife ./cmd/quarterlife`: macOS then speaks with its own voice, and you type instead of speaking.
 
@@ -65,10 +68,11 @@ bin/quarterlife
   pictures. The voices and the speech recognition (about 750 MB) come in the background; until then there are subtitles.
   Every download is checked against a fixed checksum.
 - **macOS asks for the microphone** the first time, on behalf of your terminal app. Without it you can still type.
-- `--quality low` if it runs slowly, `--graphics plain` if that is not enough, `--windowed` for a window, `--no-voice` for silence.
+- It finds out by itself how sharp it can draw and stay fluid. `--quality low` keeps it low, `--graphics plain` is for old machines, `--windowed` for a window, `--no-voice` for silence.
 - When the graphics card gives up and the window stays black, the castle opens again by itself with plainer graphics. `--graphics full` tries the full ones again.
 - **To move or copy it**, use `tools/dist.sh`. It fills `dist/quarterlife` with the program, the voice libraries and the game. What `go build` makes
-  finds those libraries only in Go's module cache, and does not start without them.
+  finds those libraries only in Go's module cache, and does not start without them. The voices in it contain espeak-ng, so whoever gives that folder to others
+  does so under the GPL-3.0, see [NOTICE.md](NOTICE.md).
 
 ### In the browser instead
 
@@ -117,9 +121,15 @@ computer. The bridge listens on 127.0.0.1 only, with a new password for every st
 stay out, but programs that run as you, and extensions of your browser that may read every page, could get in. The only connections to the
 outside are the first downloads, from GitHub and Hugging Face. What your agents send to their providers is up to them, as always.
 
+## Something is broken?
+
+[Open an issue](https://github.com/abossard/quarter-life/issues) with what you did, what you saw, what `bin/quarterlife doctor` says, and the end of
+`~/.cache/quarterlife/logs/game.log`. Look through both first: names of your sessions and folders can stand in them.
+A way past the password or into somebody's agents does not belong into an open issue: [SECURITY.md](SECURITY.md).
+
 ## Work on it
 
-[HANDOVER.md](HANDOVER.md) says how far it is and what is open, [CLAUDE.md](CLAUDE.md) how to build, test and take pictures.
+[CONTRIBUTING.md](CONTRIBUTING.md) is the short way in: how to build and test, and the few rules. [HANDOVER.md](HANDOVER.md) says how far it is and what is open.
 
 ## Licence
 

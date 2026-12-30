@@ -179,7 +179,7 @@ one function; ask nothing else, and ask it before anything that only browsers ne
   set its own `visible`; put it into a node of its own if it has to.
 - **Building.** One thread does everything, so whatever builds the castle calls `await Breath.take()` between two pieces.
 - **Quality.** `Pace` picks it by the time that frames take, from all pixels with smooth edges down to 0.4 megapixels, and the settings say
-  what it picked. A single long frame and a tab that nobody looks at count for nothing. When a step up was too much it waits longer
+  what it picked. With a graphics card and the full renderer it does the same on a ladder of its own, from 8 megapixels down to 0.8. A single long frame and a tab that nobody looks at count for nothing. When a step up was too much it waits longer
   before the next try, up to five minutes, so the picture does not swing. When the lowest step is no faster than a better one (a
   display that shows 30 pictures a second to save power), it goes back to the better one.
 - **Colours of a MultiMesh.** With `use_custom_data` alone the colours of its mesh are black here. Set `use_colors` and give every

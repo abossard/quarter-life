@@ -34,7 +34,7 @@ jobs:
           restore-keys: castle-
       # What the graphics card had to make on an earlier visit. An old list still helps, see docs/PROTOCOL.md, "The web pack".
       - id: programs
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: programs
           key: programs-${{ hashFiles('game/**', 'web/programs.js', 'tools/web/visit.js') }}
@@ -43,27 +43,36 @@ jobs:
           test ! -s programs/list.json || export PROGRAMS="$PWD/programs/list.json"
           tools/web.sh build/web
           du -sh build/web && ls -la build/web
-      # There is no graphics card here. With plain pictures it opens all the same, in two or three minutes.
-      - name: A visit with Chrome
+      - name: A browser
         run: |
           sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends xvfb libgl1-mesa-dri libglx-mesa0
           npm install --silent --no-save --prefix "$RUNNER_TEMP/visit" playwright-core@1.63.0
-          export NODE_PATH="$RUNNER_TEMP/visit/node_modules" BROWSER=chrome
-          xvfb-run -a -s "-screen 0 800x600x24" node tools/web/programs_test.js
-          GAME_ARGS=--quality=0 xvfb-run -a -s "-screen 0 1280x800x24" node tools/web/visit.js build/web visit 12
+          echo "NODE_PATH=$RUNNER_TEMP/visit/node_modules" >> "$GITHUB_ENV"
+          echo "BROWSER=chrome" >> "$GITHUB_ENV"
+      - run: xvfb-run -a -s "-screen 0 800x600x24" node tools/web/programs_test.js
       # It takes long without a graphics card, and only a new game needs it. The page is as good without, only slower.
       - name: Write down the programs of the graphics card
+        id: list
         if: steps.programs.outputs.cache-hit != 'true'
         continue-on-error: true
         timeout-minutes: 32
         run: |
           mkdir -p programs
-          export NODE_PATH="$RUNNER_TEMP/visit/node_modules" BROWSER=chrome GAME_ARGS=--patience=1200 PROGRAMS="$PWD/programs/new.json"
+          export GAME_ARGS=--patience=1200 PROGRAMS="$PWD/programs/new.json"
           xvfb-run -a -s "-screen 0 1280x800x24" node tools/web/visit.js build/web visit/programs 25 || true
           test -s programs/new.json
           mv programs/new.json programs/list.json
           cp programs/list.json visit/programs/
           PROGRAMS="$PWD/programs/list.json" tools/web.sh build/web
+      - if: steps.list.outcome == 'success'
+        uses: actions/cache/save@v4
+        with:
+          path: programs
+          key: ${{ steps.programs.outputs.cache-primary-key }}
+      # The pack as it goes online, and nothing is changed after this. There is no graphics card here. With plain pictures it opens all the same,
+      # in two or three minutes.
+      - name: A visit with Chrome
+        run: GAME_ARGS=--quality=0 xvfb-run -a -s "-screen 0 1280x800x24" node tools/web/visit.js build/web visit 12
       - if: always()
         uses: actions/upload-artifact@v4
         with:
@@ -97,7 +106,7 @@ jobs:
   # A visit that finds a fault keeps the page as it was. Often there is no free Mac for a visit at all: then the look on Linux has to do.
   page:
     needs: [build, visit]
-    if: always() && needs.build.result == 'success' && needs.visit.result != 'failure'
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.visit.result != 'failure' }}
     runs-on: ubuntu-latest
     permissions:
       pages: write
@@ -106,12 +115,17 @@ jobs:
       name: github-pages
       url: ${{ steps.page.outputs.page_url }}
     steps:
-      - id: on
+      - run: echo "$NEEDS"       # what GitHub says of a visit that found no Mac
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+      - id: there
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh api "repos/$GITHUB_REPOSITORY/pages" --jq .html_url; then echo "on=yes" >> "$GITHUB_OUTPUT"
-          else echo "::notice::The page is switched off. Settings, Pages, Source: GitHub Actions. Then run this workflow again."; fi
+          if gh api "repos/$GITHUB_REPOSITORY/pages" --jq .html_url 2> said; then echo "on=yes" >> "$GITHUB_OUTPUT"
+          elif grep -q "HTTP 404" said; then
+            echo "::notice::The page is switched off. Settings, Pages, Source: GitHub Actions. Then Actions, Castle in the browser, Run workflow."
+          else cat said; exit 1; fi
       - id: page
-        if: steps.on.outputs.on == 'yes'
+        if: steps.there.outputs.on == 'yes'
         uses: actions/deploy-pages@v4

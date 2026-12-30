@@ -121,7 +121,9 @@ func TestTables(t *testing.T) {
 			for _, bad := range []string{"blind", "dumb", "lame", "crazy", "insane", "master", "slave", "black", "white", "old ", "fat", "slim", "virgin", "sexy", "god", "holy", "native", "foreign", "alien", "girl", "boy", "lady", "gentle", "wife", "husband",
 				"nonce", "token", "loot", "overseer", "second class", "impoten", "idempoten", "queer", "gay", "thug", "ghetto", "tribal", "exotic", "savage", "coon", "cripple", "retard", "spast", "colored", "oriental", "primitive",
 				// Harmless about software, but not behind the name of somebody who is trans or non-binary, or who came from elsewhere.
-				"maybe", "provisional", "openquestion", "falsepass", "passmore", "passing", "rename", "deadname", "landfill", "garbage", "trash"} {
+				"maybe", "provisional", "openquestion", "falsepass", "passmore", "passing", "rename", "deadname", "landfill", "garbage", "trash",
+				// Nobody chooses which first name and which pronouns these stand next to.
+				"airplane", "aeroplane", "nonb", "non-b", "creditor", "debt", "money", "second attempt", "namer", "dead"} {
 				if strings.Contains(strings.ReplaceAll(strings.ToLower(s), "flame", "")+" ", bad) {
 					t.Errorf("%s: %q holds %q", j.id, s, bad)
 				}

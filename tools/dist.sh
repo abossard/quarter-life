@@ -23,4 +23,6 @@ for lib in $libs; do
 done
 git ls-files -z game | tar --null -T - -cf - | tar -xf - -C "$to"
 cp LICENSE NOTICE.md README.md "$to/"
+cp -R licences "$to/"
 echo "$to is complete. Start $to/quarterlife."
+echo "The voices in it contain espeak-ng: pass this folder on only under the terms of the GPL-3.0, see NOTICE.md."

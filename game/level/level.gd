@@ -117,11 +117,13 @@ func warm_up(patience := PATIENCE) -> void:
 	var until := Time.get_ticks_msec() + int(patience * 1000.0)
 	var view := get_viewport()
 	var size := view.scaling_3d_scale
+	var way := view.scaling_3d_mode
 	var before := view.get_camera_3d()
 	var cam := Camera3D.new()
 	cam.fov = 100.0
 	add_child(cam)
 	cam.make_current()
+	view.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
 	view.scaling_3d_scale = 0.1
 	_built = false
 	_places = 0
@@ -152,6 +154,7 @@ func warm_up(patience := PATIENCE) -> void:
 	Bus.build_progress.emit("Lighting every room once", 1.0, "")
 	if is_instance_valid(before):
 		before.make_current()
+	view.scaling_3d_mode = way
 	view.scaling_3d_scale = size
 	_shown.clear()
 	_built = true

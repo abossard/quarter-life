@@ -370,14 +370,15 @@ func _picture(a: Form, b: Form) -> void:
 	b.slide("Arrow keys", "look_speed", 0.6, 4.0, 0.1, func(v: float) -> String: return "%.1f" % v)
 	b.toggle("Head moves with the steps", "head_bob")
 
-## Where the machine is watched, it may choose by itself.
+## The machine may choose by itself, once the game watches it.
 func _quality(a: Form) -> void:
 	var pace := Pace.current
 	if pace == null:
 		a.choice("Quality", "quality", ["LOW", "MEDIUM", "HIGH"])
 		return
 	var says: Array[Label] = []
-	a.segments("quality", a.row("Quality"), ["AUTO", "LOW", "MEDIUM", "HIGH"], 0 if Settings.auto_quality else Settings.quality + 1, func(i: int) -> void:
+	a.segments("quality", a.row("Quality"), ["AUTO", "LOW", "MEDIUM", "HIGH"], 0 if pace.chooses() else Settings.quality + 1, func(i: int) -> void:
+		pace.pinned = false
 		Settings.auto_quality = i == 0
 		if i == 0:
 			Settings.put("auto_quality", true)
@@ -613,7 +614,7 @@ func _credits() -> void:
 
 ## Our own lines, then the CREDITS.txt of every module that has one.
 static func credits_text() -> String:
-	var out := "# Quarter-Life\nIt is like half a life, but a quarter.\n\nThe keep, its rooms and its people are drawn from a running TUIOS. The game is its own work; it uses no names, sounds or art from any commercial game.\n\n# Built with\nGodot Engine, MIT licence. Copyright 2014 to present Godot Engine contributors, 2007 to 2014 Juan Linietsky and Ariel Manzur.\nTUIOS, the terminal multiplexer underneath.\n\n# Typefaces, SIL Open Font License\nCinzel, Rajdhani, VT323, JetBrains Mono with Nerd Font symbols.\n"
+	var out := "# Quarter-Life\nIt is like half a life, but a quarter.\n\nThe keep, its rooms and its people are drawn from a running TUIOS. The game is its own work; it uses no names, sounds or art from any commercial game.\n\n# Built with\nGodot Engine, MIT licence, see the end.\nTUIOS, the terminal multiplexer underneath.\n\n# Typefaces, SIL Open Font License\nCinzel, Rajdhani, VT323, JetBrains Mono with Nerd Font symbols, Kalam.\n"
 	for dir in DirAccess.get_directories_at("res://"):
 		var path := "res://%s/CREDITS.txt" % dir
 		if FileAccess.file_exists(path):
@@ -621,6 +622,12 @@ static func credits_text() -> String:
 			# Lines that only underline a heading say nothing here.
 			var kept := Array(lines).filter(func(l: String) -> bool: return l == "" or l.lstrip("=-").strip_edges() != "")
 			out += "\n# %s\n%s\n" % [dir.capitalize(), "\n".join(PackedStringArray(kept))]
+	out += "\n# Godot Engine\n%s\n\nIt contains, among others:\n" % Engine.get_license_text().strip_edges()
+	for part: Dictionary in Engine.get_copyright_info():
+		var terms := {}
+		for piece: Dictionary in part["parts"]:
+			terms[piece["license"]] = true
+		out += "%s: %s\n" % [part["name"], ", ".join(PackedStringArray(terms.keys()))]
 	return out
 
 func _leave() -> void:

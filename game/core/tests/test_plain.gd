@@ -2,7 +2,7 @@ extends RefCounted
 ## What the game does for the renderer of browsers. The pictures themselves can only be looked at: tools/shot.sh.
 
 func test_pace_goes_down_and_up() -> String:
-	var p := Pace.new()
+	var p := Pace.new(true)
 	Settings.auto_quality = true
 	var quality := Settings.quality
 	(Engine.get_main_loop() as SceneTree).root.add_child(p)
@@ -14,19 +14,19 @@ func test_pace_goes_down_and_up() -> String:
 	return wrong
 
 func _walk(p: Pace) -> String:
-	p.step = Pace.FIRST
+	p.step = Pace.PLAIN_FIRST
 	p.judge(1.0 / 30.0, 1.5)
-	if p.step != Pace.FIRST:
+	if p.step != Pace.PLAIN_FIRST:
 		return "one slow while was enough"
 	p.judge(1.0 / 30.0, 1.5)
-	if p.step != Pace.FIRST + 1:
+	if p.step != Pace.PLAIN_FIRST + 1:
 		return "two slow whiles left it at %d" % p.step
 	p.judge(1.0 / 10.0, 1.5)
-	if p.step != Pace.FIRST + 3 or Settings.quality != Pace.LADDER[p.step]["quality"]:
+	if p.step != Pace.PLAIN_FIRST + 3 or Settings.quality != Pace.PLAIN_LADDER[p.step]["quality"]:
 		return "ten pictures in a second gave step %d, quality %d" % [p.step, Settings.quality]
 	for i in 20:
 		p.judge(1.0 / 60.0, 1.5)
-	if p.step != Pace.FIRST + 2:
+	if p.step != Pace.PLAIN_FIRST + 2:
 		return "half a minute of fluid pictures gave step %d" % p.step
 	# The better step was too much, so the next try has to wait for longer.
 	for i in 2:
@@ -34,18 +34,18 @@ func _walk(p: Pace) -> String:
 	var after := p.step
 	for i in 50:
 		p.judge(1.0 / 60.0, 1.5)
-	if after != Pace.FIRST + 3 or p.step != after:
+	if after != Pace.PLAIN_FIRST + 3 or p.step != after:
 		return "it went from %d to %d" % [after, p.step]
 	return _crawl(p)
 
 ## An hour with machines of several kinds. frame: Callable(step, second) -> seconds of a frame.
 func test_pace_comes_to_rest() -> String:
 	var steady := func(at: float) -> float: return ceilf(at * 60.0 - 0.01) / 60.0       # a screen with 60 pictures a second
-	var pixels := func(step: int) -> float: return Pace.LADDER[step]["pixels"]
+	var pixels := func(step: int) -> float: return Pace.PLAIN_LADDER[step]["pixels"]
 	var kinds := {
 		# [frame, best and worst step it may end at, most changes in the last half hour]
 		"fast": [func(_s: int, _t: float) -> float: return 1.0 / 60.0, 0, 0, 0],
-		"saves power": [func(_s: int, _t: float) -> float: return 1.0 / 30.0, Pace.FIRST, Pace.FIRST, 0],
+		"saves power": [func(_s: int, _t: float) -> float: return 1.0 / 30.0, Pace.PLAIN_FIRST, Pace.PLAIN_FIRST, 0],
 		"old": [func(s: int, _t: float) -> float: return steady.call(0.004 + 0.013 * pixels.call(s)), 3, 4, 14],
 		"weak": [func(s: int, _t: float) -> float: return steady.call(0.012 + 0.014 * pixels.call(s)), 2, 2, 0],
 		"no graphics card": [func(s: int, _t: float) -> float: return 0.1 + 0.3 * pixels.call(s), 6, 6, 0],
@@ -56,9 +56,9 @@ func test_pace_comes_to_rest() -> String:
 	Settings.auto_quality = true
 	var wrong := ""
 	for kind: String in kinds:
-		var p := Pace.new()
+		var p := Pace.new(true)
 		(Engine.get_main_loop() as SceneTree).root.add_child(p)
-		p.step = Pace.FIRST
+		p.step = Pace.PLAIN_FIRST
 		var changes := 0
 		var t := 0.0
 		while t < 3600.0:
@@ -76,16 +76,55 @@ func test_pace_comes_to_rest() -> String:
 
 ## A hidden tab is one long frame, a browser without a graphics card has nothing else.
 func _crawl(p: Pace) -> String:
-	p.step = Pace.FIRST
+	p.step = Pace.PLAIN_FIRST
 	p.awake = true
 	for i in 6:
 		p._process(3.0)
 		p._process(1.0 / 60.0)
-	if p.step != Pace.FIRST:
+	if p.step != Pace.PLAIN_FIRST:
 		return "single long frames gave step %d" % p.step
 	for i in Pace.CRAWL * 2:
 		p._process(0.7)
-	return "" if p.step == Pace.LADDER.size() - 1 else "nothing but long frames gave step %d" % p.step
+	return "" if p.step == Pace.PLAIN_LADDER.size() - 1 else "nothing but long frames gave step %d" % p.step
+
+## With a graphics card there are more pixels, and a person who gave a quality for this run keeps it.
+func test_pace_with_a_graphics_card() -> String:
+	var quality := Settings.quality
+	var auto := Settings.auto_quality
+	var mode := (Engine.get_main_loop() as SceneTree).root.scaling_3d_mode
+	Settings.auto_quality = true
+	Settings.quality = 1
+	var wrong := ""
+	var pixels := func(step: int) -> float: return Pace.LADDER[step]["pixels"]
+	# seconds of a frame, best and worst step it may end at
+	var kinds := {
+		"a large one": [func(_s: int) -> float: return 1.0 / 120.0, 0, 0],
+		"a laptop": [func(s: int) -> float: return 0.005 + 0.0055 * pixels.call(s) * (1.0 if Pace.LADDER[s]["quality"] < 2 else 1.8), 3, 4],
+		"a small laptop": [func(s: int) -> float: return 0.006 + 0.016 * pixels.call(s) * (1.0 if Pace.LADDER[s]["quality"] > 0 else 0.6), 6, 7],
+	}
+	for kind: String in kinds:
+		var p := Pace.new(false)
+		(Engine.get_main_loop() as SceneTree).root.add_child(p)
+		for i in 1200:
+			p.judge(kinds[kind][0].call(p.step), 1.5)
+		if p.step < kinds[kind][1] or p.step > kinds[kind][2]:
+			wrong += "%s: ends at %d. " % [kind, p.step]
+		p.free()
+	Settings.quality = 2
+	var given := Pace.new(false)
+	given.pinned = true
+	(Engine.get_main_loop() as SceneTree).root.add_child(given)
+	given.awake = true
+	for i in 200:
+		given._process(0.1)
+	if given.step != Pace.FIXED[2] or Settings.quality != 2:
+		wrong += "the quality for this run became step %d" % given.step
+	given.free()
+	Settings.auto_quality = auto
+	Settings.quality = quality
+	(Engine.get_main_loop() as SceneTree).root.scaling_3d_mode = mode
+	Settings.changed.emit("quality")
+	return wrong
 
 func test_pixels_of_a_window() -> String:
 	for c: Array in [[1.35, Vector2(1440, 900), 1.0], [0.95, Vector2(1440, 900), 0.85], [0.95, Vector2(2880, 1800), 0.45], [0.4, Vector2(3840, 2160), 0.4], [2.6, Vector2(640, 360), 1.0]]:

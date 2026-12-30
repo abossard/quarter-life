@@ -4,6 +4,9 @@
 // were asked for only after the castle had opened come after that, one now and then, so that nobody waits for them at the gate.
 // A text that is not among them, because the card wants another one, is made as ever. The contract is docs/PROTOCOL.md, "The web pack".
 const Programs = (() => {
+  // How many are made side by side. The engine waits behind all that have been asked for, and a browser takes a graphics card that does
+  // not answer for a while for dead: with hundreds in the queue, a slow Mac lost the picture before the first one was drawn.
+  const AT_ONCE = Math.min(Math.max(navigator.hardwareConcurrency || 4, 4), 12);
   const kept = new Map();       // what is made and not asked for yet, by the sums of its texts
   const known = new Set();      // the sum of every text among them. The texts themselves would be 100 MB
   const had = new Set();        // what the engine has asked for
@@ -37,6 +40,12 @@ const Programs = (() => {
     // Gives back the program that is there already, for the engine to use from now on. engine.js is mended to take it (tools/webpack).
     gl.linkProgram = program => {
       const parts = program.parts || [], part = kind => parts.find(s => s.kind === kind);
+      if (program.name === undefined) {
+        // Not the engine's own: emscripten makes one that puts the finished picture on the page, and does not take another for it.
+        for (const s of parts) make(s);
+        real.linkProgram.call(gl, program);
+        return undefined;
+      }
       const vertex = part(gl.VERTEX_SHADER), fragment = part(gl.FRAGMENT_SHADER), name = key(vertex?.sum, fragment?.sum, program.sent), mine = kept.get(name);
       count.asked++; had.add(name);
       written?.programs.set(name, [vertex?.text, fragment?.text, program.sent]);
@@ -74,12 +83,23 @@ const Programs = (() => {
   };
 
   // from: { context, first, lines, texts: [[number of a line, ...], ...], programs: [[text, text, what it sends back], ...] }
-  const make = async (canvas, from) => {
+  // It ends when the first ones are done, or when enough() says so. made(how many, of how many) hears how far it is.
+  const make = async (canvas, from, { enough = () => false, made = () => {} } = {}) => {
     const gl = canvas.getContext('webgl2', from.context);
     if (!gl) return;
     // A text may only name what is switched on. The engine switches on the same later, all but these.
     for (const name of gl.getSupportedExtensions() || []) if (!/lose_context|debug/.test(name)) gl.getExtension(name);
-    if (!gl.getExtension('KHR_parallel_shader_compile')) return;    // It would only be the same wait at another time.
+    const beside = gl.getExtension('KHR_parallel_shader_compile');
+    if (!beside) return;      // It would only be the same wait at another time.
+    // Those in the making. One that the engine has taken meanwhile is its own affair.
+    const making = new Map(), turn = ms => new Promise(done => setTimeout(done, ms));
+    const fewer = async most => {
+      for (;;) {
+        for (const [name, p] of making) if (kept.get(name) !== p || real.getProgramParameter.call(gl, p, beside.COMPLETION_STATUS_KHR)) making.delete(name);
+        if (making.size <= most || gl.isContextLost()) return;
+        await turn(2);
+      }
+    };
     const shaders = new Map();
     const shader = (n, kind) => {
       const name = `${kind} ${n}`;
@@ -98,19 +118,21 @@ const Programs = (() => {
       real.attachShader.call(gl, program, first); real.attachShader.call(gl, program, second);
       if (sent) { const [how, ...names] = sent.split(' '); real.transformFeedbackVaryings.call(gl, program, names, Number(how)); }
       real.linkProgram.call(gl, program);      // Nobody asks how it went. Who asks has to wait.
-      kept.set(name, program); known.add(first.sum).add(second.sum);
+      kept.set(name, program); known.add(first.sum).add(second.sum); making.set(name, program);
       return true;
     };
     const first = from.first ?? from.programs.length;
-    let since = performance.now();
-    for (const p of from.programs.slice(0, first)) {
-      one(p);
-      if (performance.now() - since > 8) { await new Promise(done => setTimeout(done)); since = performance.now(); }
+    let next = 0, since = performance.now();
+    for (; next < first && !enough() && !gl.isContextLost(); next++) {
+      one(from.programs[next]); made(next, first);
+      if (making.size >= AT_ONCE) { await fewer(AT_ONCE - 1); since = performance.now(); }
+      else if (performance.now() - since > 8) { await turn(0); since = performance.now(); }
     }
     rest = async () => {
-      for (const p of from.programs.slice(first)) if (one(p)) await new Promise(done => setTimeout(done, 100));
+      for (const p of from.programs.slice(next)) if (one(p)) { await turn(100); await fewer(0); }
       for (const s of shaders.values()) real.deleteShader.call(gl, s);
     };
+    if (!enough()) await fewer(0);
   };
 
   // The texts are long and much the same, so every line is kept once.

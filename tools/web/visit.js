@@ -10,8 +10,8 @@ try { ({ chromium } = require('playwright')); } catch { ({ chromium } = require(
 const { execSync } = require('child_process');
 const [folder, out, minutes = '10'] = process.argv.slice(2);
 const kinds = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.ttf': 'font/ttf' };
-// Faults of the game or of the page. That the mouse can only be caught after a click is none.
-const isFault = text => /SCRIPT ERROR|Failed to load script|Can't open|could not be loaded|RuntimeError|same sampler location/.test(text);
+// Faults of the game or of the page. A lost context leaves a black page. That the mouse can only be caught after a click is none.
+const isFault = text => /SCRIPT ERROR|Failed to load script|Can't open|could not be loaded|RuntimeError|same sampler location|CONTEXT_LOST|deleted object/.test(text);
 
 const wait = ms => new Promise(done => setTimeout(done, ms));   // the page's own clock stops with the page
 
@@ -73,7 +73,10 @@ server.listen(0, '127.0.0.1', async () => {
   await page.screenshot({ path: path.join(out, 'gate.png') });
   await page.click('#tour');   // it walks through the castle by itself
   // A busy page answers late or never, and nothing here may wait for it for good.
-  const picture = name => Promise.race([page.screenshot({ path: path.join(out, name), timeout: 50000 }).catch(e => say(`no picture: ${e.message}`)), wait(60000)]);
+  // A picture of nearly one colour has a few thousand bytes, one of the castle some hundred thousand.
+  let empty = 0;
+  const picture = name => Promise.race([page.screenshot({ path: path.join(out, name), timeout: 50000 })
+    .then(b => { if (b.length < 30000) { empty++; say(`${name} shows nothing`); } }).catch(e => say(`no picture: ${e.message}`)), wait(60000)]);
   const drawn = () => Promise.race([page.evaluate(() => window.drawn).catch(() => NaN), wait(60000).then(() => NaN)]);
   const programs = () => Promise.race([page.evaluate(() => `${Programs.count.asked} programs, ${Programs.count.found} of them made ahead`).catch(() => '?'), wait(60000).then(() => '?')]);
   const writeDown = async () => {
@@ -97,13 +100,14 @@ server.listen(0, '127.0.0.1', async () => {
     result = `The castle opened after ${Math.round((Date.now() - from) / 1000)} s.`;
     await waits(); await writeDown();
     // The first people come after a minute and a half. With GAME_ARGS=--from=people the tour begins with them.
-    const until = Date.now() + 6 * 60000;
+    const until = Date.now() + 6 * 60000; empty = 0;
     for (let i = 0; i < 12 && !faults.length && Date.now() < until; i++) {
       const before = await drawn(), then = Date.now(); await wait(15000);
       result += `\n${((await drawn() - before) / (Date.now() - then) * 1000).toFixed(1)} pictures a second, ${memory()} MB`;
       await picture(`inside${String(i).padStart(2, '0')}.png`);
     }
     await waits(); await writeDown();
+    if (empty > 2) faults.push(`${empty} pictures of the castle show nothing`);      // one can be the dark between two scenes
   }
   console.log(faults.length ? `FAIL\n${faults.slice(0, 12).join('\n').slice(0, 3000)}` : result);
   say(result);

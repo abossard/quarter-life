@@ -320,6 +320,16 @@ func test_more_materials_than_the_table_holds() -> String:
 	StationKit._materials.erase(StationKit._materials.find_key(late))
 	return out
 
+## A surface that the engine refuses is simply not there, as once with an instrument whose points carry more than usual.
+func test_no_prop_is_lost_in_the_pack() -> String:
+	var lost := ""
+	for id: String in Props.catalog():
+		var one := StationKit.prop(id) as MeshInstance3D
+		if one.mesh == null or one.mesh.get_surface_count() == 0:
+			lost += id + " "
+		one.free()
+	return "" if lost == "" else "nothing is left of " + lost
+
 ## The graphics card finishes everything before it says what a mesh is made of. So nobody asks it twice, and not for what a pack has made.
 func test_a_mesh_is_read_back_once() -> String:
 	var brass := StationKit.surface("brass")

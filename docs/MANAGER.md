@@ -1,6 +1,6 @@
 # The manager, names, looks and people
 
-Four things the owner asked for: a manager who is a real, configurable agent, gives everyone a fitting name and can be
+Four things belong together: a manager who is a real, configurable agent, gives everyone a fitting name and can be
 talked to by voice from anywhere; rooms that the manager and the person change while the game runs; a cast that represents
 everybody; and people whose age and sleep follow their sessions.
 

@@ -142,7 +142,55 @@ func run(ctx context.Context) error {
 	if err := export(ctx, program, work, filepath.Join(raw, "index.html")); err != nil {
 		return err
 	}
-	return write(*root, raw, out, *version, *fixture, *programs)
+	terms, err := licences(ctx, program, *root, raw)
+	if err != nil {
+		return err
+	}
+	if err := write(*root, raw, out, *version, *fixture, *programs); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(out, "licences.txt"), terms, 0o644)
+}
+
+// licences puts together what whoever passes the pack on has to pass on with it: our licence, whose the parts are, and Godot's.
+func licences(ctx context.Context, godot, root, work string) ([]byte, error) {
+	var out bytes.Buffer
+	add := func(title, file string) error {
+		b, err := os.ReadFile(file)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(&out, "%[1]s\n%[2]s\n%[1]s\n\n%[3]s\n\n\n", strings.Repeat("=", 100), title, bytes.TrimSpace(b))
+		return nil
+	}
+	if err := errors.Join(add("Quarter-Life", filepath.Join(root, "LICENSE")), add("Overview. The page contains what lies in the folder game, and Godot", filepath.Join(root, "NOTICE.md"))); err != nil {
+		return nil, err
+	}
+	err := filepath.WalkDir(filepath.Join(root, "game"), func(p string, d fs.DirEntry, err error) error {
+		switch {
+		case err != nil:
+			return err
+		case d.Name() == ".godot":
+			return fs.SkipDir
+		case d.Name() != "CREDITS.txt" && !strings.HasSuffix(d.Name(), "-OFL.txt"):
+			return nil
+		}
+		rel, _ := filepath.Rel(root, p)
+		return add(filepath.ToSlash(rel), p)
+	})
+	if err != nil {
+		return nil, err
+	}
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	of := filepath.Join(work, "godot.txt")
+	if said, err := exec.CommandContext(ctx, godot, "--headless", "--script", filepath.Join(root, "tools", "webpack", "licences.gd"), "--", of).CombinedOutput(); err != nil {
+		return nil, fmt.Errorf("Godot does not tell its licences (%w):\n%s", err, said) //nolint:staticcheck // A name.
+	}
+	if err := add("Godot Engine "+engine.GodotVersion, of); err != nil {
+		return nil, err
+	}
+	return out.Bytes(), nil
 }
 
 // --- Godot's template -------------------------------------------------------------------------------------------------------

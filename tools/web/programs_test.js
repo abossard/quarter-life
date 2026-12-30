@@ -12,6 +12,11 @@ const engine = () => {
   const P = `${head}layout(location=0) in vec2 a;\nout vec2 moved;\nvoid main(){moved=a;gl_Position=vec4(0.);}`, N = `${head}precision highp float;\nout vec4 c;\nvoid main(){c=vec4(1.);}`;
   window.run = extra => {
     const gl = document.getElementById('c').getContext('webgl2', { alpha: false, antialias: false }), programs = [], said = [];
+    // Emscripten has one of its own, without a name, and goes on with what it made.
+    const own = gl.createProgram();
+    for (const [kind, text] of [[gl.VERTEX_SHADER, V(0)], [gl.FRAGMENT_SHADER, F(0)]]) { const s = gl.createShader(kind); gl.shaderSource(s, text); gl.compileShader(s); gl.attachShader(own, s); }
+    gl.linkProgram(own); gl.useProgram(own);
+    if (!gl.getUniformLocation(own, 'size')) said.push('the one without a name is gone');
     const build = (v, f, sent) => {
       const id = programs.length; programs[id] = gl.createProgram(); programs[id].name = id;
       const shaders = [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]].map(([kind, text]) => {
@@ -74,6 +79,14 @@ const engine = () => {
   same('what is drawn after it', [later.drawn, later.error], [plain.drawn, plain.error]);
   for (const what of ['said', 'drawn', 'names', 'error']) same(what, ahead[what], plain[what]);
   same('faults that the engine hears of', plain.said.length, 2);
+  // Somebody with a slow graphics card does not wait for all of them, and hears how far it is.
+  const short = await visit(async text => {
+    let turns = 0; const heard = [];
+    Programs.watch(c); await Programs.make(c, JSON.parse(text), { enough: () => ++turns > 2, made: (n, all) => heard.push([n, all]) });
+    return { ...run(true), heard, count: Programs.count };
+  }, written);
+  if (many) { same('programs when time is up', short.count.found, 2); same('what one hears', short.heard, [[0, 7], [1, 7]]); }
+  same('what is drawn when time is up', [short.drawn, short.error], [plain.drawn, plain.error]);
   await browser.close();
   console.log(faults.length ? `FAIL\n${faults.join('\n')}` : `ok, ${ahead.count.found} of ${ahead.count.asked} were there`);
   process.exit(faults.length ? 1 : 0);

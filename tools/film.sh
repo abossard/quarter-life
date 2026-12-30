@@ -15,6 +15,9 @@ SCENES="arrival hall call talk approve rooms restyle people desks end"
 if [ "${1:-}" = -l ]; then shift; for s in ${*:-$SCENES}; do case " $SCENES " in *" $s "*) echo "$s" ;; *) echo "There is no scene $s." >&2 ;; esac; done; exit; fi
 . "$(dirname "$0")/env.sh"
 size="${SIZE:-1280x720}"; fps="${FPS:-24}"; quality="${QUALITY:-high}"; scale="${SCALE:-1}"; fade=0.4; MOST=9900000
+# Godot writes JPEG pictures, with other colours than films have. Not every player looks which ones it gets.
+colours=(-pix_fmt yuv420p -color_range tv -colorspace bt709 -color_primaries bt709 -color_trc bt709)
+exact=accurate_rnd+full_chroma_int; rgb="scale=flags=$exact,format=bgra"      # webp has its own colours, and makes them out of RGB
 mkdir -p "${OUT:-$ROOT/films}/raw" && out="$(cd "${OUT:-$ROOT/films}" && pwd)"
 voices="$ROOT/game/dev/film/voices/index.json"
 linux=; [ "$(uname -s)" = Linux ] && linux=1
@@ -106,10 +109,10 @@ shoot() {
   local long inputs=() graph="" list=""; long=$(calc "($to - $from) / $fps")
   for k in $(seq 0 $((${#pieces[@]} - 1))); do
     inputs+=(-i "${pieces[$k]}")
-    graph="$graph[$k:v]trim=start_frame=${cuts[$k]%:*}:end_frame=${cuts[$k]#*:},setpts=PTS-STARTPTS,scale=${size/x/:}[v$k];"; list="$list[v$k]"
+    graph="$graph[$k:v]trim=start_frame=${cuts[$k]%:*}:end_frame=${cuts[$k]#*:},setpts=PTS-STARTPTS,scale=${size/x/:}:in_range=full:out_range=limited:out_color_matrix=bt709:flags=bicubic+$exact,format=yuv420p[v$k];"; list="$list[v$k]"
   done
   graph="$graph$list concat=n=${#pieces[@]}:v=1:a=0[v];[$k:a]atrim=start=$(calc "$from / $fps"),asetpts=PTS-STARTPTS,apad,atrim=duration=$long[a]"
-  ff "${inputs[@]}" -filter_complex "$graph" -map "[v]" -map "[a]" -r "$fps" -c:v libx264 -preset veryfast -crf 10 -pix_fmt yuv420p -c:a pcm_s16le "$out/raw/$s.mkv" || return 1
+  ff "${inputs[@]}" -filter_complex "$graph" -map "[v]" -map "[a]" -r "$fps" -c:v libx264 -preset veryfast -crf 10 "${colours[@]}" -c:a pcm_s16le "$out/raw/$s.mkv" || return 1
   { echo "seconds=$long"; echo "poster=$(calc "($(mark "$log" poster "$(( (from + to) / 2 ))") - $from) / $fps")"; echo "loop=$(calc "($(mark "$log" loop "$from") - $from) / $fps")"; } >"$out/raw/$s.txt"
   [ -n "${RAW:-}" ] || rm -f "$raw" "$out/raw/$s".piece*.avi
 }
@@ -121,8 +124,8 @@ value() { sed -n "s/^$2=//p" "$out/raw/$1.txt"; }
 
 # Loudness for the web, with one gain for the whole film: what is quiet in the game stays quiet.
 loud() {
-  local m; m=$(ffmpeg -nostdin -hide_banner -i "$1" -map 0:a -af loudnorm=I=-16:TP=-1.5:LRA=20:print_format=json -f null - 2>&1)
-  local f="loudnorm=I=-16:TP=-1.5:LRA=20:linear=true" k v
+  local m; m=$(ffmpeg -nostdin -hide_banner -i "$1" -map 0:a -af loudnorm=I=-16:TP=-2.5:LRA=20:print_format=json -f null - 2>&1)
+  local f="loudnorm=I=-16:TP=-2.5:LRA=20:linear=true" k v
   for k in input_i:measured_I input_tp:measured_TP input_lra:measured_LRA input_thresh:measured_thresh target_offset:offset; do
     v=$(printf '%s\n' "$m" | sed -n "s/.*\"${k%%:*}\" : \"\([-0-9.]*\)\".*/\1/p"); [ -n "$v" ] && f="$f:${k##*:}=$v"
   done
@@ -133,21 +136,21 @@ size_of() { wc -c <"$1" | tr -d ' '; }
 
 finish() {   # $1: with all pictures and sounds, $2: the name of the film
   local sound; sound=$(loud "$1")
-  ff -i "$1" -c:v libx264 -preset slow -crf "${CRF:-25}" -profile:v high -pix_fmt yuv420p -af "$sound" -c:a aac -b:a 128k -movflags +faststart "$out/$2.mp4" || return 1
+  ff -i "$1" -c:v libx264 -preset slow -crf "${CRF:-25}" -profile:v high "${colours[@]}" -af "$sound" -c:a aac -b:a 128k -movflags +faststart "$out/$2.mp4" || return 1
   rm -f "$out/$2.small.mp4"
   [ "$(size_of "$out/$2.mp4")" -gt "$MOST" ] || return 0
   # GitHub shows a film in a page only up to 10 MB. So there is another one that uses these as well as it can, in two passes.
   local long rate high=""; long=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$1")
   rate=$(calc "int(($MOST * 0.98 * 8 / $long - 100000) / 1000)"); rate=${rate%.*}
   [ "$rate" -ge 900 ] || high="scale=-2:540:flags=lanczos,"
-  local as=(-vf "fps=$fps,${high}format=yuv420p" -c:v libx264 -preset slow -b:v "${rate}k" -profile:v high -passlogfile "$out/raw/$2.pass")
+  local as=(-vf "fps=$fps,${high}format=yuv420p" "${colours[@]}" -c:v libx264 -preset slow -b:v "${rate}k" -profile:v high -passlogfile "$out/raw/$2.pass")
   ff -i "$1" "${as[@]}" -pass 1 -an -f mp4 /dev/null && ff -i "$1" "${as[@]}" -pass 2 -af "$sound" -c:a aac -b:a 96k -movflags +faststart "$out/$2.small.mp4"
   rm -f "$out/raw/$2.pass"*
 }
 
 pictures() {   # $1: name, $2: second of the poster, $3: second where the animation begins, $4: how long it is
   [ -n "$webp" ] || return 0
-  ff -ss "$2" -i "$out/raw/$1.mkv" -frames:v 1 -c:v libwebp -q:v 82 "$out/$1.webp"
+  ff -ss "$2" -i "$out/raw/$1.mkv" -frames:v 1 -vf "$rgb" -c:v libwebp -q:v 82 "$out/$1.webp"
   loop_of "$1" -ss "$3" -t "$4" -i "$out/raw/$1.mkv"
 }
 
@@ -156,7 +159,7 @@ pictures() {   # $1: name, $2: second of the poster, $3: second where the animat
 loop_of() {
   local name="$1" w; shift
   for w in 640 600 560 520 480 440 400; do
-    ff "$@" -an -vf "fps=10,scale=$w:-2:flags=lanczos,hqdn3d=1.5:1.5:4:4" -c:v libwebp_anim -loop 0 -quality 80 -compression_level 4 "$out/$name.loop.webp"
+    ff "$@" -an -vf "fps=10,scale=$w:-2:flags=lanczos,hqdn3d=1.5:1.5:4:4,$rgb" -c:v libwebp_anim -loop 0 -quality 80 -compression_level 4 "$out/$name.loop.webp"
     [ "$(size_of "$out/$name.loop.webp")" -le 2900000 ] && break
   done
 }
@@ -168,7 +171,7 @@ teaser() {
     [ -f "$out/raw/$s.mkv" ] || continue
     inputs+=(-ss "$(calc "$(value "$s" poster) - 0.3")" -t 1.1 -i "$out/raw/$s.mkv"); v="$v[$n:v]"; n=$((n + 1))
   done
-  ff "${inputs[@]}" -filter_complex "${v}concat=n=$n:v=1:a=0" -c:v libx264 -preset veryfast -crf 12 "$out/raw/teaser.mkv" && loop_of showcase -i "$out/raw/teaser.mkv"
+  ff "${inputs[@]}" -filter_complex "${v}concat=n=$n:v=1:a=0" -c:v libx264 -preset veryfast -crf 12 "${colours[@]}" "$out/raw/teaser.mkv" && loop_of showcase -i "$out/raw/teaser.mkv"
   rm -f "$out/raw/teaser.mkv"
 }
 
@@ -193,9 +196,9 @@ join_all() {
     n=$((n + 1))
   done
   [ $n -gt 1 ] || return 0
-  ff "${inputs[@]}" -filter_complex "${graph%;}" -map "[$v]" -map "[$a]" -c:v libx264 -preset veryfast -crf 12 -c:a pcm_s16le "$out/raw/showcase.mkv" || return 1
+  ff "${inputs[@]}" -filter_complex "${graph%;}" -map "[$v]" -map "[$a]" -c:v libx264 -preset veryfast -crf 12 "${colours[@]}" -c:a pcm_s16le "$out/raw/showcase.mkv" || return 1
   finish "$out/raw/showcase.mkv" showcase
-  [ -z "$webp" ] || { ff -ss "$(calc "$at - 1.5")" -i "$out/raw/showcase.mkv" -frames:v 1 -c:v libwebp -q:v 82 "$out/showcase.webp"; teaser; }
+  [ -z "$webp" ] || { ff -ss "$(calc "$at - 1.5")" -i "$out/raw/showcase.mkv" -frames:v 1 -vf "$rgb" -c:v libwebp -q:v 82 "$out/showcase.webp"; teaser; }
   rm -f "$out/raw/showcase.mkv"
   echo "showcase: $at s, $(size_of "$out/showcase.mp4") bytes, small $(size_of "$out/showcase.small.mp4" 2>/dev/null)"
 }

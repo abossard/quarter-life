@@ -52,6 +52,8 @@ func _go() -> void:
 					var res: Variant = await t.call(m["name"])
 					if Time.get_ticks_msec() - began > 20000:
 						print("slow: ", m["name"], " took ", (Time.get_ticks_msec() - began) / 1000, " s")
+					for i in 2:
+						await process_frame       # what the test leaves behind is its own affair, and not that of the next one
 					var heard: PackedStringArray = faults.call("take")
 					if res is String and res != "" or not heard.is_empty():
 						bad += 1

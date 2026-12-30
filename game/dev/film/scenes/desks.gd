@@ -27,8 +27,10 @@ func play() -> void:
 	var board := _board()
 	if board:
 		cut(board.global_transform * Vector3(0.9, 0.35, 2.4), board, 46.0)
-		cam.glide(5.0, [board.global_transform * Vector3(0.1, 0.1, 1.7)], [board], 42.0, 0.0, 0.3)
-		await wait(4.4)
+		cam.glide(5.0, [board.global_transform * Vector3(0.1, 0.25, 1.75)], [board.global_transform * Vector3(0, 0.2, 0)], 44.0, 0.0, 0.3)
+	# She only takes the telephone when the camera is no longer in her way.
+	await speaks(BUSY)
+	await silence(0.5)
 
 func _board() -> Node3D:
 	var found := level.room("s-infra").find_children("*", "TaskBoard", true, false)

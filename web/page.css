@@ -34,8 +34,9 @@ progress::-moz-progress-bar { background: var(--lamp) }
 #doing { margin: 0 0 8px; font-variant-numeric: tabular-nums }
 #note { margin: 1.3em 0 0; font-size: 18px; max-width: 30rem }
 #home { margin: .7em 0 0; font-size: 18px }
-#home a { color: var(--lamp); text-underline-offset: 4px }
-#home a:focus-visible { outline: 3px solid #fff; outline-offset: 3px }
+#law { margin: .4em 0 0; font-size: 16px; opacity: .8 }
+#home a, #law a { color: var(--lamp); text-underline-offset: 4px }
+#home a:focus-visible, #law a:focus-visible { outline: 3px solid #fff; outline-offset: 3px }
 #keys { display: flex; flex-wrap: wrap; gap: 8px 30px; margin: 0; font-size: 18px }
 #keys div { display: flex; gap: 9px }
 #keys dt { font-weight: 700; color: var(--lamp) }

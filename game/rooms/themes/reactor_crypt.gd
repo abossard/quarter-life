@@ -32,7 +32,7 @@ func shell() -> Dictionary:
 	return {
 		"wall": Mats.get_mat("medieval_blocks_05", 2.6, Color("#7C828C")), "floor": Mats.get_mat("patterned_slate_tiles", 2.2, Color("#B9C0CC")),
 		"ceiling": Mats.get_mat("medieval_wall_02", 2.4, Color("#6E747E")), "trim": Mats.get_mat("concrete_wall_006", 1.6, Color("#8E949E")),
-		"ceiling_kind": "rib", "height": 5.4, "windows": 0, "caption": "REACTOR 4¼", "rule": "The duck stays in the pool."}
+		"ceiling_kind": "rib", "height": 5.4, "windows": 0, "caption": "REACTOR ¼", "rule": "The duck stays in the pool."}
 
 func mood() -> Dictionary:
 	return {"ambient": Color("#2A4C6B"), "ambient_energy": 0.75, "fog": Color("#6FA6C8"), "fog_density": 0.026, "fog_emission": Color("#03101A"), "exposure": 1.3}

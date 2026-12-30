@@ -26,9 +26,10 @@ func play() -> void:
 	await silence(0.2)
 	look_at(desk(A).screen)
 	await until(func() -> bool: return Store.agent(A).get("state", "") == "done", 12.0)
-	look_at(person(A))
+	# Closer, because now one wants to see her say it. Not into her eyes: there the ring of the visor would be.
+	look_at(person(A).head_position() - Vector3(0, 0.24, 0))
+	walk([by_desk(A, Vector3(-1.0, 0, 1.25)), by_desk(A, Vector3(-0.4, 0, 1.2))], 0.3)
 	await speaks(A)
-	walk([by_desk(A, Vector3(-0.75, 0, 1.35))], 0.25)
-	await wait(1.5)
+	await wait(2.6)
 	poster()
 	await silence(1.0)

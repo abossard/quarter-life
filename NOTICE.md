@@ -6,12 +6,12 @@ Each folder with outside parts has a `CREDITS.txt` with addresses, versions and 
 | --- | --- | --- | --- |
 | People and their movements | Microsoft Rocketbox Avatar Library | MIT | `game/characters`, `game/player/assets` |
 | Props, stone, wood, metal, skies | Poly Haven | CC0 | `game/assets` |
-| Fonts Cinzel, Rajdhani, VT323, JetBrains Mono Nerd Font | their authors | SIL OFL 1.1 | `game/assets/fonts`, `game/level/fonts` |
+| Fonts Cinzel, Rajdhani, VT323, JetBrains Mono Nerd Font, Kalam | their authors | SIL OFL 1.1 | `game/assets/fonts`, `game/level/fonts`, `game/station/fonts` |
 | Outline of the continents | Natural Earth, through world-atlas | public domain, ISC | `game/rooms/themes/signals_room.gd` |
 | Sounds and music | made for this project by the recipes in `tools/audio` | MIT, as the project | `game/audio` |
 | Spoken lines of the films and of the demo | made for this project with the voices below: Piper, trained on LibriTTS-R and on the CSTR VCTK Corpus | CC BY 4.0 | `game/dev/film/voices` |
 
-Linked into the program:
+Linked into the program, with the full texts in [licences](licences):
 
 | What | Licence |
 | --- | --- |
@@ -30,6 +30,10 @@ Downloaded on the first start, not in this repository:
 | Voices with more accents: Piper `en_GB-vctk-medium`, trained on the CSTR VCTK Corpus | CC BY 4.0 |
 | Speech recognition: Parakeet Ultra by Moondream, from NVIDIA's Parakeet TDT | CC BY 4.0 |
 | Silero VAD | MIT |
+
+**About the voices:** the models and what is spoken with them are given under CC BY 4.0, as their model cards say. Both models were trained further from
+Piper's English "lessac" voice, and the recordings of that one are licensed for research only. Whether that reaches a model that was trained further, or
+its speech, is an open question. If you want to use the voices or the spoken lines commercially, look into it first, or use other voices.
 
 **Before you publish a finished program:** because of espeak-ng, a binary that contains the voices has to be passed on under
 the terms of the GPL-3.0. The source code here stays under MIT. A build with the tag `novoice` has no such part.
