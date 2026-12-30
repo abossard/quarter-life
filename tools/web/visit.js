@@ -23,7 +23,7 @@ const line = () => new Transform({ transform(piece, _, done) {
 } });
 
 const server = http.createServer((ask, answer) => {
-  const name = path.normalize(decodeURIComponent(new URL(ask.url, 'http://x').pathname)).replace(/^\/castle\//, '/');
+  const name = path.posix.normalize(decodeURIComponent(new URL(ask.url, 'http://x').pathname)).replace(/^\/castle\//, '/');
   const file = path.join(folder, name.endsWith('/') ? name + 'index.html' : name);
   if (name === '/pack.json' && process.env.GAME_ARGS) {
     const pack = JSON.parse(fs.readFileSync(file)); pack.args.push(...process.env.GAME_ARGS.split(' '));

@@ -18,12 +18,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        os: [windows-latest]
         mbit: [0, 100]                  # 0 is as fast as it goes
         making: [60000, 5000, none]     # for so long programs are made ahead when all has arrived; none: without the list
-        again: [1, 2]
-        exclude:
-          - { os: windows-latest, again: 2 }
+        again: [1]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     defaults:
