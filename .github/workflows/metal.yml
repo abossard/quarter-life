@@ -4,6 +4,8 @@ on:
   push:
     paths: [.github/workflows/metal.yml, tools/metal.sh]
   workflow_dispatch:
+env:
+  THEN: a0dd85a     # the commit to compare with; empty: only what is here now, thing by thing
 permissions:
   contents: read
 concurrency:
@@ -16,9 +18,11 @@ jobs:
       matrix:
         os: [macos-14, macos-15]     # two chances: GitHub gives up on a job that finds no free Mac within 15 minutes
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
@@ -31,7 +35,7 @@ jobs:
           restore-keys: game-macOS-
       - run: echo "GODOT=$(go run ./tools/godot)" >> "$GITHUB_ENV"
       - run: '"$GODOT" --headless --path game --import 2>&1 | grep -E "ERROR|SCRIPT" | head -40 || true'
-      - run: tools/metal.sh shots
+      - run: tools/metal.sh shots $THEN
       - if: always()
         uses: actions/upload-artifact@v4
         with:
