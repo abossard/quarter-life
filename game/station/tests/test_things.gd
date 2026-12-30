@@ -319,3 +319,26 @@ func test_more_materials_than_the_table_holds() -> String:
 	StationKit._rows = rows
 	StationKit._materials.erase(StationKit._materials.find_key(late))
 	return out
+
+## The graphics card finishes everything before it says what a mesh is made of. So nobody asks it twice, and not for what a pack has made.
+func test_a_mesh_is_read_back_once() -> String:
+	var brass := StationKit.surface("brass")
+	var box := BoxMesh.new()
+	var pack := StationPack.new()
+	StationPack.asked = 0
+	for i in 3:
+		pack.add(box, 0, brass, Transform3D(Basis.IDENTITY, Vector3(i * 2.0, 0, 0)))
+	var three := pack.commit()
+	var more := StationPack.new()
+	more.add(three, 0, three.surface_get_material(0), Transform3D(Basis.IDENTITY, Vector3(0, 5, 0)))
+	if StationPack.asked != 1:
+		return "asked %d times" % StationPack.asked
+	var got := more.commit(false).get_aabb()
+	if not got.is_equal_approx(AABB(Vector3(-0.5, 4.5, -0.5), Vector3(5, 1, 1))):
+		return "the pack is at %s" % got
+	box.size = Vector3(4, 1, 1)
+	var wide := StationPack.new()
+	wide.add(box, 0, brass)
+	if not is_equal_approx(wide.commit().get_aabb().size.x, 4.0):
+		return "a box that has changed is taken as it was"
+	return ""

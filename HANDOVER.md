@@ -17,10 +17,11 @@ How to build, test and take pictures is in [CLAUDE.md](CLAUDE.md).
 ## First hour on the Mac
 
 Nobody has seen this on a real Mac or a real graphics card yet. It was built on a Linux server that draws in software, and GitHub runs the tests, the demo and
-a tour on a virtual Mac for every change (run "Check", artifact `mac`). That one draws the castle rightly with Metal, slowly, and at times its graphics card gives up in the hall ("timeout waiting for fence"):
-every picture after that is black. Whether a real Mac does that is not known. If it does, the bridge starts the game again with the plainer renderer and says so in the terminal
-(`internal/engine/graphics.go`); then please keep `~/.cache/quarterlife/logs/game.log`. `tools/metal.sh` measures it. The likely cause was that the first look into the hall made all its shadows, mirror pictures and shaders at once; now every place is seen once in a tiny picture while
-loading. Whether that is enough for the virtual Mac is not known yet. So do this first, in this order, and write down what you see:
+a tour on a virtual Mac for every change (run "Check", artifact `mac`). That one draws every room, the well and the keep rightly with Metal, but slowly: right after the
+first look into the hall its graphics card did not answer for some seconds ("timeout waiting for fence"), and one picture was black. Before every place was seen once in a tiny
+picture while loading, everything after the hall stayed black. Half of the waiting came from the desks, which asked the graphics card what they are made of; they no longer do.
+If a real Mac gets stuck, the bridge starts the game again with the plainer renderer and says so in the terminal (`internal/engine/graphics.go`); then please keep
+`~/.cache/quarterlife/logs/game.log`. `tools/metal.sh` measures it. So do this first, in this order, and write down what you see:
 
 1. `go build -o bin/quarterlife ./cmd/quarterlife && bin/quarterlife doctor`
 2. `bin/quarterlife demo --windowed` and walk around: bridge, hall, lift, a room of every kind. This also downloads Godot.
@@ -43,7 +44,7 @@ people at their desks with a live terminal; phone calls, loudspeaker and announc
 the answer read out; approving and denying; the manager in the bridge with names, looks and plain requests. More than 300 tests of the game and all Go tests pass.
 
 **In the browser** the same game runs with Godot's plainer renderer. As a demo on any web server: `tools/web.sh` makes it, and
-`.github/workflows/pages.yml` puts it on the project's page, after a visit with Chrome on GitHub's virtual Mac: the castle opens there, people are at their desks, talk and answer. That Mac is slow
+`.github/workflows/pages.yml` puts it on the project's page, after a visit with Chrome on Linux and, when GitHub has one free, on a virtual Mac: the castle opens there, people are at their desks, talk and answer. That Mac is slow
 (1 to 6 pictures a second), so the speed on a real one is open.
 Live with your own TUIOS: `quarterlife --browser`, also with `demo` or `--fixture NAME`, serves the web pack and opens it. The code is in `internal/web` and `cmd/quarterlife/browser.go`, the contract in
 [docs/PROTOCOL.md](docs/PROTOCOL.md#in-a-browser). Proven on Linux: 33 checks in a real Chromium with a stand-in page, attacks of foreign pages included (`go test -run Chromium ./internal/web`, needs Playwright);

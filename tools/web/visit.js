@@ -2,7 +2,7 @@
 // FOLDER is a web pack (tools/web.sh). Pictures and what the browser says go to OUT. It fails when a script of the game does not load, when
 // the page has a fault, and when nobody has come in after MINUTES (10). It needs Playwright; BROWSER names an installed one, like chrome.
 // GAME_ARGS are more arguments for the game. PROGRAMS=FILE writes down what the graphics card had to make, for the next pack (tools/web.sh);
-// --patience=900 among the arguments lets the castle look into every room for it before it opens. LOADS=1 is for machines without a graphics card: there it is enough when no fault shows in MINUTES.
+// --patience=900 among the arguments lets the castle look into every room for it before it opens.
 const fs = require('fs'), http = require('http'), path = require('path');
 let chromium;
 try { ({ chromium } = require('playwright')); } catch { ({ chromium } = require('playwright-core')); }
@@ -72,7 +72,6 @@ server.listen(0, '127.0.0.1', async () => {
   await page.locator('#enter').waitFor({ state: 'visible' });
   await page.screenshot({ path: path.join(out, 'gate.png') });
   await page.click('#tour');   // it walks through the castle by itself
-  const loads = process.env.LOADS === '1';
   // A busy page answers late or never, and nothing here may wait for it for good.
   const picture = name => Promise.race([page.screenshot({ path: path.join(out, name), timeout: 50000 }).catch(e => say(`no picture: ${e.message}`)), wait(60000)]);
   const drawn = () => Promise.race([page.evaluate(() => window.drawn).catch(() => NaN), wait(60000).then(() => NaN)]);
@@ -92,8 +91,8 @@ server.listen(0, '127.0.0.1', async () => {
       say(`${await drawn()} pictures drawn`); await waits(); await picture(`minute${String(minute).padStart(2, '0')}.png`);
     }
   }
-  let result = `No fault in ${minutes} minutes.`;
-  if (!open && !faults.length && !loads) faults.push(`nobody came in after ${minutes} minutes`);
+  let result = '';
+  if (!open && !faults.length) faults.push(`nobody came in after ${minutes} minutes`);
   if (open && !faults.length) {
     result = `The castle opened after ${Math.round((Date.now() - from) / 1000)} s.`;
     await waits(); await writeDown();

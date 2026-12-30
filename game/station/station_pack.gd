@@ -3,6 +3,10 @@ extends RefCounted
 ## Puts many surfaces together into one mesh with one surface for each material; all aged materials count as one.
 ## A desk is thirty models of which five ever move: the rest is drawn at once.
 
+const HELD := &"held"
+
+static var asked := 0                      ## how often the graphics card had to be asked
+
 var sources: Array[MeshInstance3D] = []    ## what add_node took
 
 var _tools := {}                           ## material -> SurfaceTool
@@ -11,8 +15,11 @@ func is_empty() -> bool:
 	return _tools.is_empty()
 
 func add(mesh: Mesh, surface: int, material: Material, at := Transform3D.IDENTITY) -> void:
+	var copy := HeldMesh.new()
+	copy.arrays = arrays_of(mesh, surface)
 	if material and material.has_meta("row"):
-		var a := mesh.surface_get_arrays(surface)
+		copy.arrays = copy.arrays.duplicate()
+		var a := copy.arrays
 		var count := (a[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
 		var uv := PackedVector2Array()
 		uv.resize(count)
@@ -23,14 +30,25 @@ func add(mesh: Mesh, surface: int, material: Material, at := Transform3D.IDENTIT
 			clean.resize(count)
 			clean.fill(Color(1, 0, 0))
 			a[Mesh.ARRAY_COLOR] = clean
-		var one := ArrayMesh.new()
-		one.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
-		mesh = one
-		surface = 0
 		material = StationKit.table_material()
 	if not _tools.has(material):
 		_tools[material] = SurfaceTool.new()
-	(_tools[material] as SurfaceTool).append_from(mesh, surface, at)
+	(_tools[material] as SurfaceTool).append_from(copy, 0, at)
+
+## What a mesh is made of. Only the graphics card knows that, and it finishes everything else before it answers, which is a stutter each time.
+## So it is asked once for each mesh, and never for one that a pack has made.
+static func arrays_of(mesh: Mesh, surface: int) -> Array:
+	var held: Dictionary = mesh.get_meta(HELD, {})
+	if not held.has(surface):
+		asked += 1
+		held[surface] = mesh.surface_get_arrays(surface)
+		_hold(mesh, held)
+	return held[surface]
+
+static func _hold(mesh: Mesh, held: Dictionary) -> void:
+	if not mesh.has_meta(HELD):
+		mesh.changed.connect(mesh.remove_meta.bind(HELD), CONNECT_ONE_SHOT)
+	mesh.set_meta(HELD, held)
 
 ## Puts the meshes right below a node, which never move on their own, together into one. They must not be looked for later.
 static func weld(root: Node3D) -> MeshInstance3D:
@@ -49,7 +67,7 @@ static func weld(root: Node3D) -> MeshInstance3D:
 	pack.sources.clear()
 	var one := MeshInstance3D.new()
 	one.name = "Welded"
-	one.mesh = pack.commit()
+	one.mesh = pack.commit(false)
 	one.set_meta(&"words", words)      # letters are only triangles now
 	root.add_child(one)
 	return one
@@ -73,9 +91,15 @@ func drop(material_name: String) -> void:
 		if m and m.resource_name == material_name and material_name != "":
 			_tools.erase(m)
 
-func commit() -> ArrayMesh:
+## again: this mesh will be put into another pack.
+func commit(again := true) -> ArrayMesh:
 	var out := ArrayMesh.new()
+	var held := {}
 	for m: Material in _tools:
-		(_tools[m] as SurfaceTool).commit(out)
+		var a := (_tools[m] as SurfaceTool).commit_to_arrays()
+		held[out.get_surface_count()] = a
+		out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
 		out.surface_set_material(out.get_surface_count() - 1, m)
+	if again:
+		_hold(out, held)
 	return out

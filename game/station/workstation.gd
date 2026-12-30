@@ -444,7 +444,7 @@ func _join() -> void:
 			continue
 		var mi := MeshInstance3D.new()
 		mi.name = "Whole"
-		mi.mesh = pack.commit()
+		mi.mesh = pack.commit(false)
 		if pack == small:
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			mi.visibility_range_end = 22.0

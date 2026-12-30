@@ -43,14 +43,14 @@ jobs:
           test ! -s programs/list.json || export PROGRAMS="$PWD/programs/list.json"
           tools/web.sh build/web
           du -sh build/web && ls -la build/web
-      # Does every script load? There is no graphics card here, so nobody waits until the castle is open.
-      - name: A quick look with Chrome
+      # There is no graphics card here. With plain pictures it opens all the same, in two or three minutes.
+      - name: A visit with Chrome
         run: |
           sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends xvfb libgl1-mesa-dri libglx-mesa0
           npm install --silent --no-save --prefix "$RUNNER_TEMP/visit" playwright-core@1.63.0
           export NODE_PATH="$RUNNER_TEMP/visit/node_modules" BROWSER=chrome
           xvfb-run -a -s "-screen 0 800x600x24" node tools/web/programs_test.js
-          LOADS=1 GAME_ARGS=--quality=0 xvfb-run -a -s "-screen 0 1280x800x24" node tools/web/visit.js build/web visit 2
+          GAME_ARGS=--quality=0 xvfb-run -a -s "-screen 0 1280x800x24" node tools/web/visit.js build/web visit 12
       # It takes long without a graphics card, and only a new game needs it. The page is as good without, only slower.
       - name: Write down the programs of the graphics card
         if: steps.programs.outputs.cache-hit != 'true'
@@ -74,7 +74,7 @@ jobs:
         with:
           path: build/web
 
-  # Nothing goes online that does not open on a Mac. This one is virtual, but it has a graphics chip.
+  # Nothing goes online that fails on a Mac. This one is virtual, but it has a graphics chip.
   visit:
     needs: build
     runs-on: macos-latest
@@ -94,8 +94,10 @@ jobs:
           path: visit
           if-no-files-found: warn
 
+  # A visit that finds a fault keeps the page as it was. Often there is no free Mac for a visit at all: then the look on Linux has to do.
   page:
     needs: [build, visit]
+    if: always() && needs.build.result == 'success' && needs.visit.result != 'failure'
     runs-on: ubuntu-latest
     permissions:
       pages: write
@@ -104,5 +106,12 @@ jobs:
       name: github-pages
       url: ${{ steps.page.outputs.page_url }}
     steps:
+      - id: on
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh api "repos/$GITHUB_REPOSITORY/pages" --jq .html_url; then echo "on=yes" >> "$GITHUB_OUTPUT"
+          else echo "::notice::The page is switched off. Settings, Pages, Source: GitHub Actions. Then run this workflow again."; fi
       - id: page
+        if: steps.on.outputs.on == 'yes'
         uses: actions/deploy-pages@v4
