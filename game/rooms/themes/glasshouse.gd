@@ -604,6 +604,10 @@ func _lights(focal: AABB, strips: Array[AABB]) -> void:
 	_moon = Kit.spot(self, Vector3(-0.9, _roof - 0.35, _back + 0.9), Vector3(0.5, 0, _back + 5.6), Color("#A9D0FF"), 26.0, 52.0, true)
 	_moon.spot_range = 13.0
 	_moon.light_volumetric_fog_energy = 2.0
+	if Moods.plain():
+		# No shadows of leaves there, so this is what the leaves would leave of it, and hardly any of the air below them shines.
+		_moon.light_energy *= 0.35
+		_moon.light_volumetric_fog_energy = 0.4
 	var strip := strips[0]
 	for s: float in [-1.0, 1.0]:
 		var l := Kit.omni(self, Vector3(s * (_half - 0.75), 1.72, strip.end.z - strip.size.z * (0.34 if s > 0.0 else 0.2)), Color("#FF66CC"), 3.0, 5.5)
@@ -798,6 +802,7 @@ vec2 rings(vec2 q, float t) {
 
 const POND := """
 shader_type spatial;
+#include "res://core/plain.gdshaderinc"
 uniform vec3 centre;
 uniform float act = 0.5;
 uniform float phase = 0.0;
@@ -817,8 +822,8 @@ void fragment() {
 	vec3 d = normalize(lp - eye);
 	float mirror = 0.04 + 0.96 * pow(1.0 - clamp(dot(-d, n), 0.0, 1.0), 4.0);
 	vec3 deep = mix(vec3(0.004, 0.030, 0.028), vec3(0.02, 0.16, 0.13), fbm2(q * 3.0 + phase * 0.1) * smoothstep(1.0, 0.3, length(q)));
-	EMISSION = deep * 0.7 + night(lp, reflect(d, n), TIME) * clamp(mirror * 2.4, 0.0, 1.0);
-	ALBEDO = vec3(0.004, 0.012, 0.010);
+	EMISSION = to_screen(deep * 0.7 + night(lp, reflect(d, n), TIME) * clamp(mirror * 2.4, 0.0, 1.0));
+	ALBEDO = to_screen(vec3(0.004, 0.012, 0.010));
 	ROUGHNESS = 0.05;
 	NORMAL = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(n, 0.0)).xyz);
 }
@@ -827,6 +832,7 @@ void fragment() {
 const PUDDLE := """
 shader_type spatial;
 render_mode depth_draw_never;
+#include "res://core/plain.gdshaderinc"
 uniform float act = 0.5;
 uniform float phase = 0.0;
 uniform vec2 ends = vec2(-12.0, 0.0);
@@ -845,9 +851,9 @@ void fragment() {
 	vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y));
 	vec3 d = normalize(lp - eye);
 	float mirror = 0.06 + 0.94 * pow(1.0 - clamp(dot(-d, n), 0.0, 1.0), 4.0);
-	ALBEDO = vec3(0.008, 0.012, 0.012);
+	ALBEDO = to_screen(vec3(0.008, 0.012, 0.012));
 	// The moon is so bright that a damp rim would still show it: only deep water mirrors.
-	EMISSION = night(lp, reflect(d, n), TIME) * clamp(mirror * 1.8, 0.0, 1.0) * smoothstep(0.35, 0.95, water);
+	EMISSION = to_screen(night(lp, reflect(d, n), TIME) * clamp(mirror * 1.8, 0.0, 1.0) * smoothstep(0.35, 0.95, water));
 	ROUGHNESS = 0.04;
 	SPECULAR = 0.8;
 	NORMAL = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(n, 0.0)).xyz);

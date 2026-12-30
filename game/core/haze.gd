@@ -70,8 +70,9 @@ func _ready() -> void:
 		_take(l)
 	get_tree().node_added.connect(_take)
 
+## Not those of the small worlds in which portraits are taken. A lamp that is put somewhere else comes by twice.
 func _take(node: Node) -> void:
-	if node is OmniLight3D or node is SpotLight3D:
+	if (node is OmniLight3D or node is SpotLight3D) and node.get_viewport() == get_viewport() and not _lamps.has(node):
 		_lamps.append(node)
 
 func _process(_delta: float) -> void:
@@ -92,7 +93,7 @@ func _look_round(eye: Vector3) -> void:
 			continue
 		var lamp: Light3D = l
 		var reach := _reach(lamp)
-		if lamp.light_volumetric_fog_energy < 0.05 or not lamp.is_visible_in_tree():
+		if lamp.light_volumetric_fog_energy < 0.05 or not lamp.is_inside_tree() or not lamp.is_visible_in_tree():
 			continue
 		var away := lamp.global_position.distance_to(eye)
 		if reach < 2.5 or away > reach + 45.0 or (lamp.distance_fade_enabled and away > lamp.distance_fade_begin + lamp.distance_fade_length):
@@ -107,7 +108,7 @@ func _draw(cam: Camera3D) -> void:
 		if not is_instance_valid(l):
 			continue
 		var lamp: Light3D = l
-		if lamp.light_energy <= 0.01 or not lamp.visible:
+		if lamp.light_energy <= 0.01 or not lamp.is_inside_tree() or not lamp.is_visible_in_tree():
 			continue
 		var reach := minf(_reach(lamp), LONGEST) * REACH
 		var to := lamp.global_position - eye

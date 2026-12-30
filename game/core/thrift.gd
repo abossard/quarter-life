@@ -9,10 +9,13 @@ const LETTERS := 130.0      ## times their height: there they are four pixels hi
 const THINGS := 100.0       ## times their length: there they are six pixels long
 const TINY := 0.4           ## metres; longer things are always there
 const A_FRAME := 250        ## nodes looked at in one frame
+const GROWN := 3.0          ## seconds after which what comes in by growing has its size
 
 static var _one: Thrift
 
 var _new: Array[Node] = []
+var _small: Array[Array] = []      ## [when, node]: still so small that they may be growing
+var _clock := 0.0
 
 static func begin() -> void:
 	if not Moods.plain() or is_instance_valid(_one):
@@ -32,9 +35,17 @@ func _note(n: Node) -> void:
 		_new.append(n)
 
 ## A frame later, when whoever made the node has said the rest about it.
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_clock += delta
 	for i in mini(A_FRAME, _new.size()):
 		var n: Variant = _new.pop_back()
+		if is_instance_valid(n) and (n as Node).is_inside_tree():
+			if n is GeometryInstance3D and _scale_of(n) < 0.3:
+				_small.append([_clock + GROWN, n])
+			else:
+				see_to(n)
+	while not _small.is_empty() and float(_small[0][0]) < _clock:
+		var n: Variant = _small.pop_front()[1]
 		if is_instance_valid(n) and (n as Node).is_inside_tree():
 			see_to(n)
 
@@ -64,4 +75,5 @@ static func see_to(n: Node) -> void:
 		thing.visibility_range_end = maxf(long * THINGS, 5.0)
 
 static func _scale_of(n: Node3D) -> float:
-	return n.global_basis.get_scale()[n.global_basis.get_scale().max_axis_index()]
+	var s := n.global_basis.get_scale().abs()
+	return s[s.max_axis_index()]

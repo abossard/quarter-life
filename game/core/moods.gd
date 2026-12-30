@@ -85,7 +85,7 @@ static func set_mood(e: Environment, mood: Dictionary, seconds := 0.0, owner: No
 	var values := {"ambient_light_color": m["ambient"], "ambient_light_energy": m["ambient_energy"], "volumetric_fog_albedo": m["fog"], "volumetric_fog_density": m["fog_density"], "volumetric_fog_emission": m["fog_emission"], "tonemap_exposure": m["exposure"]}
 	# The share of a lamp's light that air of this density sends to the eye.
 	var mist := (m["fog"] as Color).srgb_to_linear()
-	mist = mist.lerp(Color.WHITE * mist.get_luminance(), 0.5) * float(m["fog_density"]) * 0.5
+	mist = mist.lerp(Color.WHITE * mist.get_luminance(), 0.5) * float(m["fog_density"]) * 0.4
 	if plain():
 		var fog: Color = m["fog"]
 		values["ambient_light_color"] = (m["ambient"] as Color).lerp(fog, 0.2)

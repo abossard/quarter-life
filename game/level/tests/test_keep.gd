@@ -93,11 +93,15 @@ func _walker(at: Vector3) -> Walker:
 	w.global_position = at
 	return w
 
+## On a busy machine many steps of the physics fall into one frame, and what is built gets its time by the frame.
 func _until(what: Callable, seconds: float) -> bool:
-	for i in int(seconds * 60.0):
+	var end := Time.get_ticks_msec() + int(seconds * 1000.0)
+	var steps := 0
+	while steps < int(seconds * 60.0) or Time.get_ticks_msec() < end:
 		if what.call():
 			return true
 		await get_tree().physics_frame
+		steps += 1
 	return false
 
 func test_every_place_is_seen_once_while_loading() -> String:
@@ -114,6 +118,39 @@ func test_every_place_is_seen_once_while_loading() -> String:
 		if stages[i] < stages[i - 1]:
 			return "progress goes back: %s" % [stages]
 	return "" if stages.size() > 10 and stages[-1] == 1.0 else "progress was %s" % [stages]
+
+func test_who_loads_slowly_sees_the_rooms_later() -> String:
+	var level: Level = await _alone(3)
+	await level.warm_up(0.0)
+	if level._cold.size() != 3:
+		return "%d of 3 rooms wait" % level._cold.size()
+	level._show_rooms(level.room("t2"), "t2", true, false)
+	if level._cold.has("t2") or level._cold.size() != 2:
+		return "a room that is entered still waits: %s" % [level._cold.keys()]
+	var state := {"lit": false}
+	var light := func() -> void:
+		await level._light(level.room("t1"))
+		state["lit"] = true
+	light.call()
+	return "" if await _until(func() -> bool: return state["lit"], 10.0) else "the lights never came on"
+
+## The bridge says what changes while the pictures are warmed up, too.
+func test_a_session_that_comes_while_loading_gets_its_room() -> String:
+	var level: Level = await _alone(3)
+	var warm := func() -> void: await level.warm_up()
+	warm.call()
+	await get_tree().process_frame
+	Store.apply_world(_world(4))
+	var came := await _until(func() -> bool: return level.room("t3") != null, 25.0)
+	return "" if came else "no room for the fourth"
+
+## From below one sees the walls of the next storeys over the edge of their floors, but not what stands far behind it.
+func test_the_edge_of_a_floor_hides_what_is_behind_it() -> String:
+	for c: Array in [[Vector3(4.2, -5.8, 4.6), 0, 14.0, 6.6, true], [Vector3(4.2, -5.8, 4.6), 2, 14.0, 6.6, false], [Vector3(4.2, -5.8, -4.6), 2, 14.0, 6.6, true], [Vector3(0, -5.3, 7.0), 2, 12.4, 3.9, false],
+		[Vector3(0, -5.3, 11.0), 2, 14.0, 6.6, false], [Vector3(0, -19.3, 7.0), 0, 14.0, 6.6, false], [Vector3(0, 1.7, 11.0), 0, 14.0, 6.6, true], [Vector3(-11.0, -5.3, 0), 1, 14.0, 6.6, true]]:
+		if KeepFloor.over_edge(c[0], c[1], c[2], c[3]) != c[4]:
+			return "from %s side %d: %s" % [c[0], c[1], not c[4]]
+	return ""
 
 func test_every_session_has_a_room() -> String:
 	for c: Array in [[0, 1, 2], [1, 1, 2], [6, 1, 2], [9, 1, 2], [30, 4, 5]]:
@@ -280,6 +317,8 @@ func test_sessions_come_and_go() -> String:
 			wrong = "%d of 23 rooms" % level.rooms().size()
 		elif level.floors.size() <= storeys:
 			wrong = "no new floor"
+		elif level.floors.size() != level.plan.storeys.size() or level.find_children("*", "KeepFloor", false, false).size() != level.floors.size():
+			wrong = "%d floors, %d were needed" % [level.floors.size(), level.plan.storeys.size()]
 	await get_tree().create_timer(1.0).timeout
 	await _drop(level)
 	return wrong

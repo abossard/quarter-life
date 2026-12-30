@@ -31,7 +31,6 @@ func build(storeys: int) -> void:
 	await Breath.take()
 	_mist()
 	await Breath.take()
-	add_child(_front)
 	await set_storeys(storeys)
 
 ## The front is as high as the keep.
@@ -39,8 +38,11 @@ func set_storeys(count: int) -> void:
 	if count == _storeys:
 		return
 	_storeys = count
-	for c in _front.get_children():
-		c.queue_free()
+	# It takes some frames. Until then the old front stands there.
+	var old := _front
+	_front = Node3D.new()
+	_front.hide()
+	add_child(_front)
 	_windows.clear()
 	_flames = _flames.filter(func(f: Array) -> bool: return f[3] == "square")
 	_facade()
@@ -60,6 +62,8 @@ func set_storeys(count: int) -> void:
 	block.layers = KEEP_OUT
 	block.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 	_front.add_child(block)
+	_front.show()
+	old.queue_free()
 
 func _paint_outdoors(n: Node) -> void:
 	for g: GeometryInstance3D in n.find_children("*", "GeometryInstance3D", true, false):

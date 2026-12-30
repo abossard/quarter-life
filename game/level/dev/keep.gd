@@ -104,8 +104,16 @@ func shots() -> Array[Dictionary]:
 		{"name": "stairs", "from": _on_stair(8.0, 1.75), "look": _on_stair(14.5, 1.0), "fov": 96.0},
 		{"name": "turret", "from": Vector3(6.6, 1.7, -11.6), "look": Vector3(11.2, 2.5, -10.9), "fov": 84.0},
 		{"name": "doorway", "from": _front(_first(0), 3.3, 0.5), "look": _front(_first(0), -8.0, 0.0), "fov": 78.0, "wait": 45},
+		{"name": "open_far", "from": _front(_first(0), 21.0, 0.0), "look": _front(_first(0), 0.0, 0.0), "fov": 50.0, "do": _open_all, "wait": 40},
+		{"name": "open_near", "from": _front(_first(0), 13.0, 0.0), "look": _front(_first(0), 0.0, 0.0), "fov": 50.0, "do": _open_all, "wait": 40},
+		{"name": "back", "from": _front(_first(0), -12.4, 1.0), "look": _front(_first(0), 0.0, 0.0), "fov": 78.0, "do": _open_all, "wait": 40},
 		{"name": "room_out", "from": _front(_first(0), -2.4, 0.4), "look": _front(_first(0), 9.0, -1.0), "fov": 82.0, "wait": 10},
 	]
+
+func _open_all() -> void:
+	for p: RoomPortal in level.floors[0].portals.values():
+		p.held_open = p.session_id != ""
+		p.set_process(true)
 
 ## Above a step of the turret in the north-east, on the ground floor.
 func _on_stair(step: float, above: float) -> Vector3:

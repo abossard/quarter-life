@@ -5,6 +5,8 @@ extends Node3D
 
 const HALF := 4.5
 const INNER := 14.0
+const ARCH_HALF := 2.6    ## the arch between the hall and the well
+const ARCH_TOP := 5.6
 const DOOR_Z := 31.0
 const FACE_Z := 34.4
 const GRILLE_Z := 33.7
@@ -87,11 +89,11 @@ func _hall() -> void:
 			k.pop()
 	# End walls, seen from the hall.
 	var end := PackedVector2Array([Vector2(-HALF - 0.1, 0)])
-	end.append_array(MeshKit.opening(2.6, 3.0, 2.6))
+	end.append_array(MeshKit.opening(ARCH_HALF, 3.0, ARCH_TOP - 3.0))
 	end.append_array([Vector2(HALF + 0.1, 0), Vector2(HALF + 0.1, 6.6), Vector2(-HALF - 0.1, 6.6)])
 	k.prism(wall, end, INNER, INNER + 0.3, 0.0, trim, false)
 	k.push(Transform3D(Basis.IDENTITY, Vector3(0, 0, INNER + 0.3)))
-	k.moulding(trim, MeshKit.opening(2.6, 3.0, 2.6), PackedVector2Array([Vector2(0, 0), Vector2(0.08, 0), Vector2(0.08, 0.1), Vector2(0.03, 0.16), Vector2(0.03, 0.28), Vector2(0, 0.34)]), 0.0)
+	k.moulding(trim, MeshKit.opening(ARCH_HALF, 3.0, ARCH_TOP - 3.0), PackedVector2Array([Vector2(0, 0), Vector2(0.08, 0), Vector2(0.08, 0.1), Vector2(0.03, 0.16), Vector2(0.03, 0.28), Vector2(0, 0.34)]), 0.0)
 	k.pop()
 	k.push(Transform3D(Basis(Vector3.UP, PI), Vector3(0, 0, 30.7)))
 	var back := PackedVector2Array([Vector2(-HALF - 0.1, 0)])

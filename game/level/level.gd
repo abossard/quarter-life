@@ -15,12 +15,14 @@ const NOWHERE := -1
 const VEIL := 15.0       ## metres; from there on one sees only light in an open door, with the renderer of browsers
 const MOOD := {"ambient": Color("#4C5F85"), "ambient_energy": 0.75, "fog_density": 0.014, "exposure": 1.12}
 
+const PATIENCE := 40.0    ## seconds that warm_up() may take before the rooms that are left stay for later
 const LATER := 1 << 16    ## the layer of what warm_up() has not shown yet
 
 var plan := FloorPlan.new()
 var _part_built := 0.6 if Moods.plain() else 1.0    ## of the bar while loading; the rest is for warm_up()
 var _places := 0
-var _seen_paints := {}
+var _seen_paints := {}    ## ids of the materials and shaders that were drawn once
+var _cold := {}           ## rooms that nobody has seen yet, because loading took too long already
 var floors: Array[KeepFloor] = []
 var core := CoreShaft.new()
 var lift := KeepLift.new()
@@ -35,6 +37,8 @@ var _rooms := {}          ## session id -> Room
 var _shown := {}          ## session id -> bool, what set_visible_for_player last got
 var _busy := {}           ## session ids with a ceremony under way
 var _built := false
+var _growing := false
+var _holes := {}          ## session id, or "hall" -> Peephole
 var _room_now := ""
 var _floor_now := NOWHERE
 var _mood_key := "?"
@@ -106,7 +110,9 @@ func build() -> void:
 
 ## OpenGL makes the program of a material when it is first seen, and that takes long enough to stumble over it. So each place is
 ## looked at once behind the loading screen, in a picture too small to cost anything. Call it after build().
-func warm_up() -> void:
+## Nobody should wait for rooms that they may never enter: when the patience is over, the rest waits for its door to open.
+func warm_up(patience := PATIENCE) -> void:
+	var until := Time.get_ticks_msec() + int(patience * 1000.0)
 	var view := get_viewport()
 	var size := view.scaling_3d_scale
 	var before := view.get_camera_3d()
@@ -120,6 +126,7 @@ func warm_up() -> void:
 	_seen_paints.clear()
 	for place: Node3D in [forecourt, gatehouse, office, core, lift]:
 		place.visible = true
+	gatehouse.show_inside(true)
 	for f in floors:
 		f.show_as(true, true)
 	var looks: Array[Array] = [["The front", Vector3(0, 2.0, 58), Vector3(0, 8, 30)], ["The hall", Vector3(0, 2.0, 30), Vector3(0, 2, 0)], ["The well", Vector3(9, 8, 9), Vector3(0, 0, 0)],
@@ -128,20 +135,26 @@ func warm_up() -> void:
 		await _glance(cam, look[0], look[1], look[2])
 	for f in floors:
 		f.show_as(false, false)
-	for id: String in _rooms:
+	for id: String in _rooms.keys():
+		if Time.get_ticks_msec() > until:
+			_cold[id] = true
+			continue
 		var room: Room = _rooms[id]
 		room.set_visible_for_player(true)
 		var t := room.global_transform
-		await _glance(cam, _name_of(Store.session(id)), t * Vector3(0, 1.8, -0.8), t * Vector3(0, 1.4, -12.0))
-		room.set_visible_for_player(false)
+		await _glance(cam, _name_of(room.session), t * Vector3(0, 1.8, -0.8), t * Vector3(0, 1.4, -12.0))
+		# It may have been built anew meanwhile, with one more desk.
+		if is_instance_valid(room):
+			room.set_visible_for_player(false)
 	cam.queue_free()
-	_seen_paints.clear()
+	Bus.build_progress.emit("Lighting every room once", 1.0, "")
 	if is_instance_valid(before):
 		before.make_current()
 	view.scaling_3d_scale = size
 	_shown.clear()
 	_built = true
 	_update_view(true)
+	_reconcile()      # what came and went while nobody listened
 
 ## What has a material that was not seen yet comes a few at a time: as many as go into a frame that nobody notices.
 func _glance(cam: Camera3D, what: String, from: Vector3, to: Vector3) -> void:
@@ -170,6 +183,35 @@ func _glance(cam: Camera3D, what: String, from: Vector3, to: Vector3) -> void:
 			if is_instance_valid(next[0]):
 				(next[0] as GeometryInstance3D).layers = next[1]
 
+## The same for a room that was not looked at while loading. It fills up before the eyes of who opens its door, the walls first.
+func _light(room: Room) -> void:
+	var rest: Array[GeometryInstance3D] = []
+	for thing: GeometryInstance3D in room.find_children("*", "GeometryInstance3D", true, false):
+		if _is_new(thing):
+			rest.append(thing)
+			RenderingServer.instance_set_visible(thing.get_instance(), false)
+	var many := 1
+	var usual := INF         # milliseconds of a frame with nothing new
+	while not rest.is_empty():
+		var since := Time.get_ticks_usec()
+		await get_tree().process_frame
+		var took := (Time.get_ticks_usec() - since) / 1000.0
+		usual = minf(usual, took)
+		many = maxi(1, many >> 1) if took - usual > 60.0 else mini(many * 2, 60)
+		var cam := get_viewport().get_camera_3d()
+		var left := many
+		var later: Array[GeometryInstance3D] = []
+		for thing in rest:
+			if not is_instance_valid(thing):
+				continue
+			# What is not in the picture costs nothing yet, so its turn comes when one looks at it.
+			if left == 0 or (cam and thing.is_visible_in_tree() and not cam.is_position_in_frustum(thing.global_transform * thing.get_aabb().get_center())):
+				later.append(thing)
+				continue
+			left -= 1
+			RenderingServer.instance_set_visible(thing.get_instance(), thing.is_visible_in_tree())
+		rest = later
+
 func _is_new(thing: GeometryInstance3D) -> bool:
 	var paints: Array = [thing.material_override, thing.material_overlay]
 	var mesh: Mesh = (thing as MeshInstance3D).mesh if thing is MeshInstance3D else null
@@ -184,7 +226,9 @@ func _is_new(thing: GeometryInstance3D) -> bool:
 	for paint: Variant in paints:
 		if paint == null:
 			continue
-		var key: Variant = (paint as ShaderMaterial).shader if paint is ShaderMaterial else paint
+		var key: Variant = paint
+		if paint is Material:
+			key = ((paint as ShaderMaterial).shader if paint is ShaderMaterial and (paint as ShaderMaterial).shader else paint as Resource).get_instance_id()
 		if not _seen_paints.has(key):
 			_seen_paints[key] = true
 			out = true
@@ -370,10 +414,15 @@ func _update_view(all := false) -> void:
 	var deep := here != null and (here.global_transform.affine_inverse() * pos).z < -3.0
 	forecourt.visible = outside or (gate and at == 0 and not alone)
 	gatehouse.visible = outside or hall or (at == 0 and not alone)
-	gatehouse.show_inside(not outside or gate)
 	# Its door and window look at the hall. One sees in from there, from the arch at the end of the gallery, and from the bridge.
-	office.visible = hall or (outside and gate and pos.z < 46.0) or (not outside and gatehouse.visible and pos.z > 6.0 and absf(pos.x) < 9.0)
+	office.visible = hall or (outside and gate) or (gatehouse.visible and pos.z > 6.0 and absf(pos.x) < 9.0)
+	if Moods.plain() and outside:
+		gatehouse.show_inside(gate)
+		office.visible = gate and pos.z < 46.0
+	elif Moods.plain():
+		gatehouse.show_inside(true)
 	var inside := (not outside or gate) and not alone
+	var hole := _hole(here_id, pos) if Moods.plain() else null
 	core.visible = inside
 	lift.visible = inside
 	for f in floors:
@@ -381,12 +430,24 @@ func _update_view(all := false) -> void:
 		var near := inside and (f.index == at or (here == null and dy < 4.6))
 		if outside or hall:
 			near = inside and f.index == 0
-		f.show_as(near, inside and not deep and absi(f.index - at) <= (2 if at > 0 else 3), pos.y < f.index * FLOOR_HEIGHT)
+		f.show_as(near, inside and not deep and absi(f.index - at) <= (2 if at > 0 else 3), pos, hole)
 	if inside:
 		core.light_storeys(at)
 	_show_rooms(eye, here_id, inside, all)
 	_note_place(here_id, NOWHERE if outside or hall else at)
 	_choose_mood("out" if outside else ("room:" + here_id if here else "keep"), here)
+
+## The opening through which one sees the storeys: the door of the room that one is in, or the arch between hall and well.
+func _hole(here_id: String, pos: Vector3) -> Peephole:
+	var key := here_id if here_id != "" else "hall" if pos.z > Gatehouse.INNER and pos.y < FLOOR_HEIGHT - 0.5 or pos.z > Gatehouse.FACE_Z else ""
+	if key == "":
+		return null
+	if not _holes.has(key):
+		var p := portal(here_id)
+		if here_id != "" and p == null:
+			return null
+		_holes[key] = Peephole.new(p.global_transform * Transform3D(Basis(Vector3.UP, PI), Vector3.ZERO), RoomPortal.HALF, RoomPortal.HEIGHT) if p else Peephole.new(Transform3D(Basis.IDENTITY, Vector3(0, 0, Gatehouse.INNER)), Gatehouse.ARCH_HALF, Gatehouse.ARCH_TOP)
+	return _holes[key]
 
 ## Draws the room that one is in, and those whose open door faces the eye.
 func _show_rooms(eye: Node3D, here_id: String, inside: bool, all: bool) -> void:
@@ -414,6 +475,10 @@ func _show_rooms(eye: Node3D, here_id: String, inside: bool, all: bool) -> void:
 		if all or _shown.get(id) != on:
 			_shown[id] = on
 			(_rooms[id] as Room).set_visible_for_player(on)
+			if on and _cold.erase(id):
+				_light(_rooms[id])
+		if not Moods.plain():
+			continue
 		if on and id != here_id:
 			(_rooms[id] as Room).peep(pos, veil >= 1.0)
 		else:
@@ -614,6 +679,7 @@ func _close(id: String) -> void:
 		body.call("place", door_transform(id))
 	_rooms.erase(id)
 	_shown.erase(id)
+	_holes.erase(id)
 	var storey := floor_of(id)
 	plan.remove(id)
 	r.queue_free()
@@ -691,8 +757,12 @@ func _is_somebody_in(r: Room) -> bool:
 func _people_in(r: Room) -> Array[Node]:
 	return get_tree().get_nodes_in_group("player").filter(func(n: Node) -> bool: return n.has_method("place") and room_at((n as Node3D).global_position) == r)
 
-## New storeys on top, when the plan has more than the keep.
+## New storeys on top, when the plan has more than the keep. Sessions often come together, and each asks for its storey:
+## only one of them builds.
 func _grow() -> void:
+	while _growing:
+		await get_tree().process_frame
+	_growing = true
 	while floors.size() < plan.storeys.size():
 		var i := floors.size()
 		floors[i - 1].continue_up()
@@ -704,6 +774,7 @@ func _grow() -> void:
 		_navigate(floors[i])
 		_stale_directory = true
 		_update_view(true)
+	_growing = false
 
 ## Titles on friezes, lift and directories, lamps by the doors, windows of the south front.
 func refresh_signs() -> void:

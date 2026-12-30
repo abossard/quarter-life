@@ -3,6 +3,7 @@ extends Node
 ## the well from floor to floor. For videos, and to test everything at once. It also knows where to stand for pictures.
 ##
 ## The player's body rides along below the camera, so that doors open and rooms are lit as for a person.
+## --from=people leaves out the way to the first room with somebody in it.
 
 const EYE := 1.68
 const WALK := 2.3
@@ -43,8 +44,12 @@ func play() -> void:
 	_aim = -_cam.global_basis.z
 	_cam.make_current()
 	_has_talked = false
-	await _arrive()
 	var at := 0
+	if Net.user_arg("from") == "people":
+		at = await _begin_with_people()
+	else:
+		await _arrive()
+	# Not before: people come in and sit down while the camera is on its way.
 	for f: Dictionary in _route_plan():
 		if f["floor"] != at:
 			await _crane(at, f["floor"])
@@ -64,6 +69,16 @@ func _arrive() -> void:
 	await _go([Vector3(0, EYE, 31), Vector3(0.7, EYE, 24), Vector3(0.9, EYE, 14.4)], GLIDE, Vector3(0, 3.2, 0), false)
 	await _go([Vector3(2.4, 1.8, 10.6), Vector3(4.9, 1.9, 9.7)], WALK, Vector3(0, 8.5, 0))
 	await _stay(2.5)
+
+## Stands before the first room with somebody in it, and says on which floor that is.
+func _begin_with_people() -> int:
+	await _while(func() -> bool: return _route_plan().is_empty(), 60.0)
+	var route := _route_plan()
+	if route.is_empty():
+		return 0
+	_at = level.door_transform(route[0]["sessions"][0]).origin + Vector3(0, EYE, 0)
+	_cam.global_position = _at
+	return route[0]["floor"]
 
 ## Rooms with somebody in them, those with most going on first, floor by floor: [{floor, sessions}]
 func _route_plan() -> Array[Dictionary]:

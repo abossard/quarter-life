@@ -15,7 +15,9 @@ var region := NavigationRegion3D.new()
 var _far := Node3D.new()           ## a few cheap lights for those who look from another storey; the flames and tubes that go with them always show
 var _titles := Node3D.new()
 var _guides := Node3D.new()
-var _low := Node3D.new()           ## outer walls, floor and doors: what cannot be seen from below
+var _outer: Array[Node3D] = []     ## the outer wall of each side, with the floor before it
+var _pieces := {}                  ## node -> its box in the world; only with the renderer of browsers, see show_as()
+var _looked := []                  ## what show_as() went by the last time
 var _banners := Node3D.new()
 var _top := false
 var _turrets: Array[StairTurret] = []
@@ -37,7 +39,6 @@ func build(floor_title: String, top: bool) -> void:
 	add_child(near)
 	add_child(_far)
 	add_child(_banners)
-	add_child(_low)
 	await _stones()
 	_occlude()
 	_collide()
@@ -48,7 +49,7 @@ func build(floor_title: String, top: bool) -> void:
 		var p := RoomPortal.new(index, slot)
 		p.transform = slot_transform(slot)
 		p.framed = true
-		_low.add_child(p)
+		add_child(p)
 		portals[slot] = p
 		await Breath.take()
 	_lamps()
@@ -82,7 +83,7 @@ func _stones() -> void:
 		# In few pieces, but one for each side: a renderer that gives a mesh only its best lamps then finds the right ones.
 		_put(self, KeepParts.upper(rail, side % 2 == 0), b)
 		await Breath.take()
-		_put(_low, KeepParts.lower(_centre_of(side), doors, index > 0 and side % 2 == 0), b)
+		_outer.append(_put(self, KeepParts.lower(_centre_of(side), doors, index > 0 and side % 2 == 0), b))
 		_put(near, KeepParts.tech(), b)
 		await Breath.take()
 
@@ -735,14 +736,48 @@ func _steam(at: Vector3) -> void:
 # --- what is drawn ----------------------------------------------------------------------------------------------------------
 
 ## here: the person is on this storey. seen: some of it shows across the well.
-## below: the eye is lower than this floor. Its own edge hides the outer walls with their doors then, and all that stands there.
-func show_as(here: bool, seen: bool, below := false) -> void:
+## eye: where they look from, and hole: the door through which they do, if they are not in the keep itself. Both matter only
+## to the renderer of browsers.
+func show_as(here: bool, seen: bool, eye := Vector3.INF, hole: Peephole = null) -> void:
 	visible = here or seen
-	_low.visible = here or not below
 	_far.visible = seen and not here
 	if near.visible != here:
 		near.visible = here
 		_read_out()
+	if visible and Moods.plain():
+		_leave_out(here, eye, hole)
+
+## Walls and doors behind the edge of a floor that is above the eye, and what one does not see through the door.
+func _leave_out(here: bool, eye: Vector3, hole: Peephole) -> void:
+	if not _looked.is_empty() and _looked[0] == here and _looked[2] == hole and (_looked[1] as Vector3).distance_to(eye) < 0.2:
+		return
+	_looked = [here, eye, hole]
+	if _pieces.is_empty():
+		for n in get_children() + near.get_children():
+			# A reflection would be painted again each time it comes back. Signs are made new now and then.
+			if n is Node3D and not (n is ReflectionProbe or n is CollisionObject3D or n in [near, _far, _titles, _guides]):
+				# The lamps of a turret stay between its walls.
+				var box := Peephole.box_of(n, not n is StairTurret)
+				if box.has_surface():
+					_pieces[n] = box
+	var from := eye - Vector3(0, index * S, 0)
+	for n: Variant in _pieces:
+		if not is_instance_valid(n) or (not here and (n as Node).get_parent() == near):
+			continue
+		var on := here
+		if not on:
+			var side := _outer.find(n)
+			# As far out as the sign of a door hangs: what is that low there hides the top of the door as well.
+			on = over_edge(from, side, KeepParts.OUTER, 6.6) if side >= 0 else over_edge(from, "NESW".find((n as RoomPortal).slot[0]), 12.4, 3.9) if n is RoomPortal else true
+		(n as Node3D).visible = on and (hole == null or hole.shows(eye, _pieces[n]))
+
+## Whether an eye sees something of what stands on a side of this storey, that far out from the middle and that high above the
+## floor. All as the storey measures it, so an eye below has y < 0.
+static func over_edge(eye: Vector3, side: int, out: float, high: float) -> bool:
+	if not eye.is_finite() or eye.y >= 0.0:
+		return true
+	var before := (KeepParts.side_basis(side).inverse() * eye).z + KeepParts.WELL
+	return before > 0.0 and -eye.y * (out - KeepParts.WELL) / before < high
 
 ## The board on the wall is written again when somebody is there to read it.
 func set_directory(data: Array) -> void:

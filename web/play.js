@@ -113,6 +113,14 @@
     say(live ? 'Your agents stay. They work on in TUIOS.' : 'The evening goes on without you.');
   };
 
+  // The engine would only say so in a box of its own, and leave a black page behind it.
+  $('canvas').addEventListener('webglcontextlost', e => {
+    e.preventDefault(); e.stopImmediatePropagation();
+    document.exitPointerLock?.();
+    left();
+    say('Your graphics card has given up on the castle. Mostly its memory is full: close other tabs, then come in again.');
+  });
+
   const main = async () => {
     const lack = missing();
     if (lack) { $('doors').hidden = true; say(lack); return; }

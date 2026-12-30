@@ -39,7 +39,7 @@ jobs:
         run: |
           sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends xvfb libgl1-mesa-dri libglx-mesa0
           npm install --silent --no-save --prefix "$RUNNER_TEMP/visit" playwright-core@1.63.0
-          export NODE_PATH="$RUNNER_TEMP/visit/node_modules" BROWSER=chrome LOADS=1 ARGS=--quality=0
+          export NODE_PATH="$RUNNER_TEMP/visit/node_modules" BROWSER=chrome LOADS=1 GAME_ARGS=--quality=0
           xvfb-run -a -s "-screen 0 1280x800x24" node tools/web/visit.js build/web visit 2
       - if: always()
         uses: actions/upload-artifact@v4

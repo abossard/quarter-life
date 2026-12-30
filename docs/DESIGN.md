@@ -144,7 +144,7 @@ Two things can hang Godot 4.8 for good. `game/boot/tests/test_engine_traps.gd` l
 ### The renderer of browsers
 
 A browser has only the Compatibility renderer (OpenGL). The same castle is drawn with it, and `Moods.plain()` says so. Ask that
-one function; ask nothing else. What everybody who adds something has to know:
+one function; ask nothing else, and ask it before anything that only browsers need: the desktop must stay as it is. What everybody who adds something has to know:
 
 - **Colours.** There a shader works with colours as the screen has them, and Godot turns ALBEDO and EMISSION into light at the
   end. So every `spatial` shader includes `res://core/plain.gdshaderinc`, puts `to_light()` around each colour that comes in and
@@ -152,7 +152,7 @@ one function; ask nothing else. What everybody who adds something has to know:
   `emission_energy_multiplier` gets `Mats.energy(times)`. With the other renderers all of these change nothing.
 - **Misty light.** There is no fog that light can hang in. `Haze` draws a thin cone or ball for each lamp with
   `light_volumetric_fog_energy`. Nobody has to do anything for it.
-- **Shadows.** Every lamp with a shadow draws the room once more. Say `Shades.wish(lamp)` and never `shadow_enabled = true`.
+- **Shadows.** Every lamp with a shadow draws the room once more, and burns what it falls on. Only the moon outside has one. Say `Shades.wish(lamp)` and never `shadow_enabled = true`.
   `Contact.under()` puts a soft dark spot under things that would seem to float.
 - **Draw calls.** Each lamp, letter and small thing costs one for each of its materials. `Thrift` leaves out what is too small to
   be made out. `Props.make()` and `KitTech.Build` weld what stands still into one mesh. Look at the table before and after:
@@ -167,8 +167,15 @@ one function; ask nothing else. What everybody who adds something has to know:
   with its processor has 32 places and shows nothing of this. `core/tests/test_plain.gd` counts them, and the visit counts like a graphics card.
 - **Sounds.** `tools/webpack` mends two things in the engine's own sound code (`mends`). If a new Godot changes that code, the pack is not made: look
   whether it still needs mending.
+- **Behind walls.** This engine does not know what hides what. Out of a room or the hall one sees the storeys through an opening, and
+  `Peephole` picks the walls, doors and things of a `KeepFloor` that show through it. So nothing directly below `KeepFloor.near` may
+  set its own `visible`; put it into a node of its own if it has to.
 - **Building.** One thread does everything, so whatever builds the castle calls `await Breath.take()` between two pieces.
-- **Quality.** `Pace` picks it by the time that frames take, from sharp with shadows down to 0.4 megapixels, and the settings say
-  what it picked.
+- **Quality.** `Pace` picks it by the time that frames take, from all pixels with smooth edges down to 0.4 megapixels, and the settings say
+  what it picked. A single long frame and a tab that nobody looks at count for nothing. When a step up was too much it waits longer
+  before the next try, up to five minutes, so the picture does not swing. When the lowest step is no faster than a better one (a
+  display that shows 30 pictures a second to save power), it goes back to the better one.
+- **Colours of a MultiMesh.** With `use_custom_data` alone the colours of its mesh are black here. Set `use_colors` and give every
+  instance white.
 
 `PLAIN=1 tools/check.sh level rooms` runs the tests with what is built for this renderer.

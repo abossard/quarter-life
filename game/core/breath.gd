@@ -25,7 +25,13 @@ static func take() -> void:
 	elif now - _since > budget * 1000.0:
 		await _next()
 
+## Several things can be built at the same time. They share the time of a frame: who finds it used up waits for the next one.
 static func _next() -> void:
-	await (Engine.get_main_loop() as SceneTree).process_frame
-	_frame = Engine.get_process_frames()
-	_since = Time.get_ticks_usec()
+	while true:
+		await (Engine.get_main_loop() as SceneTree).process_frame
+		if Engine.get_process_frames() != _frame:
+			_frame = Engine.get_process_frames()
+			_since = Time.get_ticks_usec()
+			return
+		if Time.get_ticks_usec() - _since <= budget * 1000.0:
+			return

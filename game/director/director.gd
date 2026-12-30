@@ -62,7 +62,10 @@ func start(calmly := false) -> void:
 	Bus.agent_changed.connect(_on_agent_changed)
 	Bus.look_changed.connect(func(session: String, _look: Dictionary, _by: String) -> void: _restyle(session))
 	for w in Store.agents():
-		_seat(w)
+		# As it is now: somebody may have gone while the others sat down.
+		var now := Store.window(w["id"])
+		if now.get("agent") is Dictionary:
+			_seat(now)
 		if calmly:
 			await Breath.take()
 	for id: String in Store.looks:

@@ -11,7 +11,14 @@ the phone and you hear them talk. Walk up to anybody and speak: your words go to
 It needs a computer with a graphics card, Chrome, Edge or Firefox, and loads about 200 MB the first time. With your own TUIOS: [start it on your machine](#start-it-on-a-mac).
 -->
 
-![The keep at night](docs/images/castle.webp)
+[![Over the bridge and through the gate](docs/media/arrival.webp)](docs/media/arrival.mp4)
+
+| | |
+| --- | --- |
+| [![Two agents on the phone](docs/media/call.webp)](docs/media/call.mp4) One agent writes to another: the phone rings, and you hear both. | [![A library becomes a greenhouse](docs/media/restyle.webp)](docs/media/restyle.mp4) Ask the manager by radio for a greenhouse, and the library turns into one. |
+
+**Click a picture for the film with sound.** The voices are the game's own text to speech. More scenes are being filmed.
+
 ![Four of the eight kinds of rooms](docs/images/rooms_a.webp)
 
 TUIOS stays in charge. The castle shows only what TUIOS says, and everything you do goes back through TUIOS.
@@ -22,11 +29,11 @@ TUIOS stays in charge. The castle shows only what TUIOS says, and everything you
 | | |
 | --- | --- |
 | ![The core in the hall](docs/images/core.webp) The core of the keep. It beats with what your agents do. | ![The gate hall](docs/images/hall.webp) The way in. Declare all forks. |
-| ![Four more rooms](docs/images/rooms_b.webp) Rooms look different, so that you find them again. | ![A phone call](docs/images/call.webp) A message between agents is a phone call. |
+| ![Four more rooms](docs/images/rooms_b.webp) Rooms look different, so that you find them again. | ![The keep at night](docs/images/castle.webp) The keep at night. |
 | ![Looking at a desk](docs/images/desk.webp) Look at a desk, and the visor says who works there on what. | ![Speaking to somebody](docs/images/speak.webp) Hold `V` and speak. What you say becomes their prompt. |
 | ![At a terminal](docs/images/terminal.webp) `E` sits you down at their terminal. It is the real pane. | ![The directory](docs/images/directory.webp) `Tab` finds everybody and walks you there. |
 
-All pictures are from the game itself, with made-up sessions.
+All pictures and films are from the game itself, with made-up sessions.
 
 ## Start it on a Mac
 

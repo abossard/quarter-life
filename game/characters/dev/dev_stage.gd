@@ -33,7 +33,8 @@ func spot(from: Vector3, to: Vector3, color: Color, energy: float, angle := 40.0
 	l.light_energy = energy
 	l.spot_range = 14.0
 	l.spot_angle = angle
-	l.shadow_enabled = shadow
+	if shadow:
+		Shades.wish(l)
 	l.light_size = 0.12
 	add_child(l)
 	l.position = from

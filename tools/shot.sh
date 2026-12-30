@@ -2,7 +2,8 @@
 # Renders a scene to PNG, also on a machine with no display and no GPU.
 #   tools/shot.sh res://rooms/dev/gallery.tscn OUT_DIR [--only=a,b] [--wait=10] [--any=thing]
 # SIZE=1280x720 and LIMIT=170 (seconds) can be set. At most two run at a time on one machine.
-# RENDERER=gl_compatibility draws like a browser does. That is much lighter, and has a queue of its own, one at a time.
+# RENDERER=gl_compatibility draws like a browser does. That is much lighter, and has a queue of its own, one at a time. It
+# waits until FREE=6500 MB are free, which the whole castle needs. For one room or a thing 3500 are enough.
 set -u
 . "$(dirname "$0")/env.sh"
 RENDERER="${RENDERER:-}"
@@ -21,8 +22,8 @@ tries=("-n 0" "-n 1" "-w 2 0" "-w 2 1") line=line
 exec 8>"/tmp/ql-render.$line.lock"
 flock 8
 while :; do
-  # Another renderer is a small guest on a machine that others need too.
-  while [ -n "$RENDERER" ] && [ "$(awk '/MemAvailable/ {print $2}' /proc/meminfo)" -lt 4000000 ]; do sleep 2; done
+  # The whole castle with OpenGL takes up to 6 GB, and this is a machine that others need too.
+  while [ -n "$RENDERER" ] && [ "$(awk '/MemAvailable/ {print $2}' /proc/meminfo)" -lt "$((${FREE:-6500} * 1000))" ]; do sleep 2; done
   for try in "${tries[@]}"; do
     slot="${try##* }"
     exec 9>"/tmp/ql-render.$slot.lock"
