@@ -1,16 +1,14 @@
-# id  texture_px   (all Poly Haven, CC0)
+# id  texture_px  disp: with a picture of its heights   (all Poly Haven, CC0)
 castle_brick_01 1024
 castle_brick_07 1024
 castle_wall_slates 2048
-medieval_blocks_02 2048
 medieval_blocks_05 1024
 medieval_wall_02 1024
-byzantine_stone_wall 1024
 mossy_stone_wall 1024
 old_stone_wall 1024
 monastery_stone_floor 2048
 cobblestone_floor_08 1024
-cobblestone_floor_04 1024
+cobblestone_floor_04 1024 disp
 patterned_slate_tiles 1024
 large_grey_tiles 1024
 marble_mosaic_tiles 1024

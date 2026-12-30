@@ -98,7 +98,7 @@ def one_material(row, cache, out):
     os.makedirs(dst, exist_ok=True)
     res = "2k" if px > 1024 else "1k"
     for key, name in (("Diffuse", "diff"), ("nor_gl", "nor"), ("arm", "arm"), ("Displacement", "disp")):
-        if key not in f:
+        if key not in f or name == "disp" and "disp" not in row[2:]:     # heights are for floors with puddles
             continue
         o = os.path.join(dst, name + ".webp")
         if not os.path.exists(o):
