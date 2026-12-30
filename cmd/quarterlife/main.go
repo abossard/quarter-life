@@ -12,6 +12,8 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"text/tabwriter"
+	"unicode"
 
 	"quarterlife/demo"
 	"quarterlife/internal/engine"
@@ -19,22 +21,45 @@ import (
 	"quarterlife/internal/manager"
 )
 
+// usage has a bar where the second column begins, and "quarterlife" where me goes.
 const usage = `Quarter-Life: walk through your TUIOS.
 
 Usage:
-  quarterlife [flags]          start the game next to the TUIOS that runs now
-  quarterlife demo [flags]     start the game with a crew of scripted agents in a TUIOS of its own
-  quarterlife [demo] --browser the same as a page in your browser, without Godot
-  quarterlife bridge [flags]   run only the bridge, for a game that you start yourself
-  quarterlife doctor [flags]   check everything that the game needs
+  quarterlife [flags] | start the game next to the TUIOS that runs now
+  quarterlife demo [flags] | start the game with a crew of scripted agents in a TUIOS of its own
+  quarterlife [demo] --browser | the same as a page in your browser, without Godot
+  quarterlife bridge [flags] | run only the bridge, for a game that you start yourself
+  quarterlife doctor [flags] | check everything that the game needs
   quarterlife version
 
 For the agent that you hired as the manager, in their own pane:
-  quarterlife ctl VERB ...     look after rooms and names (quarterlife ctl help lists the verbs)
-  quarterlife mcp              the same as an MCP server on stdin and stdout
+  quarterlife ctl VERB ... | look after rooms and names (quarterlife ctl help lists the verbs)
+  quarterlife mcp | the same as an MCP server on stdin and stdout
 
 Flags:
 `
+
+// me is how the person called this program, so that they can copy the commands that it prints. After the steps of the
+// README that is bin/quarterlife, which is not in PATH.
+var me = calledAs(os.Args[0])
+
+func calledAs(arg string) string {
+	switch {
+	case arg == "":
+		return "quarterlife"
+	case strings.ContainsFunc(arg, func(r rune) bool {
+		return !strings.ContainsRune(`/\._-+:~`, r) && !unicode.IsLetter(r) && !unicode.IsDigit(r)
+	}):
+		return "'" + strings.ReplaceAll(arg, "'", `'\''`) + "'"
+	}
+	return arg
+}
+
+func printUsage(out io.Writer) {
+	w := tabwriter.NewWriter(out, 0, 0, 3, ' ', 0)
+	fmt.Fprint(w, strings.NewReplacer(" | ", "\t", "quarterlife", me).Replace(usage))
+	_ = w.Flush()
+}
 
 // options are the flags of every command.
 type options struct {
@@ -72,7 +97,7 @@ func main() {
 	switch {
 	case err == nil, errors.Is(err, context.Canceled), errors.Is(err, flag.ErrHelp):
 	case errors.As(err, &bad):
-		fmt.Fprintf(os.Stderr, "quarterlife: %v\nRun quarterlife --help to see how it is used.\n", err)
+		fmt.Fprintf(os.Stderr, "quarterlife: %v\nRun %s --help to see how it is used.\n", err, me)
 		os.Exit(2)
 	default:
 		fmt.Fprintln(os.Stderr, "quarterlife:", err)
@@ -180,7 +205,7 @@ func flagSet(o *options, command string, out io.Writer) *flag.FlagSet {
 		fs.BoolVar(&o.noGame, "no-game", false, "only run the demo and its bridge")
 	}
 	fs.Usage = func() {
-		fmt.Fprint(out, usage)
+		printUsage(out)
 		fs.SetOutput(out)
 		fs.PrintDefaults()
 		fs.SetOutput(io.Discard)

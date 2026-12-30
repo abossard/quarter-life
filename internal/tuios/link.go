@@ -196,19 +196,20 @@ func Attach(ctx context.Context, conn *Conn) (string, error) {
 }
 
 // Human says whether the daemon at path takes this process for the person. It does not take a program in one of its panes.
-func Human(ctx context.Context, path string) bool {
+// With an error nobody knows, because the daemon did not answer.
+func Human(ctx context.Context, path string) (bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, setupTimeout)
 	defer cancel()
 	conn, err := Dial(ctx, path)
 	if err != nil {
-		return false
+		return false, err
 	}
 	defer conn.Close()
 	if _, err := Greet(ctx, conn); err != nil {
-		return false
+		return false, err
 	}
 	nonce, err := Attach(ctx, conn)
-	return err == nil && nonce != ""
+	return nonce != "", err
 }
 
 func (l *Link) subscribeKept(ctx context.Context) (conn *Conn, fresh bool, err error) {

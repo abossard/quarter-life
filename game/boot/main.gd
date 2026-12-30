@@ -80,7 +80,7 @@ func _apply_quality(value: String) -> void:
 		Settings.changed.emit("quality")
 
 func _meet_tuios() -> void:
-	Bus.build_progress.emit("Calling TUIOS", 0.0, "")
+	Bus.build_progress.emit("Winding the tape" if Net.user_arg("fixture") != "" else "Calling TUIOS", 0.0, "")
 	Net.hold_tape(true)
 	Net.start()
 	var left := FIRST_WORLD

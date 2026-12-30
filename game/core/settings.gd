@@ -21,6 +21,8 @@ const KEYS := {
 const LETTERS: Array[String] = ["approve", "approve_always", "deny", "undo", "type", "listen", "rename"]
 ## Actions that last for as long as their key is down, unless the person prefers to press once.
 const HELD: Array[String] = ["talk", "call_manager", "sprint", "crouch", "interrupt"]
+## Actions whose key counts only together with Command on a Mac, and with Control elsewhere.
+const CHORDS: Array[String] = ["undo"]
 ## Always there, so that nobody can lock themselves out of the menu that changes keys.
 const FIXED: Array[String] = ["menu"]
 
@@ -218,9 +220,12 @@ static func code_of(e: InputEvent) -> int:
 ## What is printed on the first key of an action, in capitals. "?" when it has none.
 func key_name(action: String, slot := 0) -> String:
 	var codes := keys_of(action)
-	return key_label(codes[slot]) if slot < codes.size() else "?"
+	return key_label(codes[slot], action) if slot < codes.size() else "?"
 
-func key_label(code: int) -> String:
+## The same for any key; with the action that it is for, when that is one of CHORDS.
+func key_label(code: int, action := "") -> String:
+	if action in CHORDS:
+		return ("CMD+" if mac else "CTRL+") + key_label(code)
 	if code < 0:
 		return {MOUSE_BUTTON_LEFT: "CLICK", MOUSE_BUTTON_RIGHT: "RIGHT CLICK", MOUSE_BUTTON_MIDDLE: "WHEEL CLICK", MOUSE_BUTTON_WHEEL_UP: "WHEEL UP", MOUSE_BUTTON_WHEEL_DOWN: "WHEEL DOWN"}.get(-code, "MOUSE %d" % -code)
 	match code:

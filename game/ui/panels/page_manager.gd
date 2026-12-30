@@ -56,6 +56,8 @@ static func at_work() -> String:
 	match str(Store.manager.get("mode", "off")):
 		"off": return "Nobody sits in the office."
 		"agent":
+			if Store.is_recorded():
+				return "This evening is recorded, and so is the manager. Nothing here costs anything."
 			var who := harness_name()
 			return "%s does the thinking. It runs in TUIOS with your own account and may cost money." % who
 	return "The built-in manager is at work. It costs nothing and uses no AI."

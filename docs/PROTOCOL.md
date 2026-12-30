@@ -40,6 +40,8 @@ First frame. `{type, v:1, bridge:"0.1.0", tuios:{connected, version, human}, voi
 `now` is the clock of the bridge, for everything here that has a time.
 With `demo:true` some of the people have a past that is made up: their `since` and `state_since` lie back by hours or days, because a demo
 has no days to wait until somebody is old or asleep. Everything else in it happens when it says so, and without `demo` no time is ever made up.
+`recorded:true` never comes from a bridge. It is how a [fixture](#fixtures) says that nobody is at the other end: no TUIOS, no agent, and nobody who hears. The game then says so
+where it would speak of the person's own sessions, opens no microphone, and lets the keys for speaking open the box for writing.
 
 ### `world`
 The whole structure. Sent after `hello` and after every structural change (coalesced to at most 4 a second).
@@ -199,7 +201,8 @@ When speech is off the bridge answers `result` with `ok:false`, code `no_voice`.
 
 The same game, exported for the web, in a page. There are two uses, and both serve the same folder, the **web pack**:
 
-- **Demo**: the pack on any static host. It plays a fixture, knows no bridge, and says on the page that the evening is recorded.
+- **Demo**: the pack on any static host. It plays a fixture, knows no bridge, and says on the page that the evening is recorded. Nobody hears there, so among its keys the page
+  names `T` for writing, and `V` for talking only when a bridge serves it.
 - **Live**: `quarterlife --browser` serves the pack on `127.0.0.1` and opens it. No Godot is needed on the machine.
 
 ### The web pack
@@ -225,13 +228,31 @@ One list has to do for all machines, so all have to ask for the same: `programs.
 smaller blocks of data allow (`MAX_LIGHTS`) into the list.
 `PROGRAMS=FILE node tools/web/visit.js PACK OUT` writes the list, `PROGRAMS=FILE tools/web.sh DIR` packs it.
 
+### Keys, the mouse and the microphone
+A browser keeps some of what a person does for itself, and the engine does not say so. What the game does about it is in `game/ui/web_mouse.gd` and `game/player/voice_recorder.gd`:
+
+- **The mouse** is handed over only after a fresh click or key, and for 1.3 seconds after Escape not at all. So the game asks again with each key press, and the plate that wants a click comes only when somebody needs it. Who
+  clicks twice in vain, or presses three keys in vain, reads that the arrow keys look around. At a terminal the mouse is free, so every key arrives there, Escape too.
+  Firefox can hand it over after a panel has opened, and then gives no key to the page while Escape is down; the game gives such a mouse back at once.
+- **Escape** lets go of the mouse, and the page never sees that key. The game then presses it once more for itself, so it does what the screen says.
+  Not so while the browser asks for the microphone: Firefox takes the mouse for that question and leaves the keyboard with the page.
+- **The window** can lose the keyboard while keys are down. The engine tells a program so, but not a page. The game listens for `blur` and `focus` of the page and passes them on as the engine would: then every key is up, and nobody records.
+- **A held key** repeats, and after each repeat Chrome puts the next picture before everything else. Where a picture takes longer than a repeat, nothing else would have its turn until the key is up: no word of the bridge, and no
+  microphone for the key that asks for it. So while a key repeats, `play.js` lets the engine ask for its next picture only after the other work had a turn.
+- **The microphone** is asked for when a talk key goes down the first time, and the answer may come long after that key is up. `play.js` therefore stands between the engine and `getUserMedia`, as `window.Ear`:
+
+| | |
+|---|---|
+| `Ear.listen(on)` | the game says that it listens now, or that it does not. Without it nothing stays open: a late yes is closed at once and never gets to the engine |
+| `Ear.state` | `''` closed, `opening`, `asking` (the browser's question is on the screen), `on`, `refused`, `none` (there is no microphone), `broken` (there is one, and it does not open) |
+
 ### The bridge as a web server
 Only with `--browser`. It listens on `127.0.0.1` alone, and every answer except `/bridge.json`, `/enter` and `/ws` is a file of the pack.
 
 | Request | Answer |
 |---|---|
 | `GET /…` | files of the pack, without directory listings, never anything outside of it, nothing whose name starts with a dot |
-| `GET /bridge.json` | `{"bridge":"0.1.0"}`: how the page knows that somebody lives behind it. A static host has no such file |
+| `GET /bridge.json` | `{"bridge":"0.1.0","demo":false}`: how the page knows that somebody lives behind it. A static host has no such file. `demo` is the same as in `hello`: the crew is made up, and the page says so instead of "your own TUIOS" |
 | `POST /enter`, the body is the key, or the token that this tab has | `{"token":"…"}`, or `{"error":"…","message":"…"}` |
 | `GET /ws?token=…` | the WebSocket |
 
@@ -325,6 +346,8 @@ A film needs a tape that follows its scenes, so a fixture may also carry: `acts`
 `voices`, a JSON file with more of `audio`; and `still:true`, which keeps the fixture from going on by itself after its end.
 What goes on after the end can be written, too: `talk`, `[[{"from":"window","to":"window","text":"…"}, …], …]`, talks that come one after another and again
 from the top, and `stuck`, the windows that may ask for an approval then. `answers`, `[{"words":["test"],"text":"…"}, …]`, is what anybody answers to a sentence
-with one of the words in it; no words fit every sentence.
+with one of the words in it. To any other sentence they say that the evening is recorded, and what would come of it with a TUIOS of one's own.
+The client marks the `hello` of a fixture with `recorded:true` and `stt:false`, and shows on the screen of whoever asked for an approval what came of it. Not when the file has `acts`: a film
+puts words into the visitor's mouth (`Net.tape().dictate`), and its scenes change the screens themselves.
 In a timeline `{"t":…,"window":"id","change":{…}}` changes some keys of an agent. A key of `audio` may be `"voice|text"`, for a line that several people say,
 and its value `{"file":"res://…wav","visemes":[…]}`, with the shapes of the mouth as in a speech frame. How films are made: [tools/film/README.md](../tools/film/README.md).

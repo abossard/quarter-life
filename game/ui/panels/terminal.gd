@@ -141,6 +141,8 @@ func _input(e: InputEvent) -> void:
 	if escape:
 		if k.pressed and not k.echo:
 			_esc = 0.0
+		elif k.pressed and _esc < 0.0 and Settings.web:
+			_esc = TAP        # the browser kept the first one, and this one is held already
 		elif not k.pressed:
 			if _esc >= 0.0 and _esc < TAP and _wait == 0.0:   # it would be a no
 				send(TermKeys.ESC)

@@ -127,8 +127,9 @@ func _ready() -> void:
 		root.add_child(p)
 	if Settings.web:
 		web_mouse = WebMouse.new()
-		web_mouse.lost.connect(func() -> void:
-			if mode == "play":
+		web_mouse.questioned = talk.recorder.is_asked_about
+		web_mouse.left.connect(func() -> void:
+			if mode == "play" and not talk.recorder.is_asked_about():     # that question is not to be covered
 				open_menu())
 		root.add_child(web_mouse)
 	add_child(loading)   # a drawing for the whole sheet; it takes the text scale itself
@@ -189,17 +190,16 @@ func _ready() -> void:
 			directory.here = "")
 	if player:
 		player.crowbar_struck.connect(func(_m: String, _p: Vector3) -> void: crosshair.strike())
-	radio.detector.turn(Settings.hands_free)
+	radio.listen()
 	_sync_mouse()
 
 func _on_setting(key: String) -> void:
 	match key:
 		"text_scale": _fit_text()
-		"hands_free": radio.detector.turn(Settings.hands_free)
+		"hands_free": radio.listen()
 		"mic_device":
-			if Settings.hands_free:
-				radio.detector.turn(false)
-				radio.detector.turn(true)
+			radio.detector.turn(false)
+			radio.listen()
 
 ## Larger text means a smaller canvas under a larger scale. Glyphs are drawn for the size at which they are seen.
 func _fit_text() -> void:
@@ -346,7 +346,8 @@ func _sync_mouse() -> void:
 	var free := mode in ["directory", "menu", "prompt", "rename", "hire"] or (mode == "studio" and _studio_pointer) or (mode == "talk" and not talk.state in ["opening", "recording"])
 	var want := Input.MOUSE_MODE_VISIBLE if free else Input.MOUSE_MODE_CAPTURED
 	if web_mouse:
-		web_mouse.want(want == Input.MOUSE_MODE_CAPTURED)
+		# Free wherever nobody looks around. A browser that holds the mouse keeps Escape for itself.
+		web_mouse.want({"terminal": Input.MOUSE_MODE_HIDDEN, "talk": Input.MOUSE_MODE_VISIBLE}.get(mode, want))
 		return
 	if Input.mouse_mode != want:
 		Input.mouse_mode = want
@@ -382,6 +383,9 @@ func _input(e: InputEvent) -> void:
 	if mode == "talk" and talk.state in ["opening", "recording", "hearing", "refused"] and e.is_pressed():
 		if e.is_action_pressed("menu"):
 			talk.cancel()
+			get_viewport().set_input_as_handled()
+		elif talk.state == "refused" and e.is_action_pressed("talk"):
+			talk.begin_voice(talk.window)
 			get_viewport().set_input_as_handled()
 		elif not Settings.holds("talk") and e.is_action_pressed("talk"):
 			talk.release_voice()
@@ -423,6 +427,10 @@ func _press(e: InputEvent, key: Key) -> bool:
 			welcome.close()
 		else:
 			open_menu()
+	elif Store.is_recorded() and reader != "" and e.is_action_pressed("talk"):
+		talk.write_instead(reader, key)
+	elif Store.is_recorded() and Store.manager.get("mode", "off") != "off" and (e.is_action_pressed("call_manager") or e.is_action_pressed("talk")):
+		talk.write_instead("manager", key)
 	elif e.is_action_pressed("call_manager"):
 		_open_line("call_manager")
 	elif e.is_action_pressed("directory"):
@@ -589,6 +597,8 @@ func _make_room() -> void:
 	subtitles.visible = mode in ["play", "talk", "prompt", "terminal"]
 	var free := subtitles.top() - 16.0
 	prompt.most_y = free
+	if web_mouse:
+		web_mouse.low = minf(free, root.size.y - radio.low - radio.height() - 16.0)
 	answer.most_y = minf(free, answer.size.y - talk.height() - 12.0) if talk.is_open() else free
 	answer.aside = not mode in ["play", "talk"]
 	welcome.aside = mode != "play"

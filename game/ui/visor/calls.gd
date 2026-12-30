@@ -49,6 +49,7 @@ func _draw() -> void:
 	var y := size.y - 22.0
 	var wide := _wide()
 	var free: float = hud.subtitles.corner().y + 6.0      # above this somebody speaks
+	var strip := hud.welcome.place()
 	draw_line(Vector2(right - 200, y), Vector2(right, y), Glass.FAINT, 1.5, true)
 	draw_line(Vector2(right - 46, y), Vector2(right, y), Glass.ORANGE, 3.0, true)
 	if _calls.is_empty():
@@ -60,6 +61,8 @@ func _draw() -> void:
 		var a := (1.0 if i == 0 else (0.86 - i * 0.12) * _room) * clampf(LIFE - c["age"], 0.0, 1.0)
 		if y - 46.0 < free:
 			a *= _aside
+		if strip.intersects(Rect2(right - wide, y - 46.0, wide, 56.0)):
+			break
 		var slide := (1.0 - smoothstep(0.0, 0.35, c["age"])) * 60.0
 		var x := right - wide + slide
 		var fresh: float = clampf(1.0 - c["age"] / 6.0, 0.0, 1.0)

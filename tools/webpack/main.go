@@ -487,6 +487,10 @@ var mends = map[string][]struct{ old, new string }{
 			`{const piece=wbuf.slice(0,tot_sent);port.postMessage({cmd:"chunk",data:piece},[piece.buffer])}`},
 		{`worklet.port.onmessage=event=>{const[id,data]=event.data;`,
 			`worklet.port.onmessage=event=>{event.target.postMessage(0);const[id,data]=event.data;`},
+		// A microphone that the browser hands over after the key went up was opened all the same, and stayed open.
+		{`function gotMediaInput(stream){try{`,
+			`GodotAudio.listens=true;function gotMediaInput(stream){if(!GodotAudio.listens||GodotAudio.input){stream.getTracks().forEach(track=>track.stop());return}try{`},
+		{`function _godot_audio_input_stop(){`, `function _godot_audio_input_stop(){GodotAudio.listens=false;`},
 		// A program of the graphics card that is there already takes the place of the one that was to be made. See web/programs.js.
 		{`_emscripten_glLinkProgram=program=>{program=GL.programs[program];GLctx.linkProgram(program);`,
 			`_emscripten_glLinkProgram=id=>{const program=GL.programs[id]=GLctx.linkProgram(GL.programs[id])||GL.programs[id];`},

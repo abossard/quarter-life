@@ -47,6 +47,27 @@ func test_pieces_do_not_matter() -> String:
 		if absf(a[i] - b[i]) > 0.001: return "differs at %d" % i
 	return ""
 
+class InAPage extends "res://player/voice_recorder.gd":
+	var ear := "asking"
+	func _ear_state() -> String: return ear
+
+## The engine plays its own silence into the recorder while the browser still asks. Who counts that believes that somebody listens.
+func test_nothing_is_heard_before_the_browser_opens_the_microphone() -> String:
+	var r := InAPage.new()
+	add_child(r)
+	r._open_bus()
+	r._capture.clear_buffer()
+	r.begin(AudioServer.get_mix_rate())
+	var seen := {}
+	for state: String in ["asking", "opening", "on"]:
+		r.ear = state
+		var end := Time.get_ticks_msec() + 300      # sound keeps to the real clock
+		while Time.get_ticks_msec() < end:
+			await get_tree().process_frame
+		seen[state] = r.seconds > 0.0
+	r.free()
+	return "" if seen == {"asking": false, "opening": false, "on": true} else "sound came in: %s" % seen
+
 func test_meter() -> String:
 	var r := Recorder.new()
 	add_child(r)

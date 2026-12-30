@@ -95,14 +95,22 @@ hold_seconds = 900
 wake = false
 `
 
+// GetTuios says where the tuios program comes from. Its own page has more ways, for those without Homebrew.
+const GetTuios = "Get it with: brew install tuios\nOther ways:  https://github.com/Gaurav-Gosain/tuios#installation"
+
 // Program finds the tuios program that the demo would run.
 func Program(o Options) (string, error) {
 	if runtime.GOOS == "windows" {
 		return "", errors.New("the demo does not run on Windows yet; run quarterlife next to a TUIOS of your own")
 	}
 	path, err := exec.LookPath(cmp.Or(o.Tuios, "tuios"))
-	if err != nil {
-		return "", fmt.Errorf("the demo needs the tuios program: %w", err)
+	switch {
+	case err != nil && o.Tuios != "":
+		return "", fmt.Errorf("--tuios names %s, which cannot be started: %w", o.Tuios, err)
+	case errors.Is(err, exec.ErrNotFound):
+		return "", errors.New("the demo needs the program tuios, which was not found.\n" + GetTuios)
+	case err != nil:
+		return "", fmt.Errorf("the demo needs the program tuios, which cannot be started: %w", err)
 	}
 	return filepath.Abs(path) // It starts in another folder.
 }

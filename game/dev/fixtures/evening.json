@@ -2533,10 +2533,6 @@
     "why"
    ],
    "text": "Because the old code tried again at once, and so did everybody else."
-  },
-  {
-   "words": [],
-   "text": "Done. I changed two files, and the tests pass. Have a look before I merge it."
   }
  ],
  "talk": [

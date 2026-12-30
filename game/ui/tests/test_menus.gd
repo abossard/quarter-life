@@ -50,6 +50,26 @@ func test_every_page_of_the_menu_opens() -> String:
 	tear_down()
 	return out
 
+## These are nobody's own sessions, and there is no microphone to choose.
+func test_a_recording_calls_itself_one() -> String:
+	set_up()
+	var out := ""
+	for recorded: bool in [true, false]:
+		Store.hello["recorded"] = recorded
+		hud.loading._tip = hud.loading.TIPS.size()
+		if ("recorded" in hud.loading._tip_text()) != recorded: out = "the building plan says: " + hud.loading._tip_text()
+		for page: String in ["help", "leave", "sound", "access"]:
+			hud.open_menu(page)
+			await get_tree().process_frame
+			var words := " ".join(PackedStringArray(hud.menu._page.find_children("*", "Label", true, false).map(func(l: Label) -> String: return l.text)))
+			if page != "access" and ("recorded" in words) != recorded: out = "%s says: %s" % [page, words]
+			if page == "help" and ("speak to" in words) == recorded: out = "%s says: %s" % [page, words]
+			if page in ["sound", "access"] and hud.menu._form.controls.has("mic_device" if page == "sound" else "hands_free") == recorded: out = "the microphone on the page " + page
+			hud.menu.close()
+			hud._leave("menu")
+	tear_down()
+	return out
+
 func test_loading_ends_and_lets_the_person_in() -> String:
 	set_up()
 	var seen := []

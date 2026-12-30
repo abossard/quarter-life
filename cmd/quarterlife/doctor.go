@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -34,6 +35,12 @@ func remark(text string, details ...string) finding {
 }
 
 func problem(text string, details ...string) finding { return finding{text: text, details: details} }
+
+// lines takes an error apart: what is wrong, and what helps.
+func lines(err error) (first string, rest []string) {
+	all := strings.Split(err.Error(), "\n")
+	return all[0], all[1:]
+}
 
 func doctor(ctx context.Context, o options, out io.Writer) error {
 	checks := []struct {
@@ -69,8 +76,12 @@ func doctor(ctx context.Context, o options, out io.Writer) error {
 func checkDaemon(ctx context.Context, o options) finding {
 	socket, err := findSocket(o)
 	if err != nil {
-		first, rest, _ := strings.Cut(err.Error(), "\n")
-		return problem(first, strings.Split(rest, "\n")...)
+		first, rest := lines(err)
+		if _, missing := exec.LookPath("tuios"); errors.Is(err, errNotRunning) && missing == nil {
+			return remark(first, "That is fine before you have started it, and the demo works without it.",
+				"For your own sessions start tuios first, and then "+me+" in another, ordinary terminal window.")
+		}
+		return problem(first, rest...)
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
@@ -152,7 +163,7 @@ func (l verbList) missing() (out []string) {
 func checkPresence(ctx context.Context, o options) finding {
 	socket, err := findSocket(o)
 	if err != nil {
-		return remark("not checked without a daemon")
+		return remark("not checked, because no TUIOS is running")
 	}
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 	defer cancel()
@@ -166,8 +177,7 @@ func checkPresence(ctx context.Context, o options) finding {
 	case err != nil:
 		return problem("the daemon does not answer", err.Error())
 	case nonce == "":
-		return remark("TUIOS does not take this terminal for you, most likely because it is a pane of TUIOS.",
-			"You can walk around and talk, but not approve anything. Start quarterlife from another terminal for that.")
+		return remark(inAPane, elsewhere())
 	}
 	return good("TUIOS takes your answers in the game as yours")
 }
@@ -175,15 +185,16 @@ func checkPresence(ctx context.Context, o options) finding {
 func checkTuios(_ context.Context, _ options) finding {
 	path, err := demo.Program(demo.Options{})
 	if err != nil {
-		return remark(err.Error())
+		first, _ := lines(err)
+		return remark(first)
 	}
-	return good("quarterlife demo can use %s", path)
+	return good("%s demo can use %s", me, path)
 }
 
 func checkScreen(context.Context, options) finding {
 	if err := checkDisplay(); err != nil {
-		first, rest, _ := strings.Cut(err.Error(), "\n")
-		return problem(first, rest)
+		first, rest := lines(err)
+		return problem(first, rest...)
 	}
 	return good("there is one")
 }
@@ -206,13 +217,13 @@ func checkGame(_ context.Context, o options) finding {
 func checkGodot(ctx context.Context, o options) finding {
 	path, err := engine.FindGodot(ctx, o.godot)
 	if errors.Is(err, engine.ErrNoGodot) {
-		return remark(engine.GodotVersion + " is not here yet; quarterlife downloads it from its official release the first time")
+		return remark(engine.GodotVersion + " is not here yet; it is downloaded from its official release the first time")
 	}
 	if err != nil {
 		return problem(err.Error())
 	}
 	if since, ok := engine.WasBlind(); ok {
-		return remark(fmt.Sprintf("%s at %s, with plainer graphics, because the graphics card stopped drawing on %s; quarterlife --graphics full tries again", engine.GodotVersion, path, since))
+		return remark(fmt.Sprintf("%s at %s, with plainer graphics, because the graphics card stopped drawing on %s; %s --graphics full tries again", engine.GodotVersion, path, since, me))
 	}
 	return good("%s at %s", engine.GodotVersion, path)
 }
@@ -228,7 +239,7 @@ func aboutLibrary(dir string) []string {
 	if !strings.Contains(filepath.ToSlash(dir), "github.com/k2-fsa/sherpa-onnx-go") {
 		return nil
 	}
-	return []string{"Its libraries are only in Go's module cache, and without them quarterlife does not start:", dir,
+	return []string{"Its libraries are only in Go's module cache, and without them this program does not start:", dir,
 		"Build it again after go clean -modcache. tools/dist.sh makes a folder that can be moved and copied."}
 }
 
@@ -248,18 +259,17 @@ func voices(ctx context.Context, o options) finding {
 		}
 		return remark("this build has no voices, so there are only subtitles, and you type")
 	}
-	// The models load in the background.
-	for deadline := time.Now().Add(15 * time.Second); time.Now().Before(deadline); {
-		if s := v.Status(); s.TTS && s.STT {
-			return good("speech and microphone, with %s", s.Engine)
-		}
-		select {
-		case <-ctx.Done():
-			return remark("not checked")
-		case <-time.After(200 * time.Millisecond):
-		}
+	// The models load in the background. Those that are not here are not worth waiting for.
+	select {
+	case <-v.Ready():
+	case <-time.After(15 * time.Second):
+	case <-ctx.Done():
+		return remark("not checked")
 	}
 	s := v.Status()
+	if s.TTS && s.STT {
+		return good("speech and microphone, with %s", s.Engine)
+	}
 	if s.TTS {
 		return remark("speech works, the microphone does not yet; its model is downloaded when the game starts")
 	}
@@ -278,8 +288,8 @@ func checkPort(context.Context, options) finding {
 func checkPack(_ context.Context, o options) finding {
 	g, err := findGate(o)
 	if err != nil {
-		first, rest, _ := strings.Cut(err.Error(), "\n")
-		return remark("quarterlife --browser does not work yet: "+first, strings.Split(rest, "\n")...)
+		first, rest := lines(err)
+		return remark(me+" --browser does not work yet: "+first, rest...)
 	}
-	return good("quarterlife --browser can use %s, version %s", g.pack.Dir, g.pack.Version)
+	return good("%s --browser can use %s, version %s", me, g.pack.Dir, g.pack.Version)
 }

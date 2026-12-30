@@ -41,17 +41,23 @@ All pictures and films are from the game itself, with made-up sessions.
 **This is an early version.** It was built on Linux, and tested there and on GitHub's virtual Macs with an Apple chip. Nobody has tried it on a real Mac yet, with a real
 microphone or with real agents. [Tell us what you see](#something-is-broken).
 
-You need macOS 14 or newer (15.5 on a Mac with an Intel processor) and about 3 GB of free disk space.
-On an older one, from macOS 13 on, build with `go build -tags novoice -o bin/quarterlife ./cmd/quarterlife`: macOS then speaks with its own voice, and you type instead of speaking.
+You need macOS 14 or newer (15.5 on a Mac with an Intel processor) and about 3 GB of free disk space. [On Linux](#on-linux) only the first two lines are different.
 
 ```sh
 xcode-select --install          # Apple's command line tools, for the voices
 brew install go tuios
 git clone https://github.com/abossard/quarter-life && cd quarter-life
 go build -o bin/quarterlife ./cmd/quarterlife
-bin/quarterlife doctor          # says what is missing
+bin/quarterlife doctor          # says what is missing; a "note" is no fault
 bin/quarterlife demo            # a made-up crew, touches nothing of yours
 ```
+
+<details><summary>macOS 14 and older, or an Intel processor</summary>
+
+- Homebrew has `go` and `tuios` ready only for Macs with an Apple chip, from macOS 15 on. For all others it has to build both first. It is quicker to take Go from [go.dev](https://go.dev/dl/) and TUIOS in one of [its other ways](https://github.com/Gaurav-Gosain/tuios#installation).
+- From macOS 13 on, where the voices are too new, build with `go build -tags novoice -o bin/quarterlife ./cmd/quarterlife`: macOS then speaks with its own voice, and you type instead of speaking.
+
+</details>
 
 Then the real thing: have TUIOS running, open **another, ordinary terminal window** and start
 
@@ -65,14 +71,26 @@ bin/quarterlife
 - **Not inside a TUIOS pane.** TUIOS takes a program in one of its panes for an agent, not for you. You could then look
   around and talk, but not approve anything.
 - **The first start takes a few minutes.** It downloads Godot 4.8 (66 MB, from its official release) and prepares the
-  pictures. The voices and the speech recognition (about 750 MB) come in the background; until then there are subtitles.
+  pictures. The voices and the speech recognition (about 830 MB) come in the background; until then there are subtitles.
   Every download is checked against a fixed checksum.
 - **macOS asks for the microphone** the first time, on behalf of your terminal app. Without it you can still type.
-- It finds out by itself how sharp it can draw and stay fluid. `--quality low` keeps it low, `--graphics plain` is for old machines, `--windowed` for a window, `--no-voice` for silence.
+- It finds out by itself how sharp it can draw and stay fluid. `--quality low` keeps it low, `--graphics plain` is for old machines, `--windowed` for a window, `--no-voice` for silence and without the voices to download.
 - When the graphics card gives up and the window stays black, the castle opens again by itself with plainer graphics. `--graphics full` tries the full ones again.
+- **To get rid of all of it**, delete this folder (a little over 1 GB with the prepared pictures) and `~/.cache/quarterlife` (Godot and the voices, almost 1 GB more; on a Mac the voices are in `~/Library/Caches/quarterlife`).
+  Your settings, names and rooms are in `~/.config/quarterlife`, in `~/.local/state/quarterlife`, and in Godot's folder under `app_userdata/Quarter-Life`: that is in `~/Library/Application Support/Godot` on a Mac and in `~/.local/share/godot` on Linux.
+  Godot itself leaves about 4 MB there and in `~/Library/Caches/Godot`, on Linux in `~/.config/godot` and `~/.cache/godot`. Keep those if you use Godot for something else.
 - **To move or copy it**, use `tools/dist.sh`. It fills `dist/quarterlife` with the program, the voice libraries and the game. What `go build` makes
   finds those libraries only in Go's module cache, and does not start without them. The voices in it contain espeak-ng, so whoever gives that folder to others
   does so under the GPL-3.0, see [NOTICE.md](NOTICE.md).
+
+### On Linux
+
+```sh
+sudo apt install git gcc golang-go   # on Ubuntu and Debian. Any Go from 1.21 on will do: it fetches the newer one that it needs
+brew install tuios                   # without Homebrew: https://github.com/Gaurav-Gosain/tuios#installation
+```
+
+Then go on with `git clone` as above. Windows is prepared but was never tried.
 
 ### In the browser instead
 
@@ -86,22 +104,20 @@ Leave the terminal open: `Ctrl+C` there ends it, closing the tab does not, and `
 The newest tab plays, an older one steps back. The address works once and only on this computer, so there is no use in sending it to anybody.
 Tried in Chromium on Linux, and the recorded evening also in Chrome on a virtual Mac. Whether Safari and Firefox can do it, and whether macOS opens the page by itself, nobody has seen yet.
 
-Linux works the same way with a C compiler in place of Apple's tools. Windows is prepared but was never tried.
-
 ## Keys
 
 | Key | Does |
 | --- | --- |
-| `W` `A` `S` `D`, mouse | walk and look; `Shift` runs, `Space` jumps, `Ctrl` or `C` crouches |
+| `W` `A` `S` `D`, mouse | walk and look (the arrow keys look too); `Shift` runs, `Space` jumps, `C` crouches |
 | hold `V` | speak to whoever you look at. Let go to send |
 | `T` | type to them instead |
 | `L` | hear their last answer again |
-| `E` | use: doors, the lift, somebody's terminal |
+| `E` | use: doors, the lift, somebody's terminal. Hold `Esc` to get up from there |
 | `Y` / `N` | approve or deny what an agent asks for |
 | `P` | in an open prompt: always allow this. Shows what that covers and asks once more |
 | `X` | interrupt an agent |
 | `G` | call the manager, from anywhere |
-| `B` | change the room you are in; `Z` takes a change back |
+| `B` | change the room you are in; `Ctrl+Z`, on a Mac `Cmd+Z`, takes a change back |
 | `Tab` | directory of all rooms and people |
 | `F`, `1`, `Esc` | flashlight, crowbar, menu |
 

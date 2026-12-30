@@ -1,7 +1,6 @@
 package engine
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"crypto/sha256"
@@ -14,7 +13,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -116,13 +114,18 @@ func fingerprint(game string) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), err
 }
 
-var importLine = regexp.MustCompile(`\[\s*(\d+)%\s*\]\s*(\w+)`)
+// importLook is how often an import is asked how far it is.
+var importLook = 500 * time.Millisecond
 
 // Import lets Godot turn the game's files into what it can load. The first time takes minutes.
 func Import(ctx context.Context, godot, game string, log io.Writer, progress Progress) error {
 	probe := filepath.Join(game, ".godot")
 	if err := os.MkdirAll(probe, 0o755); err != nil {
 		return fmt.Errorf("the game has to be prepared once, and its folder cannot be written: %w", err)
+	}
+	todo, err := findChores(game)
+	if err != nil {
+		return err
 	}
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
@@ -132,28 +135,28 @@ func Import(ctx context.Context, godot, game string, log io.Writer, progress Pro
 	cmd := exec.CommandContext(ctx, godot, "--headless", "--path", game, "--import")
 	cmd.Env = cleanEnv(os.Environ())
 	cmd.WaitDelay = stopGrace
-	r, w := io.Pipe()
-	cmd.Stdout, cmd.Stderr = w, w
+	out := lifeSign{log, func() { stuck.Reset(importSilence) }}
+	cmd.Stdout, cmd.Stderr = &out, &out
+	show := func(f float64) {
+		if todo.all > 0 {
+			progress("Preparing the keep", f)
+		}
+	}
+	ended := make(chan struct{})
 	var wg sync.WaitGroup
 	wg.Go(func() {
-		in := bufio.NewReader(r)
-		for {
-			l, err := in.ReadBytes('\n')
-			if len(l) > 0 {
-				stuck.Reset(importSilence)
-				_, _ = log.Write(l)
-				if m := importLine.FindSubmatch(stripColors(l)); m != nil && string(m[2]) == "reimport" {
-					percent, _ := strconv.Atoi(string(m[1]))
-					progress("Preparing the keep", float64(percent)/100)
-				}
-			}
-			if err != nil {
+		for every := time.NewTicker(importLook); ; {
+			show(todo.look())
+			select {
+			case <-every.C:
+			case <-ended:
+				every.Stop()
 				return
 			}
 		}
 	})
-	err := cmd.Run()
-	_ = w.Close()
+	err = cmd.Run()
+	close(ended)
 	wg.Wait()
 	if cause := context.Cause(ctx); cause != nil {
 		return fmt.Errorf("the import was stopped: %w", cause)
@@ -161,11 +164,24 @@ func Import(ctx context.Context, godot, game string, log io.Writer, progress Pro
 	if err != nil {
 		return fmt.Errorf("Godot could not import the game: %w", err) //nolint:staticcheck // A name.
 	}
+	show(1)
 	now, err := fingerprint(game)
 	if err != nil {
 		return err
 	}
 	return os.WriteFile(filepath.Join(probe, importStamp), []byte(now), 0o644)
+}
+
+// lifeSign writes to a log and says each time that somebody did. A log that cannot be written stops nobody.
+type lifeSign struct {
+	log   io.Writer
+	heard func()
+}
+
+func (s *lifeSign) Write(b []byte) (int, error) {
+	s.heard()
+	_, _ = s.log.Write(b)
+	return len(b), nil
 }
 
 var colorCode = regexp.MustCompile(`\x1b\[[0-9;]*m`)

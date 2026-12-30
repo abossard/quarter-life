@@ -166,8 +166,7 @@ static func actions_for(window_id: String) -> Array:
 				out.append({"action": "deny", "label": "DENY"})
 			else:
 				out.append({"action": "approve", "label": "SEE QUESTION"})
-		out.append({"action": "talk", "label": "SPEAK", "hold": true})
-		out.append({"action": "type", "label": "TYPE"})
+		out.append_array(_ways_to_talk())
 		out.append({"action": "listen", "label": "LISTEN"})
 		out.append({"action": "rename", "label": "NAME"})
 	out.append({"action": "use", "label": "TERMINAL"})
@@ -180,11 +179,16 @@ static func _office_actions() -> Array:
 	var mode: String = Store.manager.get("mode", "off")
 	var out: Array = []
 	if mode != "off":
-		out.append({"action": "talk", "label": "SPEAK", "hold": true})
-		out.append({"action": "type", "label": "TYPE"})
-	if mode != "off":
+		out.append_array(_ways_to_talk())
 		out.append({"action": "use", "label": "TERMINAL" if mode == "agent" else "READ THE BOOK"})
 	out.append({"action": "rename", "label": "SETTINGS"})
+	return out
+
+## Nobody in a recording hears.
+static func _ways_to_talk() -> Array:
+	var out: Array = [{"action": "type", "label": "TYPE"}]
+	if not Store.is_recorded():
+		out.push_front({"action": "talk", "label": "SPEAK", "hold": true})
 	return out
 
 func _refresh(window_id: String) -> void:

@@ -114,6 +114,11 @@ func test_says_why_speech_does_not_work_and_offers_typing() -> String:
 	tap(KEY_ENTER)
 	if net.all("say") != [["say", "ada", "tea\ntwo"]]: out = "say: %s" % [net.all("say")]
 	recorder.why = ""
+	key(KEY_V)
+	hud.talk._process(1.2)
+	key(KEY_V, false)
+	if not "gives no sound" in hud.talk._message.text: out = "a microphone that has not opened: '%s'" % hud.talk._message.text
+	tap(KEY_ESCAPE)
 	for silent: bool in [true, false]:
 		key(KEY_V)
 		recorder.speak(1.0 if silent else 0.1, 0.0 if silent else 0.5)
@@ -125,6 +130,35 @@ func test_says_why_speech_does_not_work_and_offers_typing() -> String:
 	key(KEY_V, false)
 	Bus.request_done.emit(req, false, {"code": "no_voice", "message": "The engine has crashed."}, {})
 	if hud.talk.state != "refused" or hud.talk._message.text != "The engine has crashed.": out = "a failure of the engine is not told"
+	tap(KEY_ESCAPE)
+	tear_down()
+	return out
+
+## Nobody in a recording hears, so the browser must not be asked for a microphone.
+func test_a_recording_is_written_to() -> String:
+	set_up()
+	Store.hello = {"recorded": true, "voice": {"stt": false}}
+	var out := ""
+	for l: Array in [[KEY_V, "ada", "ada"], [KEY_G, "ada", "manager"], [KEY_V, "", "manager"], [KEY_G, "", "manager"]]:
+		Bus.focus_changed.emit({"kind": "character" if l[1] != "" else "", "window": l[1], "node": null, "title": "", "actions": []})
+		key(l[0])
+		key(l[0], true, false, true)
+		key(l[0], false)
+		if hud.talk.state != "typing" or hud.talk.window != l[2] or hud.talk.edit.text != "": out = "%s: %s to %s '%s'" % [l, hud.talk.state, hud.talk.window, hud.talk.edit.text]
+		if not hud.talk._message.visible or not "recording" in hud.talk._message.text: out = "it does not say why one writes"
+		tap(KEY_ESCAPE)
+	Store.manager["mode"] = "off"
+	tap(KEY_G)
+	if hud.talk.is_open() or not "Nobody sits in the office" in hud.radio._say_why: out = "one writes to an empty office"
+	hud.radio.cancel()
+	Store.manager["mode"] = "builtin"
+	if recorder.recording or not net.all("voice_begin").is_empty(): out = "it listens"
+	var real: Node = preload("res://player/voice_recorder.gd").new()
+	add_child(real)
+	if real.start() == "" or real._player != null: out = "a recording opens the microphone"
+	real.free()
+	tap(KEY_T)
+	if hud.talk._message.visible: out = "who writes anyway is told so"
 	tap(KEY_ESCAPE)
 	tear_down()
 	return out
@@ -257,3 +291,52 @@ func test_half_a_sentence_waits_for_enter() -> String:
 		tear_down()
 		if out != "": return "%s: %s" % [how, out]
 	return ""
+
+## A browser asks the person first, and its question takes the keyboard. "Too short" helps nobody then.
+func test_it_says_what_is_the_matter_with_the_microphone() -> String:
+	var out := ""
+	for ear: String in ["asking", "refused", "none", ""]:
+		set_up()
+		look_at_window("ada")
+		recorder.ear = ear
+		key(KEY_V)
+		pass_time(hud.talk, 0.1 if ear != "" else 1.2)
+		if ear == "asking": hud.notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
+		else: key(KEY_V, false)
+		var said: String = hud.talk._message.text
+		if hud.talk.state != "refused" or recorder.recording or net.all("voice_end").size() != 1 or said != recorder.why_nothing(2.0): out = "'%s': %s, '%s'" % [ear, hud.talk.state, said]
+		# Then it is allowed, and the same key speaks.
+		recorder.ear = ""
+		key(KEY_V)
+		recorder.speak(0.8)
+		pass_time(hud.talk, 0.1)
+		if hud.talk.state != "recording" or net.all("voice_begin").size() != 2: out = "'%s': the key does not speak again: %s" % [ear, hud.talk.state]
+		key(KEY_V, false)
+		tear_down()
+		set_up()
+		recorder.ear = ear
+		key(KEY_G)
+		pass_time(hud.radio, 0.1 if ear != "" else 1.2)
+		if ear == "asking": hud.notification(NOTIFICATION_APPLICATION_FOCUS_OUT)
+		else: key(KEY_G, false)
+		if hud.radio.state != "refused" or recorder.recording or hud.radio._say_why != "%s Press T to type." % recorder.why_nothing(2.0): out = "'%s', to the office: '%s'" % [ear, hud.radio._say_why]
+		tear_down()
+	return out
+
+## A browser can take seconds to open the microphone, and it begins anew with each key.
+func test_a_browser_that_opens_the_microphone_slowly() -> String:
+	var out := ""
+	for of: String in ["talk", "radio"]:
+		set_up()
+		look_at_window("ada")
+		recorder.ear = "opening"
+		key(KEY_V if of == "talk" else KEY_G)
+		var panel: Control = hud.get(of)
+		pass_time(panel, 3.0)
+		if panel.get("state") != "opening": out = "%s gives up after 3 seconds: %s" % [of, panel.get("state")]
+		recorder.ear = "on"
+		recorder.speak(0.8)
+		pass_time(panel, 0.1)
+		if out == "" and panel.get("state") != "recording": out = "%s does not listen then" % of
+		tear_down()
+	return out

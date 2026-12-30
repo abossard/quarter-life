@@ -43,8 +43,9 @@ progress::-moz-progress-bar { background: var(--lamp) }
 #keys dd { margin: 0 }
 @media (min-width: 900px) and (min-aspect-ratio: 5/4) {
   #gate {
+    /* The castle begins 168vh from the right. In a very wide window that is behind the words, so there the night reaches as far. */
     background:
-      linear-gradient(90deg, var(--night) 20%, rgb(7 11 20 / .6) 42%, rgb(7 11 20 / 0) 66%),
+      linear-gradient(90deg, var(--night) max(20%, 100% - 166vh), rgb(7 11 20 / .6) max(42%, 100% - 120vh), rgb(7 11 20 / 0) max(66%, 100% - 85vh)),
       linear-gradient(0deg, rgb(7 11 20 / .85), rgb(7 11 20 / 0) 30%),
       url(castle.webp) right -24vh center / auto 108% no-repeat var(--night);
   }

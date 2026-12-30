@@ -322,19 +322,124 @@ func _drive_fixture() -> String:
 		return "answers %s" % [answers]
 	if Store.agent("w-writer")["state"] != "done" or not Store.agent("w-writer")["finished_unread"]:
 		return "the writer is " + Store.agent("w-writer")["state"]
-	var rec: String = Net.voice_begin("w-writer")
-	var second := PackedByteArray()
-	second.resize(16000 * 2 * 3)
-	Net.voice_chunk(second)
-	Net.voice_end(rec, "transcribe")
+	Net.voice_end(Net.voice_begin("w-writer"), "transcribe")
 	Net.tts("w-writer", "The *tests* pass.", "reply")
 	_run(1.5)
-	if _got("transcript_ready").size() != 1 or _got("transcript_ready")[0][2] == "":
-		return "no transcript"
+	if _got("transcript_ready").size() != 1 or _got("transcript_ready")[0][2] != "":
+		return "it hears words that nobody said: %s" % [_got("transcript_ready")]
 	var speech := _got("speech_ready")
 	if speech.size() != 1 or speech[0][1]["spoken"] != "The tests pass." or absf(speech[0][1]["duration"] - 1.1) > 0.7:
 		return "speech %s" % [speech]
 	return ""
+
+## The evening of the demo in a browser: it hears nobody, and says so when it has no answer.
+func test_the_recorded_evening_is_honest() -> String:
+	Net.start_fixture("res://dev/fixtures/evening.json")
+	Net.set_process(false)
+	_listen(["answer_ready", "manager_said"])
+	_run(0.5)
+	var wrong := "" if Store.is_recorded() and not Store.hello["voice"]["stt"] else "it does not say that it is a recording: %s" % Store.hello
+	for i in 3:
+		Net.say("w-planner", "What is this place, and are you real?")
+		_run(9.0)
+	Net.say("w-planner", "Thank you")
+	Net.say("manager", "Are you real?")
+	_run(9.0)
+	var texts := _got("answer_ready").map(func(h: Array) -> String: return h[2]["text"])
+	if texts.size() != 4 or not texts.slice(0, 3).all(func(t: String) -> bool: return "TUIOS" in t) or texts[0] == texts[1] or texts[1] == texts[2]:
+		wrong = "answers %s" % [texts]
+	elif not "welcome" in texts[3] or not "recorded" in _got("manager_said")[0][1]["text"]:
+		wrong = "%s, %s" % [texts[3], _got("manager_said")]
+	_deaf()
+	Net.set_process(true)
+	Net.mode = "none"
+	return wrong
+
+func _screen(window: String) -> String:
+	return "\n".join(PackedStringArray(Array(str(Store.screens[window]["content"]).split("\n")).map(func(l: String) -> String: return Net.Fixture._bare(l))))
+
+func test_a_question_leaves_the_screen_when_it_is_answered() -> String:
+	var wrong := ""
+	for how: Array in [["approve", "staging is up to date"], ["deny", "I left it as it was"], ["1", "staging is up to date"]]:
+		Net.start_fixture("res://dev/fixtures/evening.json")
+		Net.set_process(false)
+		_run(36.0)
+		if not "Do you want to proceed?" in _screen("w-ship"): wrong = "no question"
+		if how[0] == "1": Net.term("w-ship", "1")
+		else: Net.respond("w-ship", how[0], "", [], Store.prompts["w-ship"])
+		_run(1.0)
+		var at_once := _screen("w-ship")
+		_run(10.0)
+		var after := _screen("w-ship")
+		if "Do you want" in at_once or not "Bash(make deploy ENV=staging)" in at_once or not "esc to interrupt" in at_once: wrong = "%s, at once: %s" % [how, at_once]
+		if not how[1] in after or "esc to interrupt" in after or after.count("make deploy") != 1 or not "all green" in after: wrong = "%s, afterwards: %s" % [how, after]
+		# Later somebody else needs a signature, and the screen shows that, too.
+		Net.tape()._get_stuck("w-ship")
+		if not "git push origin main" in _screen("w-ship") or not "Do you want to proceed?" in _screen("w-ship"): wrong = "the next question is not there: %s" % _screen("w-ship")
+	Store.prompts.clear()
+	Net.set_process(true)
+	Net.mode = "none"
+	return wrong
+
+## What one is typing when a question comes is no answer to it, and it is not lost. Nor does anybody work for ever.
+func test_a_screen_keeps_up_with_what_you_do() -> String:
+	Net.start_fixture("res://dev/fixtures/evening.json")
+	Net.set_process(false)
+	_run(33.5)
+	var wrong := ""
+	for c in "run ": Net.term("w-ship", c)
+	_run(1.0)
+	for c in "1 more": Net.term("w-ship", c)
+	if not Store.prompts.has("w-ship") or not "Do you want to proceed?" in _screen("w-ship"): wrong = "a number in a sentence is taken for a yes"
+	_run(1.5)
+	Net.term("w-ship", "1")
+	_run(1.0)
+	if Store.prompts.has("w-ship") or not "❯ run " in _screen("w-ship"): wrong = "where are the words: %s" % _screen("w-ship")
+	Net.interrupt("w-ship")
+	_run(1.0)
+	if not "Interrupted by you" in _screen("w-ship") or "esc to interrupt" in _screen("w-ship"): wrong = "interrupted: %s" % _screen("w-ship")
+	_run(10.0)
+	if "staging is up to date" in _screen("w-ship"): wrong = "it was interrupted, and is done all the same"
+	# Somebody answers you before the work is done.
+	Net.tape()._get_stuck("w-ship")
+	_run(2.0)
+	Net.respond("w-ship", "approve", "", [], Store.prompts["w-ship"])
+	_run(1.0)
+	Net.tape()._change("w-ship", {"state": "done"})
+	_run(10.0)
+	if not "main is pushed" in _screen("w-ship") or "esc to interrupt" in _screen("w-ship"): wrong = "it works for ever: %s" % _screen("w-ship")
+	# Some screens do not show the question. There a number is a number.
+	Net.tape()._get_stuck("w-moon")
+	_run(2.0)
+	Net.term("w-moon", "1")
+	_run(1.0)
+	if not Store.prompts.has("w-moon"): wrong = "a yes to a question that the screen does not show"
+	Store.prompts.clear()
+	Net.set_process(true)
+	Net.mode = "none"
+	return wrong
+
+## Your words and somebody's question can meet. Then the question stays, and the answer comes after it is decided.
+func test_words_wait_for_a_question_that_comes_after_them() -> String:
+	var wrong := ""
+	for when: float in [33.0, 29.0]:      # before they start on your words, and before they answer
+		Net.start_fixture("res://dev/fixtures/evening.json")
+		Net.set_process(false)
+		_listen(["answer_ready"])
+		_run(when)
+		Net.say("w-ship", "Are you real?")
+		_run(46.0 - when)
+		if not Store.prompts.has("w-ship") or Store.agent("w-ship")["state"] != "needs_input" or _got("answer_ready").size() > 0:
+			wrong = "said at %s: %s with a question open, %d answers" % [when, Store.agent("w-ship")["state"], _got("answer_ready").size()]
+		Net.respond("w-ship", "approve", "", [], Store.prompts.get("w-ship", {}))
+		_run(19.0)
+		if wrong == "" and _got("answer_ready").size() != 1:
+			wrong = "said at %s: %d answers in the end" % [when, _got("answer_ready").size()]
+		_deaf()
+	Store.prompts.clear()
+	Net.set_process(true)
+	Net.mode = "none"
+	return wrong
 
 func test_fixture_prompt() -> String:
 	Net.start_fixture(KEEP)
@@ -379,6 +484,8 @@ func test_fixture_with_a_script() -> String:
 	Net.set_process(false)
 	_run(0.5)
 	var wrong := "" if Store.sessions.size() == 2 else "rooms %s" % [Store.sessions.keys()]
+	if Store.is_recorded() or not Store.hello["voice"]["stt"]:
+		wrong = "nobody hears the visitor of a film"
 	_listen(["mail_received", "transcript_ready", "answer_ready"])
 	Net.tape().cue("approve")
 	Net.tape().cue("hall")

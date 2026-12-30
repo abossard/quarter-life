@@ -29,6 +29,11 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	cancel()
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_APPLICATION_FOCUS_OUT and state == "listening":
+		var why := recorder.trouble()
+		_call_off(why if why != "" else "You left while you were speaking.")   # the key goes up in another window
+
 static func is_possible() -> bool:
 	return Store.hello.get("voice", {}).get("stt", false)
 
@@ -54,11 +59,14 @@ func stop() -> void:
 	if state != "listening":
 		return
 	var length := recorder.seconds
+	var nothing := recorder.why_nothing(_wait) if length == 0.0 else ""
 	recorder.stop()
 	Sfx.play("rec_stop")
+	if nothing != "":
+		_call_off(nothing)
+		return
 	if length < 0.3 or not recorder.heard:
-		Net.voice_end(_req, "cancel")
-		_give_up("Hold %s for as long as you speak." % Keys.of_action("talk") if recorder.heard or length < 0.3 else "The microphone is silent. Is it muted?")
+		_call_off("Hold %s for as long as you speak." % Keys.of_action("talk") if recorder.heard or length < 0.3 else "The microphone is silent. Is it muted?")
 		return
 	Net.voice_end(_req, "transcribe")
 	_wait = 0.0
@@ -85,6 +93,10 @@ func _on_words(req: String, text: String, error: String) -> void:
 		return
 	state = ""
 	heard.emit(text)
+
+func _call_off(why: String) -> void:
+	Net.voice_end(_req, "cancel")
+	_give_up(why)
 
 func _give_up(why: String) -> void:
 	state = ""

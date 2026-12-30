@@ -20,7 +20,6 @@ const LONGEST := 60.0        ## seconds of speech in one go
 const SHORTEST := 0.35
 const REVIEW := 2.6          ## seconds in which you can still stop a transcript
 const PATIENCE := 25.0       ## seconds that the speech engine gets
-const MIC_PATIENCE := 1.5    ## seconds until a silent microphone is reported
 
 var net: Object = Net        ## a test puts its own here
 var recorder := Recorder.new()
@@ -103,9 +102,12 @@ func owns(req: String) -> bool:
 # --- what the person does ---------------------------------------------------------------------------------------------
 
 func begin_voice(to: String) -> void:
-	if is_open():
+	if state != "refused" and is_open():
 		return
-	_open(to)
+	if state == "":
+		_open(to)
+	_cut_off = false
+	_req = ""
 	if not Store.hello.get("voice", {}).get("stt", false):
 		_refuse("No speech engine is running, so I cannot turn your voice into text.")
 		return
@@ -120,6 +122,14 @@ func begin_voice(to: String) -> void:
 	_set_state("opening")
 	Sfx.play("rec_start", -6.0)   # the microphone hears it, too
 
+## A recording hears nobody. The keys for speaking open the box for writing there, and it says why.
+func write_instead(to: String, opened_by := KEY_NONE) -> void:
+	if is_open():
+		return
+	begin_typing(to, "", opened_by)
+	_message.text = "Nobody in a recording can hear you, so please write it."
+	_message.visible = true
+
 ## The key went up. cut_off: something else ended it, so that the words must not go out before you have seen them.
 func release_voice(cut_off := false) -> void:
 	if state != "recording" and state != "opening":
@@ -127,9 +137,13 @@ func release_voice(cut_off := false) -> void:
 	_cut_off = cut_off
 	var length := recorder.seconds
 	var heard := recorder.heard
+	var nothing := recorder.why_nothing(_time) if length == 0.0 else ""
 	recorder.stop()
 	Sfx.play("rec_stop")
-	if length < SHORTEST:
+	if nothing != "":
+		net.voice_end(_req, "cancel")
+		_refuse(nothing)
+	elif length < SHORTEST:
 		net.voice_end(_req, "cancel")
 		_refuse("That was too short. Hold %s for as long as you speak." % Glass.key_name("talk") if Settings.holds("talk") else "That was too short.")
 	elif not heard:
@@ -258,10 +272,11 @@ func _process(delta: float) -> void:
 		"opening":
 			if recorder.seconds > 0.0:
 				_set_state("recording")
-			elif _time > MIC_PATIENCE:
+			elif recorder.is_too_late(_time):
+				var why := recorder.why_nothing(_time)
 				recorder.stop()
 				net.voice_end(_req, "cancel")
-				_refuse("The microphone gives no sound. Is it plugged in, and allowed for this app?")
+				_refuse(why)
 		"recording":
 			_clock.text = "%d:%02d" % [int(recorder.seconds) / 60, int(recorder.seconds) % 60]
 			if recorder.seconds > LONGEST:
@@ -297,7 +312,7 @@ func _set_state(s: String) -> void:
 	_title.add_theme_color_override("font_color", Glass.RED if s == "refused" else Glass.ORANGE)
 	_clock.text = ""
 	_clock.visible = talking
-	_note.text = {"opening": "Opening the microphone", "recording": "Listening", "hearing": "Finding the words", "editing": "You were cut off. This is what I understood" if _cut_off else "This is what I understood", "typing": "Your words go in as a prompt", "refused": ""}[s]
+	_note.text = {"opening": "Opening the microphone", "recording": "Listening", "hearing": "Finding the words", "editing": "You were cut off. This is what I understood" if _cut_off else "This is what I understood", "typing": "This evening is recorded" if Store.is_recorded() else "Your words go in as a prompt", "refused": ""}[s]
 	edit.placeholder_text = "Write to %s" % Store.name_of(window)
 	_label_keys()
 	_place()

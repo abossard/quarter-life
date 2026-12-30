@@ -11,6 +11,7 @@ const LIMITS := {"mail": 260, "reply": 420, "status": 120, "announce": 180}
 const SPEECH_LAG := 0.3
 const LEADER := 1.0           ## the first second of the file belongs to the start of the game
 const LIFE_AFTER := 14.0      ## seconds after the last entry of the file until things go on by themselves
+const QUIET := 1.0            ## seconds without a key before a question on a screen takes one: you may be typing, or about to press
 const THEME_WORDS := {"greenhouse": "glasshouse", "glasshouse": "glasshouse", "garden": "glasshouse", "plants": "glasshouse", "library": "archive", "archive": "archive", "books": "archive", "hall": "great_hall",
 	"lab": "alchemy_lab", "alchemy": "alchemy_lab", "reactor": "reactor_crypt", "crypt": "reactor_crypt", "radio": "signals_room", "signals": "signals_room", "forge": "foundry", "foundry": "foundry",
 	"observatory": "observatory", "stars": "observatory", "telescope": "observatory"}
@@ -27,6 +28,19 @@ const SMALL_TALK: Array[String] = [
 ]
 const JOBS: Array[String] = ["reading the logs", "running the tests", "splitting the long function", "checking the edge cases", "writing it up", "bisecting"]
 const RESULTS: Array[String] = ["tests pass", "the report is written", "three files changed, tests pass", "found it, and fixed it"]
+## What people say to a sentence for which nobody recorded an answer. The first one says it most plainly.
+const ON_TAPE: Array[String] = [
+	"This evening is recorded, and so am I. With your own TUIOS, your words would go to an agent as a prompt.",
+	"I would start on that at once, but I am on tape. In your own TUIOS, the agent at this desk gets it as a prompt.",
+	"I wrote it down. When the tape begins again, I forget it. An agent in your own TUIOS would get to work on it.",
+	"That is not on the tape, and I only know my own lines. Write it to an agent in your own TUIOS, and something happens.",
+]
+const OFFICE_ON_TAPE: Array[String] = [
+	"This evening is recorded, and so am I. But ask me who needs you, or for a warmer room, and see what happens.",
+	"That is not on my tape. I can still tell you who needs you, and paint the room that you stand in.",
+]
+## What comes of a command that was allowed, as its screen shows it. The last line is also what they report.
+const CAME_OF_IT := {"deploy": ["uploading  ████████████  100%", "staging is up to date"], "push": ["4f2a91c..b7d03e5  main -> main", "main is pushed"]}
 
 ## What a `manager` message carries under "settings".
 const PAGE: Array[String] = ["model", "effort", "personality", "language", "speaks_up", "instructions", "may_restyle"]
@@ -37,10 +51,12 @@ var _net: Node
 var _timeline: Array = []
 var _audio := {}                     ## "voice|text" or "text" -> a file, or {file, visemes}
 var _acts := {}                      ## name -> a timeline of its own, for cue()
+var _film := false                   ## its scenes say what the visitor said, and what the screens show
 var _talk: Array = []                ## what people say to each other when the file has ended: [[{from, to, text}, …], …]
 var _talk_next := 0
 var _stuck: Array = []               ## who may need a signature then; anybody when it is empty
 var _said_back: Array = []           ## [{words, text}]: what anybody answers to a sentence with one of the words
+var _excuses := {}                   ## how often each list of what is said from the tape was needed
 var _replies := {}                   ## what the person says -> what comes of it, for a play with a script
 var _dictation: Array[String] = []   ## what the next recordings say
 var _missing := ""                   ## a file that lists the lines for which there was no recording
@@ -51,10 +67,11 @@ var _later: Array[Dictionary] = []   ## {at, what: Callable}
 var _voices: Array[Dictionary] = []  ## {task, at, msg, box}
 var _names := {}                     ## window -> what name_set changed
 var _answers := {}                   ## window -> {question, text, spoken}
-var _waiting := {}                   ## window -> [{req_id, text}] said to someone who is blocked
+var _waiting := {}                   ## window -> [Callable]: what comes of your words once the question there is decided
 var _before := {}                    ## session -> looks before the present one
 var _typed := {}                     ## window -> the line at the prompt
-var _heard := 0
+var _last_key := -INF                ## when somebody typed at a terminal, or a question came
+var _under_way := {}                 ## window -> what its screen shows when the work that you decided on is cut short
 var _listener := {}                    ## whom the open recording is for: {window, here}
 var _mail_id := 9000
 var _life_at := INF
@@ -72,6 +89,7 @@ func open(path: String, rooms: Array = []) -> bool:
 	_timeline = f.get("timeline", [])
 	_audio = f.get("audio", {})
 	_acts = f.get("acts", {})
+	_film = f.has("acts")
 	_replies = f.get("replies", {})
 	_talk = f.get("talk", [])
 	_stuck = f.get("stuck", [])
@@ -159,6 +177,10 @@ func _send(msg: Dictionary) -> void:
 	if msg.get("agent") is Dictionary and _names.has(msg.get("window")):
 		msg = msg.duplicate(true)
 		(msg["agent"] as Dictionary).merge(_names[msg["window"]], true)
+	if msg["type"] == "hello" and not _film:
+		msg = msg.merged({"recorded": true, "voice": msg.get("voice", {}).merged({"stt": false}, true)}, true)
+	elif msg["type"] == "prompt" and msg.get("open", true):
+		_last_key = _clock
 	_net.receive(msg)
 
 func _result(msg: Dictionary, code := "", message := "", data := {}) -> void:
@@ -183,7 +205,6 @@ func request(msg: Dictionary) -> void:
 		"say":
 			_in(0.05, _hear_words.bind(msg))
 		"voice_begin":
-			_heard = 0
 			_listener = {"window": window, "here": msg.get("here", {})}
 		"voice_end":
 			_end_recording(msg)
@@ -208,24 +229,15 @@ func request(msg: Dictionary) -> void:
 		"manager_set":
 			_in(0.1, _set_manager.bind(msg))
 
-func hear(pcm: PackedByteArray) -> void:
-	_heard += pcm.size() / 2
-
 func _end_recording(msg: Dictionary) -> void:
 	if msg["action"] == "cancel":
 		_in(0.02, _result.bind(msg))
 		return
-	# There is no ear here. Long recordings give long sentences, so that it feels like one.
-	var said := "How is it going?"
-	if not _dictation.is_empty():
-		said = _dictation.pop_front()
-	elif _heard > 16000 * 5:
-		said = "Please run the tests again, and tell me what fails and why."
-	elif _heard > 16000 * 2:
-		said = "Can you check the tests, please?"
+	# There is no ear here. What nobody dictated was not understood.
+	var said: String = "" if _dictation.is_empty() else _dictation.pop_front()
 	_in(0.9, func() -> void:
 		_send({"type": "transcript", "req_id": msg["req_id"], "text": said, "error": ""})
-		if msg["action"] == "say":
+		if msg["action"] == "say" and said != "":
 			_hear_words(msg.merged({"text": said}).merged(_listener, true))
 		else:
 			_result(msg))
@@ -243,7 +255,7 @@ func _hear_words(msg: Dictionary) -> void:
 	var state: String = a.get("state", "")
 	if state == "needs_input":
 		_status(msg, "queued", "It is typed as soon as the agent is at rest.")
-		_waiting.get_or_add(window, []).append(msg)
+		_blocked(window, _take.bind(msg))
 	elif state == "limit_reached":
 		_status(msg, "queued", "It is typed as soon as the agent is at rest.")
 		_in(4.0, _status.bind(msg, "stalled", "The agent is over its limit."))
@@ -254,10 +266,19 @@ func _hear_words(msg: Dictionary) -> void:
 func _status(msg: Dictionary, status: String, detail := "") -> void:
 	_send({"type": "prompt_status", "req_id": msg["req_id"], "window": msg["window"], "status": status, "detail": detail})
 
+## Who waits for your signature neither starts on something else nor finishes it. True when that has to wait as well.
+func _blocked(window: String, what: Callable) -> bool:
+	if Store.agent(window).get("state", "") != "needs_input":
+		return false
+	_waiting.get_or_add(window, []).append(what)
+	return true
+
 func _take(msg: Dictionary) -> void:
 	var window: String = msg["window"]
 	if Store.agent(window).is_empty():
 		_status(msg, "failed", "The agent is gone.")
+		return
+	if _blocked(window, _take.bind(msg)):      # the question came between your words and this moment
 		return
 	var question: String = msg["text"]
 	var report := str(Store.agent(window).get("message", ""))
@@ -273,6 +294,8 @@ func _answer(msg: Dictionary, text: String) -> void:
 	var window: String = msg["window"]
 	if Store.agent(window).is_empty():
 		_status(msg, "failed", "The agent is gone.")
+		return
+	if _blocked(window, _answer.bind(msg, text)):
 		return
 	_answers[window] = {"question": msg["text"], "text": text, "spoken": Babble.plain(text, LIMITS["reply"])}
 	_change(window, {"state": "done", "message": text.get_slice(".", 0).left(60), "now": "", "finished_unread": true})
@@ -291,7 +314,7 @@ func _reply(window: String, question: String, report: String) -> String:
 	var a := Store.agent(window)
 	var q := question.to_lower()
 	for one: Dictionary in _said_back:
-		if (one["words"] as Array).is_empty() or _has(q, one["words"]):
+		if _has(q, one["words"]):
 			return one["text"]
 	if _has(q, ["hello", "hi ", "good evening", "good morning", "who are you"]):
 		return "Good evening. I am %s, %s. Nothing is on fire that I know of." % [Store.name_of(window), str(a.get("title", "at your service"))]
@@ -305,9 +328,12 @@ func _reply(window: String, question: String, report: String) -> String:
 		return "You are welcome. It was four lines, and three of them were comments."
 	if _has(q, ["why"]):
 		return "Because the old code retried at once, and every client did so at the same moment. Now each one waits a different while."
-	return ["Done. I changed two files and ran the tests, they pass. The change is small, have a look before I merge it.",
-		"I looked into it. It is one missing check in the handler. I added it, with a test that fails without it.",
-		"That is in place now. I left the old name as an alias, so nothing else has to change today."][Palette.hash_of(question) % 3]
+	return _excuse(ON_TAPE)
+
+## Another one each time.
+func _excuse(from: Array[String]) -> String:
+	_excuses[from] = _excuses.get(from, -1) + 1
+	return from[_excuses[from] % from.size()]
 
 static func _has(text: String, words: Array) -> bool:
 	return words.any(func(w: String) -> bool: return (w in text + " "))
@@ -332,13 +358,26 @@ func _decide(msg: Dictionary) -> void:
 	_result(msg)
 	_send({"type": "prompt", "window": window, "open": false})
 	var yes := str(msg["action"]).begins_with("approve")
+	var wanted := str(((open.get("lines", []) as Array) + [open.get("summary", "")]).front())
+	var came := _came_of(wanted) if yes else ["left it as it was"]
 	_change(window, {"state": "working", "blocked_by": "", "message": str(open.get("summary", "")) if yes else "looking for another way"})
+	_rewrite(window, (_call_lines(wanted) + _input_box("Working")) if yes else (_call_lines(wanted, ["You said no, so nothing was run"]) + _input_box("Thinking again")))
+	_under_way[window] = _call_lines(wanted, ["Interrupted by you"] if yes else ["You said no, so nothing was run"])
 	_in(9.0, func() -> void:
 		if Store.agent(window).get("state", "") == "working":
-			_change(window, {"state": "done", "message": "staging is up to date" if yes else "left it as it was", "finished_unread": true})
-		for held: Dictionary in _waiting.get(window, []):
-			_take(held)
-		_waiting.erase(window))
+			_change(window, {"state": "done", "message": came[-1], "finished_unread": true})
+		if _under_way.erase(window):     # also when they have answered you in the meantime
+			_rewrite(window, (_call_lines(wanted, came) if yes else [_ink("78;186;101", "⏺ ") + "All right, I left it as it was."]) + _input_box())
+		var held: Array = _waiting.get(window, [])
+		_waiting.erase(window)
+		for what: Callable in held:
+			what.call())
+
+static func _came_of(command: String) -> Array:
+	for word: String in CAME_OF_IT:
+		if word in command:
+			return CAME_OF_IT[word]
+	return ["done, no errors"]
 
 func _stop_work(msg: Dictionary) -> void:
 	if Store.agent(msg["window"]).get("state", "") != "working":
@@ -346,6 +385,9 @@ func _stop_work(msg: Dictionary) -> void:
 		return
 	_result(msg)
 	_change(msg["window"], {"state": "idle", "message": "interrupted by you", "now": ""})
+	if _under_way.has(msg["window"]):
+		_rewrite(msg["window"], _under_way[msg["window"]] + _input_box())
+		_under_way.erase(msg["window"])
 
 # --- the manager ------------------------------------------------------------------------------------------------------------
 
@@ -354,7 +396,7 @@ func _ask_manager(msg: Dictionary) -> void:
 	var here: Dictionary = msg.get("here", {})
 	var room: String = here.get("session", "")
 	var q := str(msg["text"]).to_lower()
-	var say := "I have written it down. Whether anybody reads it is another matter."
+	var say := ""
 	var look := {}
 	for word: String in THEME_WORDS:
 		if word in q:
@@ -380,6 +422,8 @@ func _ask_manager(msg: Dictionary) -> void:
 			_set_look({"session": room, "look": look}, "manager")
 			say = "Done. Mind the paint." if look.has("theme") else "Better?"
 	say = str(_replies.get(msg["text"], {}).get("text", say))
+	if say == "":
+		say = _excuse(OFFICE_ON_TAPE)
 	_in(1.2, func() -> void:
 		_send({"type": "manager_says", "id": "m%d" % int(_clock * 1000), "text": say, "spoken": say, "reply_to": msg["req_id"], "urgency": "normal", "at": Store.now_ms()}))
 
@@ -486,6 +530,12 @@ func _type(window: String, data: String) -> void:
 	var w := Store.window(window)
 	if w.is_empty() or data.begins_with("\u001b"):
 		return   # arrows and the like
+	var rested := _clock - _last_key >= QUIET
+	_last_key = _clock
+	if Store.prompts.has(window) and "Do you want to" in str(Store.screens.get(window, {}).get("content", "")):
+		if rested:
+			_press_number(window, data)     # else it belongs to what one was typing when the question came
+		return
 	var screen: Dictionary = Store.screens.get(window, {"type": "screen", "window": window, "rev": 0, "cols": 100, "rows": 30, "content": PROMPT}).duplicate()
 	var lines := str(screen["content"]).split("\n")
 	var row := lines.size() - 1
@@ -547,6 +597,64 @@ static func _bare(line: String) -> String:
 			skip = false
 	return out
 
+## A question on the screen takes the number of one of its options, and nothing else.
+func _press_number(window: String, data: String) -> void:
+	var open: Dictionary = Store.prompts[window]
+	for o: Dictionary in open.get("options", []):
+		if data == str(int(o["n"])):
+			_decide({"req_id": "", "window": window, "action": "approve" if str(o["label"]).begins_with("Yes") else "deny", "prompt_id": open.get("prompt_id", ""), "request_id": open.get("request_id", "")})
+			return
+
+# --- a question on the screen, and what came of it --------------------------------------------------------------------------------
+
+const GREY := "136;136;136"
+const VIOLET := "177;185;249"
+
+static func _ink(rgb: String, text: String, bold := false) -> String:
+	return "\u001b[%s38;2;%sm%s\u001b[0m" % ["1;" if bold else "", rgb, text]
+
+## A call of a tool, as Claude Code shows it, and what came back.
+static func _call_lines(call: String, came: Array = []) -> Array:
+	var out := [_ink("78;186;101", "⏺ ") + _ink("255;255;255", call.get_slice("(", 0), true) + call.substr(call.get_slice("(", 0).length())]
+	for i in came.size():
+		out.append(_ink(GREY, ("  ⎿  " if i == 0 else "     ") + str(came[i])))
+	return out
+
+static func _input_box(busy := "") -> Array:
+	var rule := _ink("102;102;102", "─".repeat(98))
+	return ([""] if busy == "" else ["", _ink("215;119;87", "✳ %s… " % busy) + _ink(GREY, "(esc to interrupt)"), ""]) + [rule, "❯ ", rule, _ink("255;176;30", "  ⏵⏵ accept edits on") + _ink(GREY, " · ? for shortcuts")]
+
+static func _question_lines(command: String) -> Array:
+	return ["", _ink(VIOLET, "─".repeat(98)), _ink(VIOLET, " Bash command", true), "", "   " + _ink("255;255;255", command), "", " Do you want to proceed?", _ink(VIOLET, " ❯ 1. Yes"), "   2. No, and tell the agent what to do differently"]
+
+## Puts lines under the work that a screen shows, in place of a question, a wait or the box for typing. Only the screen of
+## Claude Code is known here. In a film the scenes change the screens.
+func _rewrite(window: String, below: Array) -> void:
+	if _film or Store.agent(window).get("harness", "") != "claude-code" or not Store.screens.has(window):
+		return
+	var screen: Dictionary = Store.screens[window].duplicate()
+	var lines: Array = _work_on(str(screen["content"]).split("\n")) + below
+	lines = lines.slice(maxi(lines.size() - int(screen["rows"]), 0))
+	screen["rev"] = int(screen["rev"]) + 1
+	var row := lines.find("❯ ")
+	if row >= 0:
+		lines[row] += str(_typed.get(window, ""))     # what one was typing is still there
+	screen["cursor"] = [_bare(lines[row]).length(), row] if row >= 0 else null
+	screen["content"] = "\n".join(PackedStringArray(lines))
+	_send(screen)
+
+## What stays: all above the first rule, the wait or the question. A call that has not come back belongs to the question.
+static func _work_on(lines: PackedStringArray) -> Array:
+	var out: Array = []
+	for line in lines:
+		var bare := _bare(line).strip_edges()
+		if bare.begins_with("──") or bare.begins_with("✳") or bare.begins_with("Do you want to"):
+			break
+		out.append(line)
+	while not out.is_empty() and (_bare(out[-1]).strip_edges() == "" or _bare(out[-1]).begins_with("⏺ Bash(")):
+		out.pop_back()
+	return out
+
 # --- when the file has ended -----------------------------------------------------------------------------------------------------
 
 ## One small event: somebody writes to somebody, starts something, finishes it, or gets stuck.
@@ -593,5 +701,7 @@ func _write(from: Dictionary, to: Dictionary, text: String, reply_to := 0) -> vo
 func _get_stuck(id: String) -> void:
 	var call := "Bash: git push origin main"
 	_change(id, {"state": "needs_input", "message": "approve " + call, "blocked_by": "approval"})
+	_under_way.erase(id)
+	_rewrite(id, _question_lines("git push origin main"))
 	_send({"type": "prompt", "window": id, "open": true, "kind": "approval", "summary": call, "lines": ["Bash(git push origin main)", "", "Do you want to proceed?", "❯ 1. Yes", "  2. No, and tell the agent what to do differently"],
 		"options": [{"n": 1, "label": "Yes"}, {"n": 2, "label": "No"}], "actions": ["approve", "deny"], "prompt_id": "life%d" % int(_clock), "request_id": "", "risk": [], "can_answer": true, "why_not": ""})

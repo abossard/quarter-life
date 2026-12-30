@@ -54,24 +54,50 @@ func test_the_four_first_steps() -> String:
 	hud.welcome.finished.connect(func(skipped: bool) -> void: over.append(skipped))
 	hud.welcome.open()
 	hud.welcome._process(0.1)
+	var out := ""
+	player.hold(&"travel", true)
+	hud.welcome._process(0.1)
+	player.global_position += Vector3(0, 0, 9)
+	player.hold(&"travel", false)
+	hud.welcome._process(0.1)
+	if hud.welcome.next() != "walk": out = "who is taken somewhere has walked"
 	player.global_position += Vector3(6, 0, 0)
 	hud.welcome._process(0.1)
-	var out := ""
 	if hud.welcome.next() == "walk": out = "walking is not noticed"
-	look_at_window("ada")
-	key(KEY_V)
-	key(KEY_V, false)
+	pass_time(hud.welcome, 2.0)
+	if hud.welcome.height() < 100.0: out = "it does not show"
+	Store.prompts["cleo"] = {"window": "cleo", "open": true, "kind": "question", "summary": "Which?", "lines": ["Which?"], "actions": ["text"], "can_answer": true}
+	look_at_window("cleo")
+	tap(KEY_Y)
 	tap(KEY_ESCAPE)
-	if hud.welcome._ticks.has("call") or not hud.welcome._ticks.has("talk"): out = "talking is not noticed: %s" % [hud.welcome._ticks.keys()]
+	tap(KEY_T)
+	tap(KEY_ESCAPE)
+	if hud.welcome._ticks.has("talk"): out = "to look at a question or at an empty box is no talk"
+	tap(KEY_T)
+	type_words("the blue one")
+	tap(KEY_ENTER)
+	if not hud.welcome._ticks.has("talk"): out = "talking is not noticed: %s" % [hud.welcome._ticks.keys()]
 	Bus.terminal_opened.emit("ada")
-	key(KEY_G)
-	recorder.speak(0.5)
-	key(KEY_G, false)
+	hud.directory.chosen.emit("s1", "ada")
+	await get_tree().create_timer(0.9).timeout     # on the way there no key does anything
 	if hud.welcome.next() != "": out = "%s is missing" % hud.welcome.next()
 	pass_time(hud.welcome, 12.0)
+	if hud.welcome.height() > 0.0 or not over.is_empty(): out = "it lies over the person one looks at: %s, %s" % [hud.welcome.height(), over]
+	Bus.focus_changed.emit({"kind": ""})
+	pass_time(hud.welcome, 0.3)
+	tap(KEY_ESCAPE)
+	if hud.mode != "menu" or not over.is_empty(): out = "Esc skips it while nobody sees it"
+	hud.menu.close()
+	hud._leave("menu")
+	hud.answer.show_answer("cleo", {"text": "Blue it is."})
+	pass_time(hud.welcome, 12.0)
+	if hud.welcome.height() > 0.0: out = "it lies over an answer"
+	tap(KEY_ESCAPE)
+	if hud.answer.is_open() or not over.is_empty(): out = "Esc does not close the answer first"
+	pass_time(hud.welcome, 12.0)
 	if over != [false] or not Settings.welcomed: out = "it does not end: %s" % [over]
+	Store.prompts.clear()
 	Settings.welcomed = false
-	hud.radio._set_state("")
 	hud.welcome.open()
 	tap(KEY_ESCAPE)
 	if hud.mode != "play" or over != [false, true] or not Settings.welcomed: out = "Esc does not skip it: %s, %s" % [hud.mode, over]

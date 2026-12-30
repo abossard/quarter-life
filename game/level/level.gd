@@ -205,12 +205,21 @@ func _light(room: Room) -> void:
 			if not is_instance_valid(thing):
 				continue
 			# What is not in the picture costs nothing yet, so its turn comes when one looks at it.
-			if left == 0 or (cam and thing.is_visible_in_tree() and not cam.is_position_in_frustum(thing.global_transform * thing.get_aabb().get_center())):
+			if left == 0 or (cam and thing.is_visible_in_tree() and not _in_sight(cam, thing)):
 				later.append(thing)
 				continue
 			left -= 1
 			RenderingServer.instance_set_visible(thing.get_instance(), thing.is_visible_in_tree())
 		rest = later
+
+## Whether some of it can be in the picture. The middle alone does not say it: that of the walls is the middle of the room, where
+## one may stand oneself.
+static func _in_sight(cam: Camera3D, thing: GeometryInstance3D) -> bool:
+	var box := thing.global_transform * thing.get_aabb()
+	for side: Plane in cam.get_frustum():
+		if side.is_point_over(box.get_support(-side.normal)):
+			return false
+	return true
 
 func _is_new(thing: GeometryInstance3D) -> bool:
 	var paints: Array = [thing.material_override, thing.material_overlay]

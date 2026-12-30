@@ -405,9 +405,7 @@ func voice_begin(window: String) -> String:
 func voice_chunk(pcm16k: PackedByteArray) -> void:
 	if _recording == "" or not online:
 		return
-	if mode == "fixture":
-		_fixture.hear(pcm16k)
-	elif _socket:
+	if _socket:
 		_socket.send(MIC_MAGIC.to_ascii_buffer() + pcm16k, WebSocketPeer.WRITE_MODE_BINARY)
 
 func voice_end(req_id: String, action: String) -> void:

@@ -31,6 +31,12 @@ func status_of(req: String) -> String:
 			return r["status"]
 	return ""
 
+## Where they lie on the glass, or an empty one.
+func place() -> Rect2:
+	var n := mini(_rows.size(), 1 if tight() else 3)
+	var high := n * 92.0 - 8.0
+	return Rect2(32.0, size.y - (138.0 if not tight() else 64.0) - high, WIDTH, high) if n > 0 else Rect2()
+
 func _process(delta: float) -> void:
 	if _rows.is_empty():
 		return

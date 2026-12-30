@@ -288,6 +288,21 @@ func test_moving_and_removing() -> String:
 		return await _tear_down("it is still there")
 	return await _tear_down()
 
+## A browser keeps Escape while it holds the mouse, and that is so as long as a thing is in the hand.
+func test_an_escape_that_the_browser_kept_puts_it_back() -> String:
+	Settings.web = true
+	await _set_up()
+	Settings.web = false
+	var state := {"has": true}
+	_hud.web_mouse.holds = func() -> bool: return state["has"]
+	_studio.open(_room)
+	_studio.start_placing({"id": "barrel_01"})
+	await _wait(0.1)
+	state["has"] = false
+	await _wait(0.3)
+	var back := not _studio.is_placing() and _studio.is_open()
+	return await _tear_down("" if back else "placing %s, open %s" % [_studio.is_placing(), _studio.is_open()])
+
 ## A click on what stands in the room picks it up, also when it is too small to have a body.
 func test_the_mouse_picks_things_up() -> String:
 	await _set_up()

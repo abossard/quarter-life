@@ -31,6 +31,8 @@ class FakeNet extends RefCounted:
 ## A microphone that works, or says why not.
 class FakeRecorder extends "res://player/voice_recorder.gd":
 	var why := ""
+	var ear := ""                ## what a browser says of it
+	func _ear_state() -> String: return ear
 	func start() -> String:
 		if why == "":
 			begin(48000.0)

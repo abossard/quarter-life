@@ -108,7 +108,10 @@ func test_labels_follow_the_keyboard() -> String:
 	Settings.reset_keys()
 	var out := ""
 	if Settings.keys_of("approve") != [KEY_Z] or Settings.key_name("approve") != "Y": out = "approve lies on %s and is called %s" % [Settings.keys_of("approve"), Settings.key_name("approve")]
-	if Settings.key_name("undo") != "Z": out = "undo is called %s" % Settings.key_name("undo")
+	var undo := Settings.key_name("undo")
+	Settings.mac = not mac
+	if [undo, Settings.key_name("undo")] != (["CMD+Z", "CTRL+Z"] if mac else ["CTRL+Z", "CMD+Z"]): out = "undo is called %s, and on another machine %s" % [undo, Settings.key_name("undo")]
+	Settings.mac = mac
 	# A French one: walking stays where the hand is, and is shown as Z Q S D.
 	Settings.layout = func(code: int) -> int: return {KEY_Q: KEY_A, KEY_A: KEY_Q, KEY_W: KEY_Z, KEY_Z: KEY_W}.get(code, code)
 	Settings.reset_keys()
@@ -139,6 +142,12 @@ func test_the_capture_of_a_key_on_its_page() -> String:
 		if not page.is_waiting(): out = "a click on a key does not wait for another"
 		tap(KEY_K)
 		if Settings.key_name("listen") != "K" or page.is_waiting(): out = "listen lies on %s" % Settings.key_name("listen")
+	# Whoever reads CTRL+Z holds Control down first, and that is not the key.
+	var crouch: Array = Settings.keys_of("crouch").duplicate()
+	(page.controls["undo0"] as Button).pressed.emit()
+	for key: Key in [KEY_CTRL, KEY_META, KEY_U]:
+		tap(key)
+	if Settings.keys_of("undo") != [KEY_U] or Settings.keys_of("crouch") != crouch: out = "undo lies on %s, crouch on %s" % [Settings.keys_of("undo"), Settings.keys_of("crouch")]
 	Settings.reset_keys()
 	tear_down()
 	return out

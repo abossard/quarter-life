@@ -82,7 +82,7 @@ func TestBrowserCommandLine(t *testing.T) {
 		{"bridge --browser", true, "browser"},
 		{"--browser --pack /nowhere", false, "tools/web.sh"},
 		{"demo --browser --tuios go --pack /nowhere", false, "tools/web.sh"}, // Any program will do, it comes to nothing.
-		{"--browser --pack " + standIn, false, "quarterlife demo"},           // No TUIOS runs.
+		{"--browser --pack " + standIn, false, "no TUIOS is running"},        // No TUIOS runs.
 		{"--browser --fixture /etc/passwd --pack " + standIn, false, "cannot read /etc/passwd"},
 		{"--browser --fixture ../../secret --pack " + standIn, false, "cannot read"},
 	} {

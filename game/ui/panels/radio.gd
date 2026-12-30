@@ -15,7 +15,6 @@ const Detector := preload("res://player/voice_detector.gd")
 const WHO := "manager"
 const LONGEST := 60.0
 const SHORTEST := 0.35
-const MIC_PATIENCE := 1.5
 const PATIENCE := 25.0        ## seconds that the speech engine gets
 const THINKING := 40.0        ## seconds that the words stay without an answer
 const READING := 6.5          ## seconds that a refusal stays
@@ -59,6 +58,7 @@ func _ready() -> void:
 	Bus.transcript_ready.connect(_on_transcript)
 	Bus.request_done.connect(_on_request)
 	Bus.manager_said.connect(_on_said)
+	Bus.connected.connect(func(_h: Dictionary) -> void: listen())
 
 func is_open() -> bool:
 	return state != ""
@@ -80,6 +80,10 @@ func hands_free_state() -> String:
 
 # --- what the person does ---------------------------------------------------------------------------------------------
 
+## Hands-free, when the person wants that. The microphone stays shut until it is known that somebody at the other end hears.
+func listen() -> void:
+	detector.turn(Settings.hands_free and not Store.hello.is_empty() and not Store.is_recorded())
+
 func begin(near := false) -> void:
 	if is_open_to_you():
 		return
@@ -89,6 +93,8 @@ func begin(near := false) -> void:
 	if why == "":
 		detector.mute(true)
 		why = recorder.start()
+		if why != "":
+			why = _or_type(why)
 	if why != "":
 		refuse(why)
 		return
@@ -102,9 +108,15 @@ func release(cut_off := false) -> void:
 		return
 	var length := recorder.seconds
 	var heard := recorder.heard
+	var trouble := recorder.trouble() if length == 0.0 else ""
+	var nothing := recorder.why_nothing(_time) if length == 0.0 else ""
 	recorder.stop()
-	if cut_off:
+	if trouble != "":
+		_drop(_or_type(trouble))
+	elif cut_off:
 		_drop("You left while you were speaking, so I have not passed it on.")
+	elif nothing != "":
+		_drop(_or_type(nothing))
 	elif length < SHORTEST:
 		_drop("That was too short. %s for as long as you speak." % ("Hold %s" % Glass.key_name("call_manager")) if Settings.holds("call_manager") else "That was too short.")
 	elif not heard:
@@ -143,8 +155,11 @@ func _why_not() -> String:
 	if Store.manager.get("mode", "off") == "off":
 		return "Nobody sits in the office. You can change that in the settings, under Manager."
 	if not Store.hello.get("voice", {}).get("stt", false):
-		return "No speech engine is running, so I cannot turn your voice into text. Press %s to type." % Glass.key_name("type")
+		return _or_type("No speech engine is running, so I cannot turn your voice into text.")
 	return ""
+
+static func _or_type(why: String) -> String:
+	return "%s Press %s to type." % [why, Glass.key_name("type")]
 
 func _open_line() -> void:
 	words = ""
@@ -212,9 +227,10 @@ func _process(delta: float) -> void:
 		"opening":
 			if recorder.seconds > 0.0:
 				_set_state("recording")
-			elif _time > MIC_PATIENCE:
+			elif recorder.is_too_late(_time):
+				var why := recorder.why_nothing(_time)
 				recorder.stop()
-				_drop("The microphone gives no sound. Is it plugged in, and allowed for this app?")
+				_drop(_or_type(why))
 		"recording":
 			if not hands_free and recorder.seconds > LONGEST:
 				release()
@@ -225,7 +241,7 @@ func _process(delta: float) -> void:
 			if _time > THINKING:
 				_set_state("")
 		"refused":
-			if _time > READING:
+			if _time > READING and not recorder.is_asked_about():     # else it says what to do with a question that is still open
 				_set_state("")
 	_shown = move_toward(_shown, 1.0 if state != "" else 0.0, delta * 6.0)
 	if state == "recording":
@@ -237,14 +253,22 @@ func _process(delta: float) -> void:
 
 ## How much room it takes over the keys, for the subtitles.
 func height() -> float:
-	return HIGH + 14.0 if state != "" else 0.0
+	return _high() + 14.0 if state != "" else 0.0
+
+func _wide() -> float:
+	return minf(WIDTH, size.x - 48.0)
+
+## Why nobody hears you may need a second line.
+func _high() -> float:
+	return HIGH + 22.0 if state == "refused" and Glass.measure(Glass.RAJ, _say_why, 19) >= _wide() - 48.0 else HIGH
 
 var low := 188.0              ## how far over the lower edge it lies
 
 func _draw() -> void:
 	var a := smoothstep(0.0, 1.0, _shown)
-	var wide := minf(WIDTH, size.x - 48.0)
-	var r := Rect2((size.x - wide) / 2.0, size.y - low - HIGH + (1.0 - a) * 14.0, wide, HIGH)
+	var wide := _wide()
+	var high := _high()
+	var r := Rect2((size.x - wide) / 2.0, size.y - low - high + (1.0 - a) * 14.0, wide, high)
 	var bad := state == "refused"
 	var tint := Glass.RED if bad else Glass.ORANGE
 	Glass.plate(self, r, 16, Color(0.024, 0.020, 0.018, 0.84 * a), Glass.fade(tint, 0.55 * a))
@@ -264,7 +288,7 @@ func _draw() -> void:
 	elif state == "hearing":
 		_draw_run(Rect2(left.x, r.position.y + 50, wide - 48.0, 6), a)
 	elif bad:
-		draw_multiline_string(Glass.RAJ, Vector2(left.x, r.position.y + 54), _say_why, Glass.LEFT, wide - 48.0, 19, 1 if Glass.measure(Glass.RAJ, _say_why, 19) < wide - 48.0 else 2, Glass.fade(Glass.PALE, a), TextServer.BREAK_WORD_BOUND, TextServer.JUSTIFICATION_NONE)
+		draw_multiline_string(Glass.RAJ, Vector2(left.x, r.position.y + 54), _say_why, Glass.LEFT, wide - 48.0, 19, 1 if high == HIGH else 2, Glass.fade(Glass.PALE, a), TextServer.BREAK_WORD_BOUND, TextServer.JUSTIFICATION_NONE)
 	elif words != "":
 		Glass.text(self, Glass.RAJ, Vector2(left.x, r.position.y + 60), Glass.fit(Glass.RAJ, "“%s”" % Glass.one_line(words), 21, wide - 90.0), 21, Glass.fade(Glass.PALE, a))
 		for i in 3:

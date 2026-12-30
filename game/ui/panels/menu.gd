@@ -21,6 +21,8 @@ const HELP := [
 	["PEOPLE", [["{talk}", "speak to whom you look at"], ["{call_manager}", "speak to the office, from anywhere"], ["{type}", "type instead"], ["{listen}", "hear the last answer"], ["{approve} / {deny}", "open what they ask; then approve or deny"], ["{interrupt}", "interrupt"], ["{rename}", "give somebody a name"]]],
 	["THE KEEP", [["{use}", "sit down at a terminal, call the lift"], ["HOLD ESC", "get up from a terminal"], ["{directory}", "directory: go to anyone"], ["{build_mode}", "change the room you are in"], ["ESC", "this menu"]]],
 ]
+## The same in a recording, where nobody hears: only for the keys that do something else there, or nothing.
+const HELP_ON_TAPE := {"{talk}": "", "{call_manager}": "write to the office, from anywhere", "{type}": "write to whom you face"}
 const LEGEND := [["working", "is working"], ["needs_input", "stands and waves: needs you"], ["done", "has finished, and you have not looked yet"], ["errored", "hit an error"], ["limit_reached", "waits for a usage limit"], ["idle", "has nothing to do"], ["asleep", "had nothing to do for a while"]]
 const TABS := [["picture", "PICTURE"], ["sound", "SOUND"], ["access", "ACCESS"], ["keys", "KEYS"], ["people", "PEOPLE"], ["manager", "MANAGER"]]
 const TEXT_SIZES: Array[float] = [0.8, 1.0, 1.25, 1.5, 1.75, 2.0]
@@ -201,6 +203,8 @@ func _leave_page() -> void:
 	row.grab_focus()
 
 func _link_line() -> String:
+	if Store.is_recorded():
+		return "A recorded evening     %s     %s" % [Glass.count(Store.sessions.size(), "room"), Glass.count(Store.agents().size(), "person", "people")]
 	var t: Dictionary = Store.hello.get("tuios", {})
 	var v: Dictionary = Store.hello.get("voice", {})
 	if not t.get("connected", false):
@@ -398,6 +402,9 @@ func _sound(a: Form, b: Form) -> void:
 	b.toggle("Announcer", "announcer")
 	b.toggle("Subtitles", "subtitles")
 	b.head("YOUR VOICE")
+	if Store.is_recorded():
+		b.note("This evening is recorded, so nobody listens. In your own TUIOS you talk to people, and here you choose the microphone.")
+		return
 	b.toggle("Send after a short look", "auto_send_voice")
 	_microphone(b)
 
@@ -408,10 +415,11 @@ func _access(a: Form, b: Form) -> void:
 	a.toggle("Subtitles", "subtitles")
 	a.toggle("Calm: no flashing, swaying, shaking", "calm")
 	a.toggle("Head moves with the steps", "head_bob")
-	a.head("SPEAKING WITHOUT A KEY")
-	a.toggle("The office listens all the time", "hands_free")
-	a.note("Your computer waits for a voice that is louder than the room, and only then sends it. A lamp at the top left shows when the microphone is open. It pauses while somebody in the keep speaks.")
-	_ear_meter(a)
+	if not Store.is_recorded():
+		a.head("SPEAKING WITHOUT A KEY")
+		a.toggle("The office listens all the time", "hands_free")
+		a.note("Your computer waits for a voice that is louder than the room, and only then sends it. A lamp at the top left shows when the microphone is open. It pauses while somebody in the keep speaks.")
+		_ear_meter(a)
 	b.head("KEYS THAT ONE HOLDS DOWN")
 	b.segments("hold_keys", b.row("All of them"), ["HOLD", "PRESS ONCE"], 0 if Settings.hold_keys else 1, func(i: int) -> void:
 		Settings.put("hold_keys", i == 0)
@@ -540,7 +548,8 @@ func _head(to: Container, text: String) -> void:
 
 func _help() -> void:
 	var box := _column("HOW IT WORKS")
-	var intro := Glass.label("This keep is your TUIOS. A room is a session, a desk is a window, and whoever sits there is an agent. What you say to them goes in as a prompt from you. When two of them talk on the phone, that is real mail.", 24, Glass.PALE)
+	var intro := Glass.label("This evening is recorded, and everybody in it is made up. With your own TUIOS, a room is a session, a desk is a window, and whoever sits there is an agent. What you say to them goes in as a prompt from you, and what they say on the phone is real mail." if Store.is_recorded()
+		else "This keep is your TUIOS. A room is a session, a desk is a window, and whoever sits there is an agent. What you say to them goes in as a prompt from you. When two of them talk on the phone, that is real mail.", 24, Glass.PALE)
 	intro.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(intro)
 	var cols: BoxContainer = VBoxContainer.new() if _narrow() else HBoxContainer.new()
@@ -557,7 +566,9 @@ func _help() -> void:
 		var to := left if i != 1 else right
 		_head(to, HELP[i][0])
 		for k: Array in HELP[i][1]:
-			to.add_child(_key_line(_with_keys(k[0]), k[1]))
+			var what: String = HELP_ON_TAPE.get(k[0], k[1]) if Store.is_recorded() else k[1]
+			if what != "":
+				to.add_child(_key_line(_with_keys(k[0]), what))
 	_head(right, "THE LIGHT OVER A DESK")
 	for l: Array in LEGEND:
 		right.add_child(_legend_line(l[0], l[1]))
@@ -632,7 +643,8 @@ static func credits_text() -> String:
 
 func _leave() -> void:
 	var box := _column("LEAVE THE KEEP?")
-	var l := Glass.label("Your agents stay. They work on in TUIOS, and the lights stay on.", 25, Glass.PALE)
+	var l := Glass.label("This evening is recorded, and it begins again whenever you come. With your own TUIOS, your agents would stay and work on." if Store.is_recorded()
+		else "Your agents stay. They work on in TUIOS, and the lights stay on.", 25, Glass.PALE)
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	box.add_child(l)
 	var row := HBoxContainer.new()

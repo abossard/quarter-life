@@ -7,6 +7,7 @@ import (
 	"crypto/sha512"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -149,15 +150,39 @@ func TestImport(t *testing.T) {
 	}
 	needs(true, "at first")
 
+	defer func(d time.Duration) { importLook = d }(importLook)
+	importLook = time.Millisecond
+	// The names are Godot's own: the MD5 of res://a.ogg and so on.
+	made := filepath.Join(game, ".godot", "imported")
+	const quick, slow, old = "a.ogg-7db7c4c333e1f295d00ae19290888f2e.md5", "b.webp-8fc9dae7a1b71d9d15f791b8c6f7c995.md5", "c.ogg-8c4208551561324772893c6db3f43c14.md5"
+	for name, how := range map[string]string{"a.ogg": "", "b.webp": "compress/mode=2\ncompress/high_quality=true\n", "c.ogg": ""} {
+		write(t, filepath.Join(game, name), name, 0o644)
+		write(t, filepath.Join(game, name+".import"), "[params]\n"+how, 0o644)
+	}
+	write(t, filepath.Join(game, "gone.png.import"), "", 0o644)
+	write(t, filepath.Join(made, old), "", 0o644) // This one was made before.
 	var log bytes.Buffer
 	var steps []float64
-	report := func(_ string, f float64) { steps = append(steps, f) }
-	godot := script(t, `printf '[ 50%% ] \033[90mreimport\033[39m | a.png\n[ DONE ] reimport\n[ 100%% ] reimport\n'; test -z "$TUIOS_PANE_ID" || exit 3`)
+	report := func(_ string, f float64) {
+		if len(steps) == 0 || steps[len(steps)-1] != f {
+			steps = append(steps, f)
+			write(t, filepath.Join(game, ".godot", fmt.Sprint("seen", len(steps))), "", 0o644)
+		}
+	}
+	// As the real one: it counts to 99% for the list, starts again, and the last file takes the longest.
+	godot := script(t, `test -z "$TUIOS_PANE_ID" || exit 3
+cd "$3/.godot" || exit 4
+seen() { i=0; while [ ! -e "seen$1" ] && [ $i -lt 1000 ]; do sleep 0.01; i=$((i+1)); done; }
+printf '[   0%% ] \033[90mreimport\033[39m | Preparing files to reimport...\n[  99%% ] reimport | Preparing files to reimport...\n'
+seen 1
+printf '[   0%% ] reimport | a.ogg\n'; echo made > "imported/`+quick+`"
+seen 2
+printf '[  50%% ] reimport | b.webp\n[ DONE ] reimport\n'; echo made > "imported/`+slow+`"`)
 	t.Setenv("TUIOS_PANE_ID", "secret")
 	if err := Import(context.Background(), godot, game, &log, report); err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(steps, []float64{0.5, 1}) || !strings.Contains(log.String(), "a.png") {
+	if !slices.Equal(steps, []float64{0, 1. / (1 + longChore), 1}) || !strings.Contains(log.String(), "a.ogg") {
 		t.Errorf("steps %v, log %q", steps, log.String())
 	}
 	needs(false, "after the import")

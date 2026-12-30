@@ -1,11 +1,13 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"os"
 	"os/exec"
@@ -34,6 +36,7 @@ func TestMain(m *testing.M) {
 		}
 		return
 	}
+	me = "bin/quarterlife" // As the README has it.
 	os.Exit(m.Run())
 }
 
@@ -50,6 +53,7 @@ func TestCommandLine(t *testing.T) {
 	t.Setenv("XDG_RUNTIME_DIR", t.TempDir())
 	t.Setenv("TUIOS_SERVER", "")
 	t.Setenv("TUIOS_SOCKET", "")
+	t.Setenv("PATH", program(t, "tuios"))
 	for _, c := range []struct {
 		args  string
 		usage bool
@@ -61,9 +65,9 @@ func TestCommandLine(t *testing.T) {
 		{"bridge now", true, `"now"`},
 		{"--port 80", true, "port"},
 		{"demo --socket /x", true, "socket"},
-		{"bridge", false, "quarterlife demo"},
+		{"bridge", false, "bin/quarterlife demo"},
 		{"--socket /nowhere/x.sock", false, "/nowhere/x.sock"},
-		{"demo --tuios /nowhere/tuios", false, "needs the tuios program"},
+		{"demo --tuios /nowhere/tuios", false, "--tuios names /nowhere/tuios"},
 	} {
 		err := run(context.Background(), strings.Fields(c.args), &output{}, &output{})
 		var bad usageError
@@ -72,8 +76,110 @@ func TestCommandLine(t *testing.T) {
 		}
 	}
 	var out output
-	if err := run(context.Background(), []string{"help"}, &out, &out); err != nil || !strings.Contains(out.String(), "-seed") {
+	if err := run(context.Background(), []string{"help"}, &out, &out); err != nil || !strings.Contains(out.String(), "-seed") || !strings.Contains(out.String(), "\n  bin/quarterlife doctor [flags]  ") {
 		t.Errorf("help: %v\n%s", err, out.String())
+	}
+}
+
+// program makes a folder for PATH with one program in it, which does nothing.
+func program(t *testing.T, name string) (dir string) {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("needs a shell")
+	}
+	dir = t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, name), []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func TestCalledAs(t *testing.T) {
+	for in, want := range map[string]string{"": "quarterlife", "quarterlife": "quarterlife", "bin/quarterlife": "bin/quarterlife", "/home/zoë/ql": "/home/zoë/ql",
+		"my games/quarterlife": "'my games/quarterlife'", "it's/ql": `'it'\''s/ql'`} {
+		if got := calledAs(in); got != want {
+			t.Errorf("%q: %s", in, got)
+		}
+	}
+}
+
+// What somebody meets who follows the README and has not started TUIOS yet, with the program and without it.
+func TestBeforeTheFirstStart(t *testing.T) {
+	for _, name := range []string{"HOME", "XDG_RUNTIME_DIR", "XDG_CACHE_HOME"} {
+		t.Setenv(name, t.TempDir())
+	}
+	t.Setenv("TUIOS_SERVER", "")
+	t.Setenv("TUIOS_SOCKET", "")
+	t.Setenv("DISPLAY", ":1")
+	t.Setenv("PATH", program(t, "tuios"))
+	examine := func(args ...string) (string, error) {
+		t.Helper()
+		var out output
+		began := time.Now()
+		err := run(t.Context(), append([]string{"doctor"}, args...), &out, &out)
+		if took := time.Since(began); took > 10*time.Second {
+			t.Errorf("the doctor took %s", took)
+		}
+		return out.String(), err
+	}
+	if out, err := examine(); err != nil || !strings.Contains(out, "note  TUIOS    no TUIOS is running (nothing listens at "+os.Getenv("XDG_RUNTIME_DIR")) {
+		t.Errorf("with the program: %v\n%s", err, out)
+	}
+	if out, err := examine("--socket", "/nowhere"); err == nil || !strings.Contains(out, "FAIL  TUIOS") {
+		t.Errorf("a socket that is not there: %v\n%s", err, out)
+	}
+	t.Setenv("PATH", t.TempDir())
+	if out, err := examine(); err == nil || !strings.Contains(out, "FAIL  TUIOS") || !strings.Contains(out, "brew install tuios") {
+		t.Errorf("without the program: %v\n%s", err, out)
+	}
+	for _, command := range []string{"demo", "bridge"} {
+		if err := run(t.Context(), []string{command}, &output{}, &output{}); err == nil || !strings.Contains(err.Error(), "brew install tuios") {
+			t.Errorf("%s without the program: %v", command, err)
+		}
+	}
+}
+
+// What the terminal says before the long first start: to whoever sits in a pane, and when TUIOS does not answer at all.
+func TestInAPaneOfTuios(t *testing.T) {
+	dir, err := os.MkdirTemp("", "ql") // The path of a socket has to be short.
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer os.RemoveAll(dir)
+	for _, c := range []struct {
+		name    string
+		answers []string // to the greeting, and to the wish to be the person
+		says    string
+	}{
+		{"pane", []string{`{"id":1,"result":{}}`, `{"id":2,"error":{"code":"forbidden","message":"a pane"}}`}, "start bin/quarterlife in an ordinary terminal window"},
+		{"person", []string{`{"id":1,"result":{}}`, `{"id":2,"result":{"human_nonce":"n"}}`}, ""},
+		{"silent", nil, "TUIOS does not answer at "},
+	} {
+		socket := filepath.Join(dir, c.name)
+		l, err := net.Listen("unix", socket)
+		if err != nil {
+			t.Skip(err)
+		}
+		defer l.Close()
+		go func() {
+			for {
+				conn, err := l.Accept()
+				if err != nil {
+					return
+				}
+				asks := bufio.NewScanner(conn)
+				for i := 0; i < len(c.answers) && asks.Scan(); i++ {
+					fmt.Fprintln(conn, c.answers[i])
+				}
+				_ = conn.Close()
+			}
+		}()
+		var out output
+		got, err := findOwn(t.Context(), options{socket: socket}, &out)
+		if text := out.String(); err != nil || got != socket || !strings.Contains(text, c.says) || (c.says == "") != (text == "") ||
+			c.name == "silent" && strings.Contains(text, "pane") {
+			t.Errorf("%s: %q, %v, the person reads %q", c.name, got, err, text)
+		}
 	}
 }
 

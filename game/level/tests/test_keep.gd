@@ -152,6 +152,28 @@ func test_who_loads_slowly_sees_the_rooms_later() -> String:
 	light.call()
 	return "" if await _until(func() -> bool: return state["lit"], 10.0) else "the lights never came on"
 
+## Tab leads into the middle of a room, and there its walls must not wait until one looks at this middle.
+func test_walls_are_in_sight_from_the_middle_of_a_room() -> String:
+	var level: Level = await _alone(1)
+	var room := level.room("t0")
+	var walls := room.find_child("Walls*", true, false) as GeometryInstance3D
+	if walls == null:
+		return "the room has no walls"
+	var middle := walls.global_transform * walls.get_aabb().get_center()
+	var cam := Camera3D.new()
+	add_child(cam)
+	cam.make_current()
+	var wrong := ""
+	for way: Vector3 in [Vector3.FORWARD, Vector3.BACK, Vector3.LEFT, Vector3.RIGHT]:
+		cam.look_at_from_position(middle + way * 0.5, middle + way * 5.0)
+		if not Level._in_sight(cam, walls):
+			wrong = "no walls when looking to %s" % way
+	cam.look_at_from_position(middle + Vector3.UP * 30.0, middle + Vector3.UP * 60.0, Vector3.RIGHT)
+	if Level._in_sight(cam, walls):
+		wrong = "walls behind the eye are in sight"
+	cam.queue_free()
+	return wrong
+
 ## The bridge says what changes while the pictures are warmed up, too.
 func test_a_session_that_comes_while_loading_gets_its_room() -> String:
 	var level: Level = await _alone(3)

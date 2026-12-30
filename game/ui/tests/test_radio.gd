@@ -117,6 +117,26 @@ func test_hands_free_sends_what_it_hears_and_pauses_for_panels() -> String:
 	tear_down()
 	return out
 
+## Before the hello nobody knows whether there is anybody who hears, and in a recording there is not.
+func test_hands_free_waits_for_somebody_who_hears() -> String:
+	set_up()
+	var ear := FakeRecorder.new()
+	hud.radio.detector.recorder.free()
+	hud.radio.detector.recorder = ear
+	hud.radio.detector.add_child(ear)
+	Settings.hands_free = true
+	var out := ""
+	for l: Array in [[{}, false], [{"recorded": true}, false], [{"voice": {"stt": true}}, true]]:
+		Store.hello = l[0]
+		hud.radio.listen()
+		if ear.recording != l[1]: out = "after %s the microphone is %s" % [l[0], "open" if ear.recording else "shut"]
+	Store.hello = {"recorded": true}
+	Bus.connected.emit(Store.hello)
+	if ear.recording: out = "it stays open in a recording"
+	Settings.hands_free = false
+	tear_down()
+	return out
+
 func test_the_person_in_front_of_you_still_gets_v() -> String:
 	set_up()
 	look_at_window("ada")

@@ -101,7 +101,7 @@ func playPage(ctx context.Context, o options, out io.Writer) (err error) {
 	if o.fixture != "" {
 		return showInBrowser(ctx, o, out)
 	}
-	socket, err := findSocket(o)
+	socket, err := findOwn(ctx, o, out)
 	if err != nil {
 		return err
 	}

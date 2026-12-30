@@ -20,12 +20,10 @@ const LONGEST_LOG := 11
 const TIPS := [
 	"The castle was here first. The mainframe is grandfathered in.",
 	"If a colleague stands up and waves, it is never good news and always your turn.",
-	"Hold {talk} and speak. They have heard worse prompts.",
 	"The crowbar is for crates. Human Resources reads the logs.",
 	"A brass drone is a subagent. Do not feed it. Do not name it.",
 	"Relay Room 4 is not on this drawing. Neither is what lives in it.",
 	"A red light over a desk means an error. Smoke means the same error, again.",
-	"Every phone call you overhear is real mail. Knock before you listen.",
 	"{directory} opens the directory. It is faster than the stairs and less good for you.",
 	"{call_manager} calls the office from anywhere. The office knows. The office always knows.",
 	"The lift was inspected in 1994. The inspector is still very proud of it.",
@@ -35,6 +33,9 @@ const TIPS := [
 	"Approving things in a hurry is how the west wing got its hole.",
 	"Closing the game does not send anyone home.",
 ]
+## What is only true of a TUIOS of one's own, and of a recorded evening.
+const LIVE_TIPS := ["Hold {talk} and speak. They have heard worse prompts.", "Every phone call you overhear is real mail. Knock before you listen."]
+const TAPE_TIPS := ["This evening is recorded. Everybody here has said it all before, and still means it.", "Press {type} and write to somebody. They are on tape, but they are polite about it."]
 
 var level: Level
 
@@ -123,7 +124,7 @@ func _process(delta: float) -> void:
 	_tip_time += delta
 	if _tip_time > 6.0:
 		_tip_time = 0.0
-		_tip = (_tip + 1) % TIPS.size()
+		_tip += 1
 	var speed := _total / SECONDS
 	if _closing >= 0.0:
 		speed = maxf(_total, 1.0) / 0.9
@@ -430,7 +431,7 @@ func _draw_frame() -> void:
 	c.draw_line(b.position + Vector2(0, 50), b.position + Vector2(380, 50), Color(LINE, 0.4), 1.0)
 	for x: float in [140.0, 262.0]:
 		c.draw_line(b.position + Vector2(x, 50), b.position + Vector2(x, 92), Color(LINE, 0.4), 1.0)
-	c.draw_string(Glass.wide(Glass.RAJ_BOLD, 2), b.position + Vector2(14, 34), "THE MULTIPLEX, AS RUNNING", Glass.LEFT, -1, 24, LINE)
+	c.draw_string(Glass.wide(Glass.RAJ_BOLD, 2), b.position + Vector2(14, 34), "THE MULTIPLEX, AS RECORDED" if Store.is_recorded() else "THE MULTIPLEX, AS RUNNING", Glass.LEFT, -1, 24, LINE)
 	var sheet := [["SHEET", "1 OF 1"], ["REVISION", str(int(Store.world.get("rev", 0)))], ["SCALE", "NOT TO"]]
 	for i in 3:
 		var x: float = b.position.x + [14.0, 152.0, 274.0][i]
@@ -446,14 +447,16 @@ func _draw_frame() -> void:
 	c.draw_string(Glass.RAJ_BOLD, o + north * 48 + Vector2(-8, 8), "N", Glass.CENTER, 16, 20, LINE)
 
 func _tip_text() -> String:
-	return TIPS[_tip].format({"talk": Settings.key_name("talk"), "directory": Settings.key_word("directory"), "call_manager": Settings.key_name("call_manager")})
+	var all := TIPS + (TAPE_TIPS if Store.is_recorded() else LIVE_TIPS)
+	return str(all[_tip % all.size()]).format({"type": Settings.key_name("type"), "talk": Settings.key_name("talk"), "directory": Settings.key_word("directory"), "call_manager": Settings.key_name("call_manager")})
 
 func _draw_words() -> void:
 	var c := _wet
 	var x := 66.0
 	Glass.mark(c, Vector2(x + 34, 104), 34, Palette.ORANGE)
 	Glass.text(c, Glass.wide(Glass.RAJ_BOLD, 4), Vector2(x + 84, 112), "QUARTER-LIFE", 46, Color("#FFF1DE"))
-	Glass.text(c, Glass.RAJ, Vector2(x + 86, 138), "Building the keep from your sessions", 21, Color(LINE, 0.85))
+	var from := "" if Store.hello.is_empty() else (" from a recorded evening" if Store.is_recorded() else " from your sessions")
+	Glass.text(c, Glass.RAJ, Vector2(x + 86, 138), "Building the keep" + from, 21, Color(LINE, 0.85))
 	var y := 230.0
 	Glass.text(c, Glass.wide(Glass.RAJ_BOLD, 3), Vector2(x, y), "WORK LOG", 19, Color(LINE, 0.7))
 	c.draw_line(Vector2(x, y + 10), Vector2(x + 360, y + 10), Color(LINE, 0.35), 1.0)

@@ -79,8 +79,8 @@ func _input(e: InputEvent) -> void:
 		_stop_waiting()
 		_said.text = "It stays as it is."
 		return
-	if code == 0:
-		return
+	if code == 0 or action in Settings.CHORDS and code in [KEY_CTRL, KEY_META]:
+		return       # Control or Command goes down first and is there in any case. The key comes after it.
 	var loser := Settings.bind(action, slot, code)
 	_stop_waiting()
 	_label_all()
@@ -88,10 +88,10 @@ func _input(e: InputEvent) -> void:
 		_said.text = "That key always opens the menu."
 		Sfx.play("ui_deny")
 	elif loser != "":
-		_said.text = "%s now belongs to “%s”. “%s” lost it%s." % [Settings.key_label(code), words_for(action), words_for(loser), "" if not Settings.keys_of(loser).is_empty() else " and has no key now"]
+		_said.text = "%s now belongs to “%s”. “%s” lost it%s." % [Settings.key_label(code, action), words_for(action), words_for(loser), "" if not Settings.keys_of(loser).is_empty() else " and has no key now"]
 		Sfx.play("ui_send")
 	else:
-		_said.text = "%s it is, for “%s”." % [Settings.key_label(code), words_for(action)]
+		_said.text = "%s it is, for “%s”." % [Settings.key_label(code, action), words_for(action)]
 		Sfx.play("ui_send")
 
 static func words_for(action: String) -> String:

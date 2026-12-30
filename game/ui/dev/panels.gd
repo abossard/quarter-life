@@ -51,14 +51,18 @@ func shots() -> Array[Dictionary]:
 	list.append({"name": "welcome", "settle": 20, "do": func() -> void:
 		_reset()
 		hud.welcome.open()
+		hud.errands._rows.clear()
+		hud.target = {"kind": ""}
 		hud.welcome.tick("walk")
+		for m in 4:
+			Bus.mail_received.emit(_fixture("mail"))
 		Bus.subtitle.emit("Odile Marchetti", "Good evening, and welcome. I run this place, as far as it lets itself be run.", 60.0, Palette.TORCH)})
 	list.append({"name": "held", "settle": 40, "do": func() -> void:
 		_reset()
 		Store.sessions["s-api"]["windows"][0]["hold"] = {"by": "w-reviewer", "reason": "a deploy is running", "until": 0}
 		hud.open_terminal("w-builder")})
 	for s: Dictionary in super():
-		if s["name"] in ["typing", "answer", "prompt", "question", "risk", "always", "not_whole", "overtaken", "prompt_long", "prompt_read", "terminal", "directory", "title_menu"]:
+		if s["name"] in ["typing", "unheard", "answer", "prompt", "question", "risk", "always", "not_whole", "overtaken", "prompt_long", "prompt_read", "terminal", "directory", "title_menu"]:
 			list.append(s)
 	list.append({"name": "loading", "do": _loading.bind(0.86, 0.71)})
 	for s in list:

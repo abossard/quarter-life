@@ -120,7 +120,7 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.URL.Path == "/bridge.json" && live:
 		if only(w, r, http.MethodGet, http.MethodHead) {
-			answer(w, http.StatusOK, map[string]string{"bridge": hub.Version})
+			answer(w, http.StatusOK, map[string]any{"bridge": hub.Version, "demo": s.o.Hub.Demo})
 		}
 	case r.URL.Path == "/enter" && live:
 		s.enter(w, r)

@@ -1,5 +1,7 @@
 extends Node
 ## Records the microphone while a key is held and gives 16 kHz, 16-bit, mono pieces of it.
+##
+## In a browser the page has to know when somebody listens, and it knows why nothing is heard: `Ear` in web/play.js.
 
 signal chunk(pcm16k: PackedByteArray)
 
@@ -8,12 +10,17 @@ const TAPS := 24          ## taps of the low-pass on each side of an output samp
 const PHASES := 32
 const HISTORY := 160      ## bars in the waveform
 const BAR := 0.03         ## seconds in a bar
+const PATIENCE := 1.5     ## seconds until a silent microphone is reported
+const OPENING := 8.0      ## the same for a browser that is still busy opening it: it begins anew with each key
+const TAP := 1.0          ## a key that was down for longer was no tap, even if nothing was heard
 
 var recording := false
 var seconds := 0.0        ## of sound that arrived
 var level := 0.0          ## 0 to 1, falls slowly; for the meter
 var bars := PackedFloat32Array()
 var heard := false        ## something louder than digital silence came in
+
+static var _listening: Array[Node] = []   ## all recorders that are on now
 
 var _player: AudioStreamPlayer
 var _capture: AudioEffectCapture
@@ -23,12 +30,18 @@ var _at := 0.0            ## place of the next output sample in _tail
 var _kernel: Array[PackedFloat32Array] = []
 var _bar_peak := 0.0
 var _bar_time := 0.0
+var _begun := 0           ## in milliseconds of the real clock
 
 func _ready() -> void:
 	bars.resize(HISTORY)
 
+func _exit_tree() -> void:
+	stop()
+
 ## Opens the microphone. Returns "" or why it cannot.
 func start() -> String:
+	if Store.is_recorded():
+		return "Nobody in a recording can hear you."     # so nobody is asked for a microphone either
 	if not ProjectSettings.get_setting("audio/driver/enable_input", false):
 		return "Sound input is switched off in this build."
 	if AudioServer.get_input_device_list().is_empty():
@@ -43,8 +56,51 @@ func start() -> String:
 		_player.stream = AudioStreamMicrophone.new()
 		_player.bus = &"Mic"
 		add_child(_player)
+	_tell_page(true)
 	_player.play()
 	return ""
+
+## What is the matter with the microphone, in words for the person. "" when nobody knows of anything.
+func trouble() -> String:
+	return why_not(_ear_state())
+
+## The browser's question whether we may listen is on the screen.
+func is_asked_about() -> bool:
+	return _ear_state() == "asking"
+
+## Nothing has arrived for so long that nobody should wait for it any more.
+func is_too_late(after: float) -> bool:
+	return after > (OPENING if _ear_state() == "opening" else PATIENCE) or trouble() != "" and not is_asked_about()
+
+## Why nothing has arrived, `after` so many seconds with the key down. "" when that was only a tap. The clock of the game goes slow where
+## pictures are rare, so the real one counts, too.
+func why_nothing(after: float) -> String:
+	var why := trouble()
+	if why == "" and maxf(after, (Time.get_ticks_msec() - _begun) / 1000.0) > TAP:
+		why = "The microphone gives no sound. Is it plugged in, and allowed for this app?" if _ear_state() != "opening" else "The microphone is not open yet. Give it a little longer."
+	return why
+
+static func why_not(ear: String) -> String:
+	return {"asking": "Your browser asks if I may listen. Allow it, then speak again.",
+		"refused": "Your browser does not let me listen. You can allow it beside the address.",
+		"none": "I find no microphone.",
+		"broken": "The microphone does not open. Does another program use it?"}.get(ear, "")
+
+## The object of the page, null everywhere else.
+static func _ear() -> Variant:
+	return JavaScriptBridge.get_interface("Ear") if Settings.web else null
+
+func _ear_state() -> String:
+	var ear: Variant = _ear()
+	return str(ear.state) if ear != null else ""
+
+func _tell_page(on: bool) -> void:
+	_listening.erase(self)
+	if on:
+		_listening.append(self)
+	var ear: Variant = _ear()
+	if ear != null:
+		ear.listen(not _listening.is_empty())
 
 func stop() -> void:
 	if not recording:
@@ -54,10 +110,12 @@ func stop() -> void:
 	level = 0.0
 	if _player:
 		_player.stop()
+	_tell_page(false)
 
 ## Resets the counters. start() calls it; a test calls it and then feed().
 func begin(input_rate: float) -> void:
 	recording = true
+	_begun = Time.get_ticks_msec()
 	seconds = 0.0
 	level = 0.0
 	heard = false
@@ -80,8 +138,12 @@ func _drain() -> void:
 	if _capture == null:
 		return
 	var n := _capture.get_frames_available()
-	if n > 0:
-		feed(_capture.get_buffer(n))
+	if n == 0:
+		return
+	var frames := _capture.get_buffer(n)
+	# While a browser still asks or opens, that is the silence of the engine, and no sound of a microphone.
+	if _ear_state() in ["", "on"]:
+		feed(frames)
 
 ## Takes stereo frames at the input rate and emits what is ready at 16 kHz.
 func feed(frames: PackedVector2Array) -> void:

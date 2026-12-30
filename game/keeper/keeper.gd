@@ -251,7 +251,7 @@ func _process(delta: float) -> void:
 		_ask()
 
 func _is_free() -> bool:
-	return hud != null and hud.mode == "play" and not hud.welcome.is_open() and not director.talk.has("manager")
+	return hud != null and hud.mode == "play" and hud.welcome.is_over() and not director.talk.has("manager")
 
 ## Whoever comes in is seen: eyes and shoulders first, and a nod.
 func _look_up() -> void:

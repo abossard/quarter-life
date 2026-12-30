@@ -33,7 +33,7 @@ func play(ctx context.Context, o options, out io.Writer) error {
 	if o.fixture != "" {
 		return playFixture(ctx, o, out)
 	}
-	socket, err := findSocket(o)
+	socket, err := findOwn(ctx, o, out)
 	if err != nil {
 		return err
 	}
@@ -77,7 +77,7 @@ func playDemo(ctx context.Context, o options, out io.Writer) error {
 }
 
 func bridgeOnly(ctx context.Context, o options, out io.Writer) error {
-	socket, err := findSocket(o)
+	socket, err := findOwn(ctx, o, out)
 	if err != nil {
 		return err
 	}
@@ -93,11 +93,39 @@ func findSocket(o options) (string, error) {
 	}
 	socket, err := tuios.FindSocket()
 	if errors.Is(err, tuios.ErrNoDaemon) {
-		return "", fmt.Errorf("no TUIOS is running (nothing listens at %s).\n"+
-			"Start tuios first and then quarterlife next to it.\n"+
-			"To look around without one, run: quarterlife demo", socket)
+		next := "Start tuios first, and then " + me + " in another, ordinary terminal window.\nTo look around with a made-up crew instead, run: " + me + " demo"
+		if _, err := exec.LookPath("tuios"); err != nil {
+			next = "The program tuios was not found either.\n" + demo.GetTuios
+		}
+		return "", fmt.Errorf("%w (nothing listens at %s).\n%s", errNotRunning, socket, next)
 	}
 	return socket, err
+}
+
+// errNotRunning means that the person has not started TUIOS yet.
+var errNotRunning = errors.New("no TUIOS is running")
+
+// findOwn finds the person's own TUIOS. Whoever sits in one of its panes should know what will not work before the long first start.
+func findOwn(ctx context.Context, o options, out io.Writer) (string, error) {
+	socket, err := findSocket(o)
+	if err != nil {
+		return "", err
+	}
+	switch human, err := tuios.Human(ctx, socket); {
+	case ctx.Err() != nil:
+		return "", ctx.Err()
+	case err != nil:
+		fmt.Fprintf(out, "TUIOS does not answer at %s: %v\nThe keep stays empty until it does.\n", socket, err)
+	case !human:
+		fmt.Fprintf(out, "%s\n%s\n", inAPane, elsewhere())
+	}
+	return socket, nil
+}
+
+const inAPane = "TUIOS does not take this terminal for you, most likely because it is a pane of TUIOS."
+
+func elsewhere() string {
+	return "You can walk around and talk, but not approve anything. For that, start " + me + " in an ordinary terminal window."
 }
 
 // bridge is everything between the daemon and the game.
@@ -168,8 +196,10 @@ func startBridge(ctx context.Context, o options, out io.Writer, socket string, s
 // openManager puts the manager in their office. Without one, everybody goes by the name that TUIOS has.
 func openManager(ctx context.Context, out io.Writer, live *world.Live, o manager.Options) *manager.Manager {
 	o.Daemon, o.Emit, o.Renamed = live, live.Tell, live.Renamed
-	if o.NoHire == "" && !tuios.Human(ctx, o.DaemonKey) {
-		o.NoHire = "Quarter-Life runs inside a TUIOS pane, and from there it hires nobody. Start it from a terminal of its own."
+	if o.NoHire == "" {
+		if human, _ := tuios.Human(ctx, o.DaemonKey); !human {
+			o.NoHire = "Quarter-Life runs inside a TUIOS pane, and from there it hires nobody. Start it from a terminal of its own."
+		}
 	}
 	m, err := manager.Open(ctx, o)
 	if err != nil {
@@ -322,7 +352,7 @@ func checkDisplay() error {
 		return nil
 	}
 	return errors.New("there is no display here (DISPLAY and WAYLAND_DISPLAY are not set).\n" +
-		"Run quarterlife on the desktop of this machine, or run only the bridge with: quarterlife bridge")
+		"Run it on the desktop of this machine, or run only the bridge with: " + me + " bridge")
 }
 
 // launch runs the game. token is asked for every start, because each token opens one connection.
@@ -341,7 +371,7 @@ func launch(ctx context.Context, o options, out io.Writer, l engine.Launch, toke
 		}
 	} else if since, ok := engine.WasBlind(); ok && !l.Plain {
 		l.Plain = true
-		fmt.Fprintf(out, "Plainer graphics, because the graphics card stopped drawing on %s. To try again: quarterlife --graphics full\n", since)
+		fmt.Fprintf(out, "Plainer graphics, because the graphics card stopped drawing on %s. To try again: %s --graphics full\n", since, me)
 	}
 	fmt.Fprintln(out, "Lowering the drawbridge.")
 	started := time.Now()
@@ -353,7 +383,7 @@ func launch(ctx context.Context, o options, out io.Writer, l engine.Launch, toke
 	err = l.RunSeeing(ctx)
 	if errors.Is(err, engine.ErrBlind) && !l.Plain && ctx.Err() == nil {
 		fmt.Fprintln(out, "The graphics card stopped drawing. The castle opens again with plainer graphics, now and the next times.\n"+
-			"To try the full ones again: quarterlife --graphics full")
+			"To try the full ones again: "+me+" --graphics full")
 		if err := engine.SetBlind(true); err != nil {
 			fmt.Fprintln(out, "This could not be noted for the next time:", err)
 		}

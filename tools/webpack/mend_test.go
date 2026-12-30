@@ -30,6 +30,24 @@ for (let i = 0; i < 9; i++) p.process([[]], [], { id: [9], scale: [1] });
 is('letters without a sound', sent.length, 1);
 `
 
+// A microphone that comes after the key went up, or twice, is closed at once.
+const late = `
+const js = require('fs').readFileSync(process.argv[2], 'utf8'), cut = (from, to) => { const a = js.indexOf(from); return js.slice(a, js.indexOf(to, a)); };
+const waiting = [], open = new Set();
+Object.defineProperty(globalThis, 'navigator', { value: { mediaDevices: { getUserMedia: () => new Promise(done => waiting.push(done)) } } });
+const hand = async () => { const track = { stop: () => open.delete(track) }; open.add(track); waiting.shift()({ getTracks: () => [track] }); await null; await null; };
+const GodotRuntime = { error: (...e) => { throw e; } };
+const GodotAudio = { driver: { get_node: () => 0 }, ctx: { createMediaStreamSource: stream => ({ mediaStream: stream, connect() {}, disconnect() {} }) } };
+eval('GodotAudio.create_input = ' + cut('function(callback){if(GodotAudio.input)', ',close_async:'));
+const { start, stop } = eval('(() => {' + cut('function _godot_audio_input_start', 'function _godot_audio_is_available') + 'return { start: _godot_audio_input_start, stop: _godot_audio_input_stop }; })()');
+const is = (what, n) => { if (open.size !== n) { console.log(what + ': ' + open.size + ' open'); process.exit(1); } };
+(async () => {
+  start(); await hand(); is('while the key is down', 1); stop(); is('afterwards', 0);
+  start(); stop(); await hand(); is('too late', 0);
+  start(); stop(); start(); await hand(); await hand(); is('two at once', 1); stop(); is('at the end', 0);
+})();
+`
+
 func TestMends(t *testing.T) {
 	cache, err := engine.CacheDir()
 	if err != nil {
@@ -68,11 +86,13 @@ func TestMends(t *testing.T) {
 	if out, err := exec.Command(node, "--check", filepath.Join(dir, "engine.js")).CombinedOutput(); err != nil {
 		t.Errorf("%v\n%s", err, out)
 	}
-	test := filepath.Join(dir, "listen.js")
-	if err := os.WriteFile(test, []byte(listen), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if out, err := exec.Command(node, test, filepath.Join(dir, "index.audio.position.worklet.js")).CombinedOutput(); err != nil {
-		t.Errorf("%v\n%s", err, out)
+	for name, one := range map[string][2]string{"listen.js": {listen, "index.audio.position.worklet.js"}, "late.js": {late, "engine.js"}} {
+		test := filepath.Join(dir, name)
+		if err := os.WriteFile(test, []byte(one[0]), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := exec.Command(node, test, filepath.Join(dir, one[1])).CombinedOutput(); err != nil {
+			t.Errorf("%s: %v\n%s", name, err, out)
+		}
 	}
 }

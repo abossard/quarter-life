@@ -1,6 +1,6 @@
 extends Node3D
 ## A small dark room with a few people from the fixture, to look at every screen of the UI in front of real things.
-## tools/shot.sh res://ui/dev/stage.gd OUT [--only=focus,prompt] [--fine=1]
+## tools/shot.sh res://ui/dev/stage.gd OUT [--only=focus,prompt] [--fine=1] [--recorded=1: as in the demo of the browser]
 
 const FIXTURE := "res://dev/fixtures/keep.json"
 const DESKS := {"w-builder": Vector3(-2.6, 0, -3.4), "w-deploy": Vector3(0.6, 0, -5.4), "w-reviewer": Vector3(3.9, 0, -4.2), "w-tests": Vector3(-5.0, 0, -7.2)}
@@ -26,6 +26,8 @@ func _ready() -> void:
 	add_child(level)
 	_build_room()
 	Net.start_fixture(FIXTURE)
+	if Net.user_arg("recorded") == "":
+		Store.hello.merge({"recorded": false, "voice": {"tts": true, "stt": true}}, true)     # as with a bridge
 	for w: String in DESKS:
 		_desk(w, DESKS[w])
 	add_child(player)
@@ -324,6 +326,10 @@ func shots() -> Array[Dictionary]:
 			_reset()
 			_look_at_person("w-reviewer")
 			hud.talk.begin_typing("w-reviewer", "Please look at client.go again.\nThe cap is in, and there is a test for it now.")},
+		{"name": "unheard", "do": func() -> void:
+			_reset()
+			_look_at_person("w-reviewer")
+			hud.talk.write_instead("w-reviewer")},
 		{"name": "refused", "do": func() -> void:
 			_reset()
 			_look_at_person("w-reviewer")

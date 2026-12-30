@@ -4,25 +4,88 @@
   const say = text => { $('note').textContent = text; };
   const store = { get: () => { try { return sessionStorage.getItem('ql-token'); } catch { return null; } },
     set: t => { try { sessionStorage.setItem('ql-token', t); } catch { /* A reload will ask for a new address. */ } } };
-  let pack, live = false, token = '';
+  let pack, live = false, demo = false, token = '';
 
   // Somebody lives behind the page only if the bridge itself serves it. A static host has no such file, or answers with a page.
   const askBridge = async () => {
-    try { const r = await fetch('bridge.json', { cache: 'no-store' }); return r.ok && typeof (await r.json()).bridge === 'string'; } catch { return false; }
+    try {
+      const r = await fetch('bridge.json', { cache: 'no-store' }), there = r.ok && await r.json();
+      live = typeof there.bridge === 'string'; demo = live && there.demo === true;
+    } catch { /* nobody */ }
   };
 
   // The address carried a key that works once. It leaves the address before anything else happens.
   const key = location.hash.slice(1);
   if (key) history.replaceState(null, '', location.pathname);
 
+  // Every load of the page trades what it has, the key or the token of the load before, for a token of its own. Says why not, or nothing.
   const enterBridge = async () => {
-    if (key) {
-      const r = await fetch('enter', { method: 'POST', body: key, headers: { 'Content-Type': 'text/plain' } });
-      if (r.ok) { token = (await r.json()).token; store.set(token); return true; }
-    }
-    token = store.get() || '';
-    return token !== '';
+    let no = 'This address was used already, or it is too old. Press Enter in the terminal where quarterlife runs, and open the new one.';
+    const mine = key || store.get();
+    if (!mine) return no;
+    try {
+      const r = await fetch('enter', { method: 'POST', body: mine, headers: { 'Content-Type': 'text/plain' } }), got = await r.json();
+      if (r.ok) { token = got.token; store.set(token); return ''; }
+      store.set(''); no = got.message || no;
+    } catch { /* then the sentence above helps, too */ }
+    return no;
   };
+
+  // --- the microphone ---
+
+  // Stands between the engine and the browser's microphone. The engine can only close one that it has, but the browser first asks the person, and
+  // their yes may come long after the key is up. So the game says when it listens, and nothing is open without that.
+  const Ear = window.Ear = { state: '', wanted: false, tracks: [],
+    listen: on => { Ear.wanted = on; if (!on) { Ear.tracks.splice(0).forEach(t => t.stop()); if (Ear.state === 'on') Ear.state = ''; } } };
+  {
+    const media = navigator.mediaDevices, open = media?.getUserMedia?.bind(media);
+    if (!open) Ear.state = 'none';
+    else {
+      let asked = null, last = 0;
+      const ask = how => {
+        Ear.state = 'opening';
+        // Whether there is a question at all the browser says itself. One that does not say it gets a moment. The question takes the
+        // keyboard from the page, and that may come first: before the game hears of it, it has to know why.
+        const question = () => { if (Ear.state === 'opening') Ear.state = 'asking'; };
+        const late = setTimeout(question, 700);
+        const known = () => { clearTimeout(late); window.removeEventListener('blur', question, { capture: true }); };
+        window.addEventListener('blur', question, { capture: true });
+        navigator.permissions?.query({ name: 'microphone' }).then(p => { known(); if (p.state === 'prompt') question(); }, () => {});
+        asked = open(how);
+        const over = () => { asked = null; known(); };
+        asked.then(over, over);
+        return asked;
+      };
+      media.getUserMedia = how => {
+        const mine = ++last;
+        // Whoever nobody listens for any more gets no answer, and tries again with the next key.
+        return new Promise((give, refuse) => (asked || ask(how)).then(stream => {
+          if (mine !== last) return;
+          Ear.state = 'on'; Ear.tracks = stream.getTracks();
+          if (Ear.wanted) give(stream); else Ear.listen(false);
+        }, e => {
+          if (mine === last) Ear.state = { NotAllowedError: 'refused', NotFoundError: 'none' }[e.name] || 'broken';
+          refuse(e);
+        }));
+      };
+    }
+  }
+
+  // --- a held key ---
+
+  // A key that repeats makes Chrome put pictures before everything else. On a slow computer nothing else would have its turn until the key is
+  // up, not even the microphone that this key asks for. So the next picture is then asked for behind the work that waits already.
+  {
+    const ask = window.requestAnimationFrame?.bind(window), turn = new MessageChannel(), waiting = [];
+    let repeated = -Infinity;
+    window.addEventListener('keydown', e => { if (e.repeat) repeated = performance.now(); }, { capture: true });
+    turn.port1.onmessage = () => waiting.splice(0).forEach(draw => ask(draw));
+    window.requestAnimationFrame = draw => {
+      if (performance.now() - repeated > 1000) return ask(draw);
+      waiting.push(draw); turn.port2.postMessage(0);
+      return 0;
+    };
+  }
 
   const missing = () => {
     const g = document.createElement('canvas').getContext('webgl2');
@@ -130,11 +193,16 @@
     }
   };
 
+  // The engine starts only once in a page, so coming in again takes a new one. The mark has that open the gate by itself.
+  const again = { come: () => { try { sessionStorage.setItem('again', 'yes'); } catch { /* then it takes one more click */ } location.reload(); },
+    asked: () => { try { const yes = sessionStorage.getItem('again') === 'yes'; sessionStorage.removeItem('again'); return yes; } catch { return false; } } };
+
   const left = () => {
+    Ear.listen(false);           // the engine leaves it open
     $('gate').hidden = false; $('gate').classList.remove('gone');
     $('work').hidden = true; $('doors').hidden = false; $('tour').hidden = true;
-    $('enter').textContent = 'Come in again'; $('enter').onclick = () => location.reload();
-    say(live ? 'Your agents stay. They work on in TUIOS.' : 'The evening goes on without you.');
+    $('enter').textContent = 'Come in again'; $('enter').onclick = again.come;
+    say(demo ? 'The crew works on until you press Ctrl+C in the terminal.' : live ? 'Your agents stay. They work on in TUIOS.' : 'The evening begins again when you come back.');
   };
 
   // Once the graphics card has given up, the next visit in this tab asks less of it.
@@ -152,19 +220,19 @@
   });
 
   const main = async () => {
-    live = await askBridge();
-    $('home').hidden = live;   // who runs it has it
+    const back = again.asked();
+    await askBridge();
+    $('home').hidden = $('write').hidden = live;   // who runs it has it
+    $('talk').hidden = !live;                      // nobody in a recording hears
     const lack = missing();
     if (lack) { $('doors').hidden = $('keys').hidden = true; say(lack); return; }
     try { pack = await (await fetch('pack.json', { cache: 'no-cache' })).json(); } catch { $('doors').hidden = true; say('The castle is not here: pack.json is missing.'); return; }
-    if (live && !await enterBridge()) {
-      $('doors').hidden = true;
-      say('This address was used already, or it is too old. Press Enter in the terminal where quarterlife runs, and open the new one.');
-      return;
-    }
-    say(live ? 'This is your own TUIOS, live.' : `A recorded evening with made-up sessions. The first visit loads ${mb(total())} MB.`);
+    const no = live ? await enterBridge() : '';
+    if (no) { $('doors').hidden = true; say(no); return; }
+    say(demo ? 'The demo: a made-up crew in a TUIOS of its own. Nothing of yours is touched.' : live ? 'This is your own TUIOS, live.' : `A recorded evening with made-up sessions. The first visit loads ${mb(total())} MB.`);
     $('enter').onclick = () => start([]);
     $('tour').onclick = () => start(['--autoplay=tour']);
+    if (back) start([]);
   };
   main();
 }

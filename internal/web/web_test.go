@@ -377,9 +377,12 @@ func TestEveryAnswerIsProtected(t *testing.T) {
 
 func TestBridgeJSON(t *testing.T) {
 	r := newRig(t, nil)
-	if a := r.ask("GET", "/bridge.json", ""); a.status != http.StatusOK || strings.TrimSpace(a.body) != `{"bridge":"`+hub.Version+`"}` ||
-		a.head.Get("Cache-Control") != "no-store" || a.head.Get("Content-Type") != "application/json" {
-		t.Errorf("%d %v %s", a.status, a.head, a.body)
+	for _, demo := range []bool{false, true} {
+		r.server.o.Hub.Demo = demo
+		if a := r.ask("GET", "/bridge.json", ""); a.status != http.StatusOK || strings.TrimSpace(a.body) != fmt.Sprintf(`{"bridge":%q,"demo":%t}`, hub.Version, demo) ||
+			a.head.Get("Cache-Control") != "no-store" || a.head.Get("Content-Type") != "application/json" {
+			t.Errorf("%d %v %s", a.status, a.head, a.body)
+		}
 	}
 	if a := r.ask("POST", "/bridge.json", "x"); a.status != http.StatusMethodNotAllowed {
 		t.Errorf("POST: %d", a.status)

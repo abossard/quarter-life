@@ -153,7 +153,7 @@ func _person(window: String, agent: Dictionary, state: String) -> Array[Dictiona
 		var with := PackedStringArray([str(agent.get("harness_label", agent.get("harness", ""))), str(agent.get("model", "")), _bay(Store.window(window))])
 		out.append(_row(5, 25, _line_row.bind("  ·  ".join(Array(with).filter(func(s: String) -> bool: return s != "")), Glass.DIM)))
 	if state == "asleep":
-		out.append(_row(8, 27, _line_row.bind("Asleep. Speak, and %s up." % ("they wake" if Words.possessive(agent) == "their" else {"her": "she wakes", "his": "he wakes"}[Words.possessive(agent)]), Glass.ASLEEP)))
+		out.append(_row(8, 27, _line_row.bind("Asleep. %s, and %s up." % ["Write" if Store.is_recorded() else "Speak", "they wake" if Words.possessive(agent) == "their" else {"her": "she wakes", "his": "he wakes"}[Words.possessive(agent)]], Glass.ASLEEP)))
 	out.append(_row(3, 14, _rule_row))
 	var prompt: Dictionary = Store.prompts.get(window, {})
 	var now := Glass.one_line(str(agent.get("now", "")))
@@ -304,6 +304,8 @@ func _counts_row(at: Vector2, inner: float, a: float, agent: Dictionary) -> void
 func _office_line(m: Dictionary) -> String:
 	if m.get("mode", "") != "agent":
 		return "Built in  ·  costs nothing, uses no AI"
+	if Store.is_recorded():
+		return "Recorded, like everybody here"
 	return "%s  ·  uses your own account" % str(m.get("harness_label", m.get("harness", "an agent")))
 
 func _bay(w: Dictionary) -> String:

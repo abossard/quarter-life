@@ -20,6 +20,10 @@ func _process(delta: float) -> void:
 func now_ms() -> float:
 	return film_ms if film_ms > 0.0 else Time.get_unix_time_from_system() * 1000.0 + clock_offset
 
+## The world comes from a recording: no TUIOS, no agents, and nobody who hears.
+func is_recorded() -> bool:
+	return hello.get("recorded", false)
+
 func session(id: String) -> Dictionary:
 	return sessions.get(id, {})
 
