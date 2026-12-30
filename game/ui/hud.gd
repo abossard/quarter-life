@@ -314,6 +314,7 @@ func shows_card() -> bool:
 
 func _enter(m: String) -> void:
 	mode = m
+	radio.detector.mute(true)     # now, and not with the next picture: the key that opened this also hands over what was heard until now
 	if player:
 		player.hold(&"ui", true)
 	_stop_interrupt()

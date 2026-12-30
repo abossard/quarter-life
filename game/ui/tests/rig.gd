@@ -34,6 +34,7 @@ class FakeRecorder extends "res://player/voice_recorder.gd":
 	var ear := ""                ## what a browser says of it
 	func _ear_state() -> String: return ear
 	func start() -> String:
+		_share()
 		if why == "":
 			begin(48000.0)
 		return why

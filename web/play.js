@@ -62,6 +62,8 @@
         return new Promise((give, refuse) => (asked || ask(how)).then(stream => {
           if (mine !== last) return;
           Ear.state = 'on'; Ear.tracks = stream.getTracks();
+          // Pulled out, or no longer allowed. What we stop ourselves does not say this.
+          Ear.tracks.forEach(t => t.addEventListener('ended', () => { if (Ear.tracks.includes(t)) Ear.state = 'gone'; }));
           if (Ear.wanted) give(stream); else Ear.listen(false);
         }, e => {
           if (mine === last) Ear.state = { NotAllowedError: 'refused', NotFoundError: 'none' }[e.name] || 'broken';

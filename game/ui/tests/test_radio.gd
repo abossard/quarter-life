@@ -1,6 +1,8 @@
 extends "res://ui/tests/rig.gd"
 ## Calling the manager from anywhere, by key, by typing and hands-free.
 
+const Recorder := preload("res://player/voice_recorder.gd")
+
 func _look_at_nobody() -> void:
 	Bus.focus_changed.emit({"kind": "", "window": "", "node": null, "title": "", "actions": []})
 
@@ -135,6 +137,40 @@ func test_hands_free_waits_for_somebody_who_hears() -> String:
 	if ear.recording: out = "it stays open in a recording"
 	Settings.hands_free = false
 	tear_down()
+	return out
+
+## Hands-free gets what came in before the key, and may be sure of a voice in that very moment. But the key is for Ada, and for nobody else.
+func test_who_speaks_while_the_key_goes_down_is_heard_by_one() -> String:
+	set_up()
+	Recorder._switch = func(_on: bool) -> Error: return OK
+	Settings.hands_free = true
+	hud.radio.listen()
+	var ear := hud.radio.detector
+	ear.state = "listening"
+	var voice := AudioStreamPlayer.new()
+	voice.stream = AudioStreamGenerator.new()
+	voice.bus = &"Mic"
+	add_child(voice)
+	voice.play()
+	var into := voice.get_stream_playback() as AudioStreamGeneratorPlayback
+	for i in into.get_frames_available():
+		into.push_frame(Vector2.ONE * sin(i * 0.1) * 0.4)
+	OS.delay_msec(350)       # a slow picture
+	look_at_window("ada")
+	key(KEY_V)
+	hud._process(0.016)
+	var out := "" if net.all("voice_begin") == [["voice_begin", "ada"]] and net.all("voice_end").is_empty() and not hud.radio.is_open() else "it goes to %s, and ends: %s" % [net.all("voice_begin"), net.all("voice_end")]
+	ear.state = "listening"
+	Recorder._share()
+	OS.delay_msec(100)
+	Recorder._share()
+	if ear._rest.is_empty() and ear._kept.is_empty(): out = "nothing came in, so this test says nothing"
+	key(KEY_V, false)
+	voice.free()
+	Settings.hands_free = false
+	tear_down()
+	Recorder._switch = AudioServer.set_input_device_active
+	Recorder._is_open = false
 	return out
 
 func test_the_person_in_front_of_you_still_gets_v() -> String:

@@ -409,7 +409,8 @@ func voice_chunk(pcm16k: PackedByteArray) -> void:
 		_socket.send(MIC_MAGIC.to_ascii_buffer() + pcm16k, WebSocketPeer.WRITE_MODE_BINARY)
 
 func voice_end(req_id: String, action: String) -> void:
-	_recording = ""
+	if req_id == _recording:     # a newer one goes on
+		_recording = ""
 	if _pending.has(req_id):
 		_pending[req_id]["left"] = HEARING
 		if action == "say":

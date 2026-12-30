@@ -140,6 +140,12 @@ func _drive_bridge(bridge: Bridge, net: Node) -> String:
 	_until(net, bridge, func() -> bool: return not bridge.last("voice_end").is_empty())
 	if bridge.sounds.size() != 1 or bridge.sounds[0] != "QLM1".to_ascii_buffer() + PackedByteArray([1, 0, 2, 0]) or bridge.last("voice_begin")["rate"] != 16000.0:
 		return "microphone: %s" % [bridge.sounds]
+	var late: String = net.voice_begin("manager")
+	net.voice_begin("w")
+	net.voice_end(late, "cancel")
+	net.voice_chunk(PackedByteArray([5, 0]))
+	if not _until(net, bridge, func() -> bool: return bridge.sounds.size() == 2):
+		return "the end of an older recording takes the sound of the one that goes on"
 
 	# The manager hears where the person is.
 	Bus.room_entered.emit("s-1")

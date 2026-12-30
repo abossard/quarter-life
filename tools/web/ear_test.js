@@ -15,12 +15,12 @@ const page = permission => {
   vm.runInNewContext(text, { window, navigator, document: thing(), location: { hash: '', pathname: '/' }, history: thing(), sessionStorage: thing(), matchMedia: thing(), Programs: thing(),
     fetch: () => Promise.reject(new Error('no server')), setTimeout, clearTimeout, console, Promise, performance, MessageChannel });
   const got = [];
-  return { ear: window.Ear, got, questions, window, pictures, open: () => tracks.filter(t => t.on).length,
+  return { ear: window.Ear, got, questions, window, pictures, tracks, open: () => tracks.filter(t => t.on).length,
     engine: () => navigator.mediaDevices.getUserMedia({ audio: true }).then(s => got.push(s), e => got.push(e.name)),
     answer: async what => {
       const [yes, no] = questions.shift();
       if (what !== true) no(Object.assign(new Error(what), { name: what }));
-      else { const track = { on: true, stop() { this.on = false; } }; tracks.push(track); yes({ getTracks: () => [track] }); }
+      else { const track = Object.assign(new EventTarget(), { on: true, stop() { this.on = false; } }); tracks.push(track); yes({ getTracks: () => [track] }); }
       await wait(5);
     } };
 };
@@ -31,6 +31,10 @@ const page = permission => {
   p.ear.listen(true); p.engine(); await wait(5); same('allowed long ago, but asking', p.ear.state, 'opening');
   await p.answer(true); same('while the key is down', p.open(), 1); same('for the engine', p.got.length, 1); same('state', p.ear.state, 'on');
   p.ear.listen(false); same('after the key', p.open(), 0); same('state after the key', p.ear.state, '');
+
+  p.ear.listen(true); p.engine(); await p.answer(true); p.tracks[0].dispatchEvent(new Event('ended')); same('the end of an old one', p.ear.state, 'on');
+  p.tracks[1].dispatchEvent(new Event('ended')); same('pulled out', p.ear.state, 'gone');
+  p.ear.listen(true); p.engine(); await p.answer(true); same('after it was pulled out', p.ear.state, 'on');
 
   p = page('prompt');
   p.ear.listen(true); p.engine(); await wait(5); same('the question', p.ear.state, 'asking');

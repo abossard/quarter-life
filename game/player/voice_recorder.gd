@@ -13,6 +13,10 @@ const BAR := 0.03         ## seconds in a bar
 const PATIENCE := 1.5     ## seconds until a silent microphone is reported
 const OPENING := 8.0      ## the same for a browser that is still busy opening it: it begins anew with each key
 const TAP := 1.0          ## a key that was down for longer was no tap, even if nothing was heard
+const DUMB := 0.3         ## seconds of nothing at all, not even noise, after which the microphone is opened anew
+const AGAIN := 3.0        ## seconds until one that did not open is tried once more, for whoever listens without a key
+const SHUT := 0.2         ## seconds that it stays open after the last one who listened
+const OLD := 512          ## frames that are still on their way from the time before it was opened
 
 var recording := false
 var seconds := 0.0        ## of sound that arrived
@@ -23,9 +27,15 @@ var heard := false        ## something louder than digital silence came in
 # There is one microphone in the engine, and one buffer behind it. So all recorders share them: without a key somebody may listen
 # while a key records.
 static var _listening: Array[Node] = []   ## all recorders that are on now
-static var _mic: AudioStreamPlayer
-static var _mic_is_on := false            ## as far as we know
 static var _capture: AudioEffectCapture
+# Brings the sound from the microphone into the buffer. It never stops, also when the microphone is shut: for a player that stops, the
+# engine shuts the microphone some pictures later, and then somebody else may have opened it.
+static var _mic: AudioStreamPlayer
+static var _switch: Callable = AudioServer.set_input_device_active     ## a test puts its own here
+static var _is_open := false              ## the microphone, as far as the engine says
+static var _failed := 0                   ## when it did not open, in milliseconds of the real clock
+static var _old := 0                      ## frames to leave out
+static var _sharing := false              ## a piece goes round
 
 var _in_rate := 48000.0
 var _tail := PackedFloat32Array()
@@ -50,23 +60,16 @@ func start() -> String:
 	if AudioServer.get_input_device_list().is_empty():
 		return "I find no microphone."
 	_open_bus()
-	if AudioServer.get_input_device_list().has(Settings.mic_device) and AudioServer.input_device != Settings.mic_device:
-		AudioServer.input_device = Settings.mic_device
 	_share()        # what came until now belongs to the others
+	if AudioServer.get_input_device_list().has(Settings.mic_device) and AudioServer.input_device != Settings.mic_device:
+		_open(false)
+		AudioServer.input_device = Settings.mic_device
 	begin(AudioServer.get_mix_rate())
 	_listening.erase(self)
 	_listening.append(self)
-	_tell_page()
-	if _mic == null:
-		_mic = AudioStreamPlayer.new()
-		_mic.stream = AudioStreamMicrophone.new()
-		_mic.bus = &"Mic"
-		Sfx.add_child(_mic)     # not here, because somebody else may still listen when we are gone
-	if not _mic.playing:
-		_mic.play()
-	elif not _ear_state() in ["", "on", "opening", "asking"]:
-		AudioServer.set_input_device_active(false)     # a browser that refused is asked once more with each key
-	_mic_is_on = AudioServer.set_input_device_active(true) == OK
+	if not _ear_state() in ["", "on", "opening", "asking"]:
+		_open(false)     # a browser that refused is asked once more with each key, and one whose microphone is gone for a new one
+	_open(true)
 	return ""
 
 ## What is the matter with the microphone, in words for the person. "" when nobody knows of anything.
@@ -103,10 +106,30 @@ func _ear_state() -> String:
 	var ear: Variant = _ear()
 	return str(ear.state) if ear != null else ""
 
-static func _tell_page() -> void:
+static func _open(on: bool) -> void:
 	var ear: Variant = _ear()
 	if ear != null:
-		ear.listen(not _listening.is_empty())
+		ear.listen(on)
+	if on and _mic == null:
+		_mic = AudioStreamPlayer.new()
+		_mic.stream = AudioStreamMicrophone.new()
+		_mic.bus = &"Mic"
+		Sfx.add_child(_mic)     # not here, because somebody else may still listen when we are gone
+	if on and not _mic.playing:
+		_mic.play()
+	var was := _is_open
+	_is_open = _switch.call(on) == OK and on
+	if on and not _is_open:
+		_failed = Time.get_ticks_msec()
+	if _is_open and not was:
+		_capture.clear_buffer()     # one that is shut repeats its last moment for ever
+		_old = OLD
+
+## Not at once. Who lets go too early presses again, and a microphone that is shut before it was quite open stays open on Linux.
+static func _shut_soon() -> void:
+	(Engine.get_main_loop() as SceneTree).create_timer(SHUT).timeout.connect(func() -> void:
+		if _listening.is_empty():
+			_open(false))
 
 func stop() -> void:
 	if not recording:
@@ -115,9 +138,10 @@ func stop() -> void:
 	recording = false
 	level = 0.0
 	_listening.erase(self)
-	if _mic and _listening.is_empty():
-		_mic.stop()
-	_tell_page()
+	if not heard and seconds > DUMB:
+		_open(false)     # pulled out, or allowed only after it was opened. Whoever listens next, or still, gets a new one
+	if _listening.is_empty():
+		_shut_soon()
 
 ## Resets the counters. start() calls it; a test calls it and then feed().
 func begin(input_rate: float) -> void:
@@ -138,22 +162,29 @@ func begin(input_rate: float) -> void:
 
 func _process(delta: float) -> void:
 	if recording:
-		# The engine shuts the microphone some pictures after the last time that it was needed, and then it may be needed again.
-		if _mic_is_on and self in _listening:
-			_mic_is_on = AudioServer.set_input_device_active(true) == OK
+		if not _is_open and self in _listening and Time.get_ticks_msec() > _failed + AGAIN * 1000.0 and trouble() == "":
+			_open(true)
 		_share()
 		level = maxf(level - delta * 1.8, 0.0)
 
-## Everybody who listens gets all that came in, whoever comes first to fetch it.
+## Everybody who listens gets all that came in, whoever comes first to fetch it. Somebody may start or stop because of what they hear.
+## What came in meanwhile waits then, or the others would hear it before this piece.
 static func _share() -> void:
-	var n := _capture.get_frames_available() if _capture else 0
+	var n := _capture.get_frames_available() if _capture and not _sharing else 0
 	if n == 0:
 		return
 	var frames := _capture.get_buffer(n)
-	for r: Node in _listening.duplicate():
-		# While a browser still asks or opens, that is the silence of the engine, and no sound of a microphone.
-		if is_instance_valid(r) and r.recording and r._ear_state() in ["", "on"]:
+	if not _is_open:
+		return
+	frames = frames.slice(mini(_old, n))
+	_old = maxi(_old - n, 0)
+	_sharing = true
+	for r: Variant in _listening.duplicate():     # of no type, because who hears first may free the next one
+		# While a browser still asks or opens, that is the silence of the engine, and no sound of a microphone. After one that is gone the
+		# silence counts: by it hands-free knows that a sentence is over.
+		if is_instance_valid(r) and r.recording and r._ear_state() in ["", "on", "gone"]:
 			r.feed(frames)
+	_sharing = false
 
 ## Takes stereo frames at the input rate and emits what is ready at 16 kHz.
 func feed(frames: PackedVector2Array) -> void:

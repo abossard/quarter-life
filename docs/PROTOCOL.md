@@ -243,8 +243,8 @@ A browser keeps some of what a person does for itself, and the engine does not s
 
 | | |
 |---|---|
-| `Ear.listen(on)` | the game says that it listens now, or that it does not. Without it nothing stays open: a late yes is closed at once and never gets to the engine |
-| `Ear.state` | `''` closed, `opening`, `asking` (the browser's question is on the screen), `on`, `refused`, `none` (there is no microphone), `broken` (there is one, and it does not open) |
+| `Ear.listen(on)` | the game says that it listens now, or that it does not. Without it nothing stays open: a late yes is closed at once and never gets to the engine. All who listen share one microphone, so the game says that it does not when the last of them has stopped for 0.2 seconds |
+| `Ear.state` | `''` closed, `opening`, `asking` (the browser's question is on the screen), `on`, `refused`, `none` (there is no microphone), `broken` (there is one, and it does not open), `gone` (it was pulled out or forbidden while it was on: the engine hears silence, and the next key asks for a new one) |
 
 ### The bridge as a web server
 Only with `--browser`. It listens on `127.0.0.1` alone, and every answer except `/bridge.json`, `/enter` and `/ws` is a file of the pack.
