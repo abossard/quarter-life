@@ -4,7 +4,7 @@ extends Node
 ##   func shots() -> Array[Dictionary]    {name, from: Vector3, look: Vector3, fov, wait: frames, do: Callable}
 ## Without shots() it takes one picture with the scene's own camera, called "shot".
 ## --cost=1 prints what every view costs to draw, --cost=only does that without pictures, --parts=1 what it is made of:
-## see dev/cost.gd. --quality=0|1|2 is LOW, MEDIUM (as usual) or HIGH. --plain=1 counts without a display what the renderer of browsers would get.
+## see dev/cost.gd. --why=1 leaves one thing after the other out of the view and says how long a picture then takes. --quality=0|1|2 is LOW, MEDIUM (as usual) or HIGH. --plain=1 counts without a display what the renderer of browsers would get.
 
 var _args := {}
 var _ear := Ear.new()
@@ -129,6 +129,8 @@ func _run(node: Node) -> bool:
 			print(await ViewCost.row(get_tree(), str(s["name"]), _args["cost"] == "only"))
 			if _args.has("parts"):
 				print(ViewCost.parts(get_tree(), maxi(40, int(_args["parts"]))))
+			if _args.has("why"):
+				await ViewCost.why(get_tree())
 			if _args["cost"] == "only":
 				continue
 		await RenderingServer.frame_post_draw

@@ -154,3 +154,95 @@ static func processing(root: Node) -> int:
 	for n in root.find_children("*", "", true, false):
 		sum += int(n.is_processing() and n.can_process())
 	return sum
+
+# --- what the time goes into --------------------------------------------------------------------------------------------
+
+## Leaves one thing after the other out of the view and prints how long a picture then takes. For the machine with the real graphics card.
+static func why(tree: SceneTree) -> void:
+	var view := tree.root
+	var world := view.find_world_3d()
+	var air := world.environment if world.environment else world.fallback_environment
+	for we: WorldEnvironment in tree.root.find_children("*", "WorldEnvironment", true, false):
+		air = we.environment
+	print("%-22s %8s %8s %8s" % ["WHY without", "ms", "gpu ms", "cpu ms"])
+	await _time(tree, "nothing")
+	await _time(tree, "nothing, again")
+	var hidden := func(title: String, whose: Callable) -> void:
+		var out: Array[Node3D] = []
+		for n: Node in tree.root.find_children("*", "VisualInstance3D", true, false):
+			if (n as Node3D).visible and whose.call(n):
+				out.append(n)
+		for n in out:
+			n.visible = false
+		await _time(tree, "%s (%d)" % [title, out.size()])
+		for n in out:
+			if is_instance_valid(n):
+				n.visible = true
+	await hidden.call("mirrors", func(n: Node) -> bool: return n is ReflectionProbe)
+	await hidden.call("seen through", _is_seen_through)
+	await hidden.call("particles", func(n: Node) -> bool: return n is GPUParticles3D or n is CPUParticles3D)
+	await hidden.call("many at once", func(n: Node) -> bool: return n is MultiMeshInstance3D)
+	await hidden.call("letters", func(n: Node) -> bool: return n is Label3D)
+	await hidden.call("own shaders", func(n: Node) -> bool: return n is MeshInstance3D and _materials(n).any(func(m: Material) -> bool: return m is ShaderMaterial))
+	await hidden.call("lamps under 7.5 m", func(n: Node) -> bool: return n is OmniLight3D and (n as OmniLight3D).omni_range < 7.5)
+	await hidden.call("spots", func(n: Node) -> bool: return n is SpotLight3D)
+	await hidden.call("omnis", func(n: Node) -> bool: return n is OmniLight3D)
+	await hidden.call("lamps", func(n: Node) -> bool: return n is Light3D)
+	await hidden.call("everything", func(n: Node) -> bool: return n is GeometryInstance3D)
+	var shades: Array[Light3D] = []
+	for l: Light3D in tree.root.find_children("*", "Light3D", true, false):
+		if l.shadow_enabled:
+			shades.append(l)
+			l.shadow_enabled = false
+	await _time(tree, "shadows (%d)" % shades.size())
+	for l in shades:
+		l.shadow_enabled = true
+	for what: String in ["ssao_enabled", "ssil_enabled", "volumetric_fog_enabled", "glow_enabled", "adjustment_enabled"]:
+		if air and air.get(what):
+			air.set(what, false)
+			await _time(tree, what.trim_suffix("_enabled"))
+			air.set(what, true)
+	var smooth := view.msaa_3d
+	view.msaa_3d = Viewport.MSAA_DISABLED
+	await _time(tree, "msaa")
+	view.msaa_3d = smooth
+	view.scaling_3d_scale = 0.5
+	await _time(tree, "3 of 4 pixels")
+	view.scaling_3d_scale = 1.0
+	await _time(tree, "nothing, at last")
+
+static func _time(tree: SceneTree, title: String) -> void:
+	var view := tree.root.get_viewport_rid()
+	RenderingServer.viewport_set_measure_render_time(view, true)
+	var all := [PackedFloat32Array(), PackedFloat32Array(), PackedFloat32Array()]
+	for i in 14:
+		var before := Time.get_ticks_usec()
+		await tree.process_frame
+		if i >= 5:      # the first ones still finish what was there before
+			all[0].append((Time.get_ticks_usec() - before) / 1000.0)
+			all[1].append(RenderingServer.viewport_get_measured_render_time_gpu(view))
+			all[2].append(RenderingServer.viewport_get_measured_render_time_cpu(view) + RenderingServer.get_frame_setup_time_cpu())
+	var usual := all.map(func(list: PackedFloat32Array) -> float:
+		list.sort()
+		return list[list.size() >> 1])
+	print("%-22s %8.1f %8.1f %8.1f" % [title, usual[0], usual[1], usual[2]])
+
+static func _materials(g: GeometryInstance3D) -> Array[Material]:
+	var out: Array[Material] = []
+	if g.material_override:
+		return [g.material_override]
+	var mesh: Mesh = (g as MeshInstance3D).mesh if g is MeshInstance3D else (g as MultiMeshInstance3D).multimesh.mesh if g is MultiMeshInstance3D and (g as MultiMeshInstance3D).multimesh else null
+	for i in mesh.get_surface_count() if mesh else 0:
+		var m := (g as MeshInstance3D).get_active_material(i) if g is MeshInstance3D else mesh.surface_get_material(i)
+		if m:
+			out.append(m)
+	return out
+
+static func _is_seen_through(n: Node) -> bool:
+	if n is Label3D or not n is GeometryInstance3D:
+		return false
+	return _materials(n).any(func(m: Material) -> bool:
+		if m is BaseMaterial3D:
+			return (m as BaseMaterial3D).transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or (m as BaseMaterial3D).blend_mode != BaseMaterial3D.BLEND_MODE_MIX
+		var shader := (m as ShaderMaterial).shader if m is ShaderMaterial else null
+		return shader != null and (shader.code.contains("blend_add") or shader.code.contains("ALPHA =")))
