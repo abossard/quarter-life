@@ -90,7 +90,7 @@ sudo apt install git gcc golang-go   # on Ubuntu and Debian. Any Go from 1.21 on
 brew install tuios                   # without Homebrew: https://github.com/Gaurav-Gosain/tuios#installation
 ```
 
-Then go on with `git clone` as above. Windows is prepared but was never tried.
+Then go on with `git clone` as above. The program for Windows is prepared but was never tried.
 
 ### In the browser instead
 
@@ -102,7 +102,8 @@ bin/quarterlife demo --browser  # or without demo, for your own TUIOS
 The castle then opens as a page in your browser, and nobody needs Godot who has a finished pack (`--pack FOLDER`, or a folder `web` beside the program).
 Leave the terminal open: `Ctrl+C` there ends it, closing the tab does not, and `Enter` gives a new address when you closed the tab or want another browser.
 The newest tab plays, an older one steps back. The address works once and only on this computer, so there is no use in sending it to anybody.
-Tried in Chromium on Linux, and the recorded evening also in Chrome on a virtual Mac. Whether Safari and Firefox can do it, and whether macOS opens the page by itself, nobody has seen yet.
+Tried in Chromium and Firefox on Linux, and the recorded evening also in Chrome on virtual Macs and Windows machines, all without a real graphics card. There the castle took two to three minutes to open.
+Whether Safari can do it, how a real microphone does, and whether macOS opens the page by itself, nobody has seen yet.
 
 ## Keys
 

@@ -61,8 +61,9 @@ was drawn, and the visit did not notice. Now a dozen at a time, the last visit o
 **Not proven**, please look at it on the Mac:
 
 - That macOS opens the page by itself. The address goes to `osascript` over stdin, so that nobody sees it in `ps`. If nothing opens, press Enter in the terminal and open the address yourself.
-- Safari: whether it takes `http://127.0.0.1` for safe enough for the microphone, keeps files of 20 MB for a reload, and lets WebAssembly run under our policy. Firefox: the same.
-- Windows, and a Linux inside of Windows.
+- Safari: whether it takes `http://127.0.0.1` for safe enough for the microphone, keeps files of 20 MB for a reload, and lets WebAssembly run under our policy. Firefox 140 does all that on Linux; there its sound and a real microphone are open.
+- The program itself on Windows, and in a Linux inside of Windows. The page was opened there in Chrome, on virtual machines without a graphics card.
+- That holding `V` in the browser with a real microphone brings your words over. Everything up to the browser's question and its answer was seen, but these machines have no microphone.
 - That settings and the permission for the microphone survive a new start of the bridge. The port stays the same for that, and the test sees it do so.
 - On macOS the bridge cannot ask the system who knocks, as it does on Linux. There only the key keeps other users out. That is enough as long as it is on no command line.
 
