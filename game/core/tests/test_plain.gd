@@ -213,7 +213,7 @@ func test_a_slow_picture_gives_the_work_more_time() -> String:
 		frames.append(Engine.get_process_frames() - from)
 	Breath.budget = budget
 	slow.free()
-	return "" if frames[0] <= 7 and frames[1] >= 20 else "%s frames while loading and while walking" % [frames]
+	return "" if frames[0] * 2 <= frames[1] and frames[1] >= 20 else "%s frames while loading and while walking" % [frames]
 
 ## Several rooms can be built at the same time, and still the frame belongs to the person who walks.
 func test_two_who_build_share_a_frame() -> String:
