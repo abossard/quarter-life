@@ -2,6 +2,7 @@ extends Node
 ## Builds real rooms and walks their navigation meshes.
 
 const MINE := ["great_hall", "archive", "observatory", "alchemy_lab", "no_such_theme"]
+const OTHERS := ["foundry", "glasshouse", "signals_room", "reactor_crypt"]
 
 func _session(n: int) -> Dictionary:
 	var windows: Array = []
@@ -26,16 +27,18 @@ func _settle() -> void:
 	await get_tree().physics_frame
 
 func test_stations_can_be_reached() -> String:
-	for theme: String in MINE:
-		for n: int in [1, 14]:
+	var all := MINE + OTHERS
+	for theme: String in all:
+		# Building a room takes seconds, so the small sizes are shared out between the themes.
+		for n: int in ([1 if all.find(theme) % 2 == 0 else 4, 14] if theme in MINE else [4]):
 			var r := await _build(theme, n)
 			await _settle()
 			var map := r.get_world_3d().navigation_map
 			for ws: Workstation in r.stations():
-				var goal := ws.global_position + ws.global_basis * Vector3(0, 0, 1.45)
-				var path := NavigationServer3D.map_get_path(map, r.to_global(Vector3(0, 0, -0.4)), goal, true)
-				if path.is_empty() or (path[path.size() - 1] * Vector3(1, 0, 1)).distance_to(goal * Vector3(1, 0, 1)) > 0.45:
-					return "%s with %d: no way to %s, path ends at %s" % [theme, n, goal, path[path.size() - 1] if path.size() else "nowhere"]
+				for goal: Vector3 in [ws.global_transform * Vector3(0, 0, 1.45), ws.visitor.global_position, ws.stand.global_position]:
+					var path := NavigationServer3D.map_get_path(map, r.to_global(Vector3(0, 0, -0.4)), goal, true)
+					if path.is_empty() or (path[path.size() - 1] * Vector3(1, 0, 1)).distance_to(goal * Vector3(1, 0, 1)) > (0.45 if goal != ws.visitor.global_position else 0.15):
+						return "%s with %d: no way to %s at the desk %s, path ends at %s" % [theme, n, goal, ws.position, path[path.size() - 1] if path.size() else "nowhere"]
 			for spot: Dictionary in r.idle_spots():
 				var at := r.to_global((spot["transform"] as Transform3D).origin)
 				var end := NavigationServer3D.map_get_closest_point(map, at)
@@ -91,6 +94,33 @@ func test_what_shows_through_a_door() -> String:
 		if Room.through_door(c[0], c[1], 1.7) != c[2]:
 			return "from %s a desk at %s: %s" % [c[0], c[1], not c[2]]
 	return ""
+
+## Shut it fills the doorway, open it leaves it free, in every theme.
+func test_the_back_of_a_door() -> String:
+	for theme: String in Palette.THEMES + ["guard_room", "no_such_theme"]:
+		var door := RoomDoor.new(theme)
+		add_child(door)
+		door.move(0.0)
+		var shut := _leaves_of(door)
+		var gap := false
+		for x: float in [-1.19, -0.6, -0.02, 0.02, 0.6, 1.19]:
+			for y: float in [0.02, 1.5, 2.99]:
+				gap = gap or not shut.any(func(box: AABB) -> bool: return box.grow(0.001).has_point(Vector3(x, y, 0)))
+		door.move(1.0)
+		var way := AABB(Vector3(-1.1, 0, -0.3), Vector3(2.2, 2.7, 0.6))
+		var stuck := _leaves_of(door).any(func(box: AABB) -> bool: return box.intersects(way))
+		door.free()
+		if gap or stuck:
+			return "%s: %s" % [theme, "one sees past the shut door" if gap else "something stands in the open door"]
+	return ""
+
+## Boxes of all parts that move, one for each, as the room measures them.
+func _leaves_of(door: RoomDoor) -> Array[AABB]:
+	var out: Array[AABB] = []
+	for mi: MeshInstance3D in door.find_children("*", "MeshInstance3D", true, false):
+		if mi.is_visible_in_tree() and str(mi.get_parent().name).begins_with("Leaf"):
+			out.append(mi.global_transform * mi.get_aabb())
+	return out
 
 ## Behind a veil nothing of the room is drawn, and all of it comes back.
 func test_a_veil_hides_and_gives_back() -> String:

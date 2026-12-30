@@ -4,8 +4,15 @@ render_mode specular_schlick_ggx;
 // The glass of a CRT. Reads a pane as cells (see TermGrid) and draws it at any size: glyphs near, a thumbnail far away.
 
 uniform sampler2D cells : filter_nearest, repeat_disable;
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
 uniform sampler2DArray atlas : filter_linear_mipmap_anisotropic, repeat_disable;
+#else
+// Not every OpenGL keeps to the slopes that a shader gives when it samples along them: hairlines then run round all cells.
+uniform sampler2DArray atlas : filter_linear_mipmap, repeat_disable;
+#endif
 uniform sampler2D thumb : source_color, filter_linear_mipmap, repeat_disable;
+uniform sampler2D warm : hint_default_black, filter_nearest, repeat_disable;      // a texel for each row: 1 where a line was just written
+uniform float fresh = 0.0;                    // what is left of that by now, see TermGrid.glow_left()
 uniform sampler2D mark : filter_linear_mipmap, repeat_disable;
 uniform vec2 grid = vec2(80.0, 24.0);
 uniform vec2 fit = vec2(0.95, 0.93);          // part of the glass that the pane takes
@@ -69,8 +76,20 @@ vec3 pane(vec2 uv, out float ink_level) {
 	vec2 edge = vec2(0.5 * exp2(min(lod, 4.0)));
 	vec2 at = clamp(f * CELL + 2.0, edge, SLOT - edge);
 	vec2 corner = vec2(float(slot % 128 % 16), float(slot % 128 / 16)) * SLOT;
+	vec3 place = vec3((corner + at) / LAYER, float(slot / 128));
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
 	vec2 k = CELL / LAYER * 0.8;
-	float ink = textureGrad(atlas, vec3((corner + at) / LAYER, float(slot / 128)), gx * k, gy * k).r;
+	float ink = textureGrad(atlas, place, gx * k, gy * k).r;
+#else
+	// From the side a letter is narrow, and half way between its two sizes it stays sharp enough and does not crawl.
+	float narrow = max(min(length(gx), length(gy) * 0.46), per_px * 0.25);
+	float ink = textureLod(atlas, place, max(0.0, 0.5 * log2(per_px * narrow * CELL.x * CELL.x) - 0.3)).r;
+#endif
+	// Seen from the room a letter is a few pixels, and its strokes are thinner than one of them. Without help the eye gets the grey mean
+	// of light and dark glass. Whoever reads close by, or full size, gets the letters as they are.
+	float alive = 1.0 - reading;
+	float tiny = smoothstep(0.07, 0.40, per_px) * alive;
+	ink = mix(ink, pow(ink, 0.62), tiny);
 	if ((flags & 1) == 1) { ink = max(ink, step(0.87, f.y) * step(f.y, 0.92)); }
 	if ((flags & 2) == 2) { ink = max(ink, step(0.5, f.y) * step(f.y, 0.55)); }
 	vec3 fg = lin(a.rgb);
@@ -78,19 +97,28 @@ vec3 pane(vec2 uv, out float ink_level) {
 	// From across the room the cursor is still a dot that one can see.
 	vec2 reach = max(vec2(0.5), 1.4 * vec2(length(vec2(gx.x, gy.x)), length(vec2(gx.y, gy.y))));
 	bool here = cursor.x >= 0.0 && all(lessThanEqual(abs(g - cursor - 0.5), reach));
+	float on = max(smoothstep(0.42, 0.48, abs(fract(TIME * 0.55 + seed) - 0.5) + 0.22) * (1.0 - reading * 0.15), calm);
 	if (here) {
-		float on = smoothstep(0.42, 0.48, abs(fract(TIME * 0.55 + seed) - 0.5) + 0.22) * (1.0 - reading * 0.15);
-		on = max(on, calm);
 		fg = mix(fg, bg, on);
 		bg = mix(bg, to_light(phosphor), on);
 	}
 	vec3 near = mix(bg, fg, ink);
 	vec3 far = to_light(textureLod(thumb, p, max(0.0, log2(per_px * 1.2)))).rgb;
+	// While the rows are two pixels apart or more, each is a line of light with dark glass between it and the next.
+	float rows = smoothstep(0.55, 0.30, length(vec2(gx.y, gy.y)));
+	far *= mix(1.0, 0.45 + smoothstep(0.5, 0.18, abs(f.y - 0.5)), rows * smoothstep(0.005, 0.04, max(far.r, max(far.g, far.b))));
 	if (here) { far = mix(far, bg, 0.8); }
-	vec3 col = mix(far, near, smoothstep(1.5, 3.4, 1.0 / per_px));
-	// Light that the phosphor spreads into the glass around the letters.
-	vec3 haze = to_light(textureLod(thumb, p, 0.6)).rgb * 0.16 + to_light(textureLod(thumb, p, 2.6)).rgb * 0.13;
-	return (col + haze * (1.0 - reading * 0.45)) * mask;
+	vec3 col = mix(far, near, smoothstep(1.5, 3.4, 1.0 / per_px)) * (1.0 + 1.4 * tiny);
+	// What was just written is the brightest on the glass, and cools down in a second or two.
+	float heat = texelFetch(warm, ivec2(0, int(c.y)), 0).r * fresh * alive * (1.0 - calm);
+	col *= 1.0 + 1.3 * heat;
+	// Light that the phosphor spreads into the glass around the letters: close to them, and wide.
+	vec3 haze = to_light(textureLod(thumb, p, 0.6)).rgb * 0.06 + to_light(textureLod(thumb, p, 2.6)).rgb * mix(0.05, 0.16, alive);
+	haze += to_light(textureLod(thumb, p, 4.0)).rgb * 0.22 * alive;
+	// The cursor is a lamp: one sees across the room that a machine waits or works.
+	vec2 off = (g - cursor - 0.5) * vec2(0.46, 1.0);
+	haze += to_light(phosphor) * 0.16 * exp(-dot(off, off) * 0.22) * on * alive * step(0.0, cursor.x);
+	return (col + haze * (1.0 + heat)) * mask;
 }
 
 vec3 saver(vec2 uv) {
@@ -110,7 +138,9 @@ vec3 saver(vec2 uv) {
 		sum += vec3(1.0, 0.25, 0.013) * (max(ring, quarter) + halo) * ghost;
 	}
 	float rule = smoothstep(0.012, 0.0, abs(fract(uv.y * 14.0) - 0.5) * fwidth(uv.y * 14.0) + abs(fract(uv.y * 14.0) - 0.5) * 0.02);
-	return sum + vec3(0.02, 0.006, 0.001) * (0.5 + 0.5 * rule);
+	// It sleeps like the one in front of it: low light that breathes.
+	float breath = 0.58 + 0.12 * sin(TIME * 1.25 + seed * 6.0) * (1.0 - calm);
+	return (sum + vec3(0.02, 0.006, 0.001) * (0.5 + 0.5 * rule)) * breath;
 }
 
 void fragment() {
@@ -137,7 +167,11 @@ void fragment() {
 				col = max(col * 1.5, snow * 0.8 * (1.0 - 0.93 * words));
 			}
 		}
-		col += to_light(phosphor) * mix(0.011, 0.0035, smoothstep(0.6, 1.0, level));   // black level of a tube that is on
+		// Black level of a tube that is on: a breath of its own colour, deepest in the middle. Pale phosphor gives it a cold blue, never grey.
+		vec3 hue = to_light(phosphor);
+		hue -= 0.93 * min(hue.r, min(hue.g, hue.b));
+		vec2 q = uv * 2.0 - 1.0;
+		col += hue / max(hue.r, max(hue.g, hue.b)) * mix(0.032, 0.026, smoothstep(0.6, 1.0, level)) * (1.0 - 0.75 * smoothstep(0.0, 1.7, dot(q, q))) * (1.0 - 0.6 * reading) * (mode == 1 ? 0.0 : 1.0);
 	}
 	float lines = 230.0;
 	float per_line = 1.0 / max(fwidth(uv.y) * lines, 1e-4);
@@ -147,7 +181,7 @@ void fragment() {
 	float per_triad = 1.0 / max(fwidth(uv.x) * triads, 1e-4);
 	vec3 stripe = 0.72 + 0.56 * smoothstep(0.25, 0.75, 0.5 + 0.5 * cos((uv.x * triads + vec3(0.0, 0.333, 0.667)) * TAU));
 	col *= mix(vec3(1.0), stripe, smoothstep(4.0, 8.0, per_triad) * 0.8 * (1.0 - reading));
-	float hum = 0.035 * smoothstep(0.12, 0.0, abs(fract(uv.y + TIME * 0.13 + seed) - 0.5));
+	float hum = 0.09 * smoothstep(0.16, 0.0, abs(fract(uv.y + TIME * 0.13 + seed) - 0.5));
 	float flicker = 0.02 * sin(TIME * 47.0 + seed * 9.0) * sin(TIME * 5.3 + seed);
 	col *= 1.0 + (hum + flicker) * (1.0 - reading) * (1.0 - calm);
 	vec2 v = uv * 2.0 - 1.0;

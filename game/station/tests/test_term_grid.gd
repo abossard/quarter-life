@@ -41,6 +41,22 @@ func test_style_runs_over_line_ends_and_the_cache_knows() -> String:
 	g.work(Time.get_ticks_usec() + 1000000)
 	return "" if _fg(g, 0, 1) == 0x090909 else "an unchanged line kept an old colour"
 
+## A page that scrolls would flash with every line if each row counted as new.
+func test_only_new_lines_glow() -> String:
+	var g := _grid("one\ntwo\nthree\nfour\nfive")
+	var glow := func(y: int) -> float: return g._glow().get_pixel(0, y).r
+	for y in 5:
+		if glow.call(y) > 0.0: return "the first page glows"
+	g.set_content("two\nthree\nfour\nfive\nsix", 20, 5)
+	g.work(Time.get_ticks_usec() + 1000000)
+	if glow.call(4) < 0.9: return "a new line does not glow"
+	for y in 4:
+		if glow.call(y) > 0.0: return "a line that only moved glows"
+	var whole := _grid("", 20, 40)
+	whole.set_content("\n".join(range(40).map(func(i: int) -> String: return "line %d" % i)), 20, 40)
+	whole.work(Time.get_ticks_usec() + 1000000)
+	return "" if whole._glow().get_pixel(0, 9).r < 0.3 else "a whole new page is a flash"
+
 func test_truncated_and_foreign_escapes() -> String:
 	for bad: String in [E, E + "[", E + "[38;2;1", E + "[38;2;1;2m", E + "[38m", E + "[;;;m", E + "[999999999999999999999m", E + "[-5m", E + "[38;5m", E + "]0;title", E + "P1$r", E + "(", E + "[?25", E + "[38;2;300;-4;x7m"]:
 		var g := _grid(bad)

@@ -296,13 +296,16 @@ static func stills(main: Node, which: String) -> Array[Dictionary]:
 		if which != "desks":
 			out.append(_still(main, "room_" + tag, t * Vector3(0.5, 1.75, -1.4), t * Vector3(-0.3, 1.7, -12.0), 82.0))
 		if which == "rooms":
-			out.append(_still(main, "back_" + tag, t * Vector3(-1.2, 1.8, -13.5), t * Vector3(0.8, 1.5, -2.0), 82.0))
+			# Between the last desks and the furnace, tank or tree at the end, which stand elsewhere in every size of room.
+			var end := room.layout.aabb_focal().end.z
+			out.append(_still(main, "back_" + tag, t * Vector3(-0.9, 1.75, end + 0.3), t * Vector3(0.5, 1.6, 0.0), 82.0))
 		var people := dir.people_in(id)
 		for c in people if which == "desks" else people.slice(0, 1):
 			var ws := dir.station(c.window_id)
 			if ws:
-				var from := ws.global_transform * Vector3(1.35 * signf(ws.visitor.position.x), 1.55, 1.75)
-				out.append(_still(main, "desk_" + c.window_id.validate_filename(), from, ws.global_transform * Vector3(-0.1, 1.05, -0.1), 62.0))
+				# From where a visitor stands, which shows the face and the screen together.
+				var from := ws.global_transform * Vector3(1.6 * signf(ws.visitor.position.x), 1.5, 0.62)
+				out.append(_still(main, "desk_" + c.window_id.validate_filename(), from, ws.global_transform * Vector3(0, 1.06, -0.08), 54.0))
 	return out
 
 static func _still(main: Node, title: String, from: Vector3, look: Vector3, fov := 74.0) -> Dictionary:

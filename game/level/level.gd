@@ -139,17 +139,20 @@ func warm_up(patience := PATIENCE) -> void:
 		await _glance(cam, look[0], look[1], look[2])
 	for f in floors:
 		f.show_as(false, false)
-	for id: String in _rooms.keys():
-		if Time.get_ticks_msec() > until:
-			_cold[id] = true
-			continue
-		var room: Room = _rooms[id]
-		room.set_visible_for_player(true)
-		var t := room.global_transform
-		await _glance(cam, _name_of(room.session), t * Vector3(0, 1.8, -0.8), t * Vector3(0, 1.4, -12.0))
-		# It may have been built anew meanwhile, with one more desk.
-		if is_instance_valid(room):
-			room.set_visible_for_player(false)
+	# Every room from its door, and if there is time left, every door from its room.
+	for back: bool in [false, true]:
+		for id: String in _rooms.keys():
+			if Time.get_ticks_msec() > until:
+				if not back:
+					_cold[id] = true
+				continue
+			var room: Room = _rooms[id]
+			room.set_visible_for_player(true)
+			var t := room.global_transform
+			await _glance(cam, _name_of(room.session), t * Vector3(0, 1.8, -5.0 if back else -0.8), t * Vector3(0, 1.4, 0.0 if back else -12.0))
+			# It may have been built anew meanwhile, with one more desk.
+			if is_instance_valid(room):
+				room.set_visible_for_player(false)
 	cam.queue_free()
 	Bus.build_progress.emit("Lighting every room once", 1.0, "")
 	if is_instance_valid(before):
@@ -176,7 +179,7 @@ func _glance(cam: Camera3D, what: String, from: Vector3, to: Vector3) -> void:
 	var all := maxi(rest.size(), 1)
 	var pacer := Pacer.new()
 	while true:
-		Bus.build_progress.emit("Lighting every room once", PART_BUILT + (1.0 - PART_BUILT) * (_places - rest.size() / float(all)) / (_rooms.size() + 4.0), what)
+		Bus.build_progress.emit("Lighting every room once", PART_BUILT + (1.0 - PART_BUILT) * (_places - rest.size() / float(all)) / (_rooms.size() * 2.0 + 4.0), what)
 		var since := Time.get_ticks_usec()
 		await get_tree().process_frame
 		if rest.is_empty():
@@ -289,6 +292,12 @@ func _raise(i: int, top: bool) -> void:
 	var f := KeepFloor.new(i)
 	add_child(f)
 	await f.build(plan.storeys[i].title, top)
+	for p: RoomPortal in f.portals.values():
+		p.moved.connect(func(amount: float) -> void:
+			if _rooms.has(p.session_id):
+				(_rooms[p.session_id] as Room).open_door(amount))
+		# What is behind a door has to be there before the first gap shows it.
+		p.opened.connect(_look_through)
 	floors.append(f)
 	await get_tree().process_frame
 
@@ -408,6 +417,10 @@ func look_again() -> void:
 	_mood_key = "?"
 	_update_view(true)
 
+func _look_through() -> void:
+	if _built:
+		_update_view()
+
 func _update_view(all := false) -> void:
 	var eye := _eye()
 	if eye == null:
@@ -481,9 +494,11 @@ func _show_rooms(eye: Node3D, here_id: String, inside: bool, all: bool) -> void:
 				if on and Moods.plain():
 					veil = smoothstep(VEIL, VEIL + 5.0, reach)
 			if veil > 0.0:
-				p.veil(veil, (_rooms[id] as Room).glow())
+				p.veil(veil, (_rooms[id] as Room).glow(), (_rooms[id] as Room).lamplight())
 			elif Moods.plain():
 				p.veil(0.0)
+			if inside and p.open_amount > 0.0:
+				p.spill((_rooms[id] as Room).glow().lerp((_rooms[id] as Room).lamplight(), 0.35))
 		if all or _shown.get(id) != on:
 			_shown[id] = on
 			(_rooms[id] as Room).set_visible_for_player(on)

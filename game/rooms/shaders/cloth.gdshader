@@ -28,7 +28,8 @@ void vertex() {
 }
 
 void fragment() {
-	vec4 t = to_light(texture(face, UV));
+	// Painted on both sides: who stands behind it reads no mirror writing.
+	vec4 t = to_light(texture(face, FRONT_FACING ? UV : vec2(1.0 - UV.x, UV.y)));
 	if (t.a < 0.5) {
 		discard;
 	}

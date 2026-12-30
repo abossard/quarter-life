@@ -175,11 +175,12 @@ func test_props_make_way_for_desks() -> String:
 
 func test_what_fits() -> String:
 	var r := await _build("archive", 6)
+	var desk := (r.stations()[0] as Workstation).transform
 	var cases := [
 		["barrel_01", Vector3(0, 0, -1.5), 1.0, "The way in"],
 		["barrel_01", Vector3(r.layout.inner_x, 0, -3.4), 1.0, "inside the wall"],
-		["barrel_01", (r.layout.slots[0]["pos"] as Vector3) + Vector3(0, 0, -0.5), 1.0, "desk"],
-		["barrel_01", (r.layout.slots[0]["pos"] as Vector3) + Vector3(0, 0, 0.5), 1.0, "sits"],
+		["barrel_01", desk * Vector3(0, 0, -0.5), 1.0, "desk"],
+		["barrel_01", desk * Vector3(0, 0, 0.5), 1.0, "sits"],
 		["barrel_01", Vector3(1.9, 0, -2.6), 1.0, ""],
 		["chandelier_01", Vector3(0, r.shell.height, -6.0), 1.0, ""],
 		["chandelier_01", Vector3(0, r.shell.height + 1.0, -6.0), 1.0, "ceiling"],

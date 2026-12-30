@@ -267,6 +267,61 @@ func test_door_opens_for_a_body_and_closes_behind_it() -> String:
 	w.queue_free()
 	return wrong
 
+## Once the door is shut the hall is not drawn, so the room has to show a door of its own, whichever way one came in. When it
+## opens, the hall is there with the first gap.
+func test_who_is_in_a_room_sees_its_door() -> String:
+	var level: Level = await _alone(2)
+	var eye := Node3D.new()
+	add_child(eye)
+	level.viewer = eye
+	var wrong := ""
+	for id: String in ["t0", "t1"]:
+		var p := level.portal(id)
+		var r := level.room(id)
+		# Not through the door: the lift, the directory and the cameras of a film put one straight into the room.
+		eye.global_position = r.global_transform * Vector3(0, 1.6, -6)
+		await _until(func() -> bool: return r.visible and p.open_amount <= 0.0 and not level.floors[0].visible, 6.0)
+		if level.floors[0].visible or not _is_shut(r):
+			wrong = "a hole in place of the door of %s" % id
+		var seen := {"open": 0, "blind": 0}
+		var look := func(amount: float) -> void:
+			if amount > 0.0:
+				seen["open"] += 1
+		p.moved.connect(look)
+		p.held_open = true
+		p._wake()
+		for i in 400:
+			await get_tree().process_frame
+			if p.open_amount > 0.0 and not level.floors[0].is_visible_in_tree():
+				seen["blind"] += 1
+			if p.open_amount > 0.3 and _is_shut(r):
+				wrong = "the door of %s opens only outside" % id
+			if p.open_amount >= 1.0:
+				break
+		p.moved.disconnect(look)
+		if seen["open"] == 0 or seen["blind"] > 0:
+			wrong = "%s opened in %d steps, and for %d pictures there was no hall behind it" % [id, seen["open"], seen["blind"]]
+		# Another theme while one is in it: a new door, as far open as the old one.
+		await r.restyle({"theme": "foundry" if r.theme != "foundry" else "archive"})
+		if _is_shut(r):
+			wrong = "the new door of %s stands in the open doorway" % id
+		p.held_open = false
+		p._wake()
+		if not await _until(func() -> bool: return p.open_amount <= 0.0 and _is_shut(r), 12.0):
+			wrong = "the new door of %s does not shut" % id
+	level.viewer = null
+	eye.queue_free()
+	await _drop(level)
+	return wrong
+
+func _is_shut(r: Room) -> bool:
+	var all := AABB()
+	for mi: MeshInstance3D in r.shell.door.find_children("*", "MeshInstance3D", true, false):
+		if mi.is_visible_in_tree() and str(mi.get_parent().name).begins_with("Leaf"):
+			var box := r.global_transform.affine_inverse() * mi.global_transform * mi.get_aabb()
+			all = box if not all.has_surface() else all.merge(box)
+	return all.encloses(AABB(Vector3(-1.2, 0.02, -0.02), Vector3(2.4, 2.98, 0.04))) and absf(all.get_center().x) < 0.1 and all.size.x < 2.6
+
 func test_lift_carries_a_body_up_and_down() -> String:
 	var level: Level = await _common()
 	var w := _walker(Vector3(-9.6, 0.1, 0))

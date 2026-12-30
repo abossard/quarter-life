@@ -5,6 +5,8 @@ extends Node3D
 
 signal opened()
 signal closed()
+## The leaves are somewhere else now: 0 shut … 1 open. The back of the door belongs to the room, which follows.
+signal moved(amount: float)
 
 const FACE := 0.6
 const HALF := 1.2
@@ -33,6 +35,7 @@ var link := NavigationLink3D.new()
 var _seal: Node3D
 var _leaves: Array[Node3D] = []
 var _veil: MeshInstance3D
+var _spill: MeshInstance3D
 var _style := "lift"
 var _blocker := CollisionShape3D.new()
 var _sensor := Area3D.new()
@@ -181,7 +184,7 @@ func assign(session: Dictionary, room_theme: String) -> void:
 		_power(0.0)
 
 func _choose_style() -> void:
-	_style = "wood" if theme in ["great_hall", "archive", "observatory"] else ("split" if theme in ["signals_room", "glasshouse", "alchemy_lab"] else "lift")
+	_style = RoomDoor.way_of(theme)
 
 func go_live() -> void:
 	mode = Mode.LIVE
@@ -278,7 +281,7 @@ func _oak_leaf(k: MeshKit, side: float) -> void:
 	k.box(LevelMats.brass(true), Vector3(side * 0.61, 2.05, 0.2), Vector3(0.34, 0.34, 0.02), 0.01)
 
 ## 0: one sees into the room, 1: a picture of any room, in the colours of this one. The level draws no room behind that.
-func veil(thick: float, shine := Color.BLACK) -> void:
+func veil(thick: float, shine := Color.BLACK, lamps := Color.BLACK) -> void:
 	if thick <= 0.0:
 		if _veil:
 			_veil.hide()
@@ -299,18 +302,27 @@ func veil(thick: float, shine := Color.BLACK) -> void:
 	var cloth := _veil.material_override as ShaderMaterial
 	cloth.set_shader_parameter("thick", thick)
 	cloth.set_shader_parameter("shine", shine)
+	cloth.set_shader_parameter("lamps", lamps)
 	cloth.set_shader_parameter("accent", accent)
 
+## Light of the room on the floor before its open door. It asks one in, and no lamp of the room has to reach that far for it.
+func spill(shine: Color) -> void:
+	if _spill == null:
+		_spill = RoomKit.halo(self, Vector3(0, 0.022, 0.45 + 1.7), Vector2(5.4, 3.4), shine, false)
+		_spill.name = "Spill"
+		_spill.rotation.x = -PI * 0.5
+		var half := _spill.material_override as StandardMaterial3D
+		half.uv1_scale = Vector3(1, 0.5, 1)      # the round spot from its middle on
+		half.uv1_offset = Vector3(0, 0.5, 0)
+		half.render_priority = -9
+	_spill.visible = true
+	(_spill.material_override as StandardMaterial3D).albedo_color = Moods.added(Color(shine, (0.6 if Moods.plain() else 0.24) * open_amount))
+
 func _place_leaves() -> void:
-	var e := open_amount * open_amount * (3.0 - 2.0 * open_amount)
-	if _style == "lift":
-		if _leaves:
-			_leaves[0].position.y = e * 2.92
-	else:
-		for i in _leaves.size():
-			_leaves[i].position.x = e * 1.17 * (-1.0 if i == 0 else 1.0)
-	for l in _leaves:
-		l.visible = e < 0.995 or _style == "lift"
+	RoomDoor.place(_leaves, _style, open_amount)
+	if _spill and open_amount <= 0.0:
+		_spill.hide()
+	moved.emit(open_amount)
 
 # --- signs --------------------------------------------------------------------------------------------------------------
 
@@ -450,13 +462,13 @@ func _process(delta: float) -> void:
 	var goal := 1.0 if _linger > 0.0 and mode != Mode.FREE else 0.0
 	open_amount = move_toward(open_amount, goal, delta / TRAVEL)
 	if open_amount != before:
+		_place_leaves()
+		_blocker.disabled = open_amount > 0.55
 		if before == 0.0:
 			Sfx.play_at("door_open", self)
 			opened.emit()
 		elif before == 1.0:
 			Sfx.play_at("door_close", self)
-		_place_leaves()
-		_blocker.disabled = open_amount > 0.55
 	if open_amount == 0.0 and before > 0.0:
 		closed.emit()
 	if open_amount == goal and _linger <= 0.0:

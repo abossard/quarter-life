@@ -10,7 +10,7 @@ var accent := Color.ORANGE
 var style_hint := ""
 ## Markers, all direct children. A character's root goes on them as is.
 var seat := Marker3D.new()      ## seated at the desk, faces -Z
-var stand := Marker3D.new()     ## standing behind the chair, faces the room (+Z)
+var stand := Marker3D.new()     ## standing beside the chair, faces the room. See receive()
 var visitor := Marker3D.new()   ## where someone stands to talk to the sitter
 var hands := Marker3D.new()     ## middle of the keyboard's home row, for the wrists of the sitter
 var screen: TerminalScreen
@@ -22,11 +22,14 @@ var kind := ""
 const NIGHT := 0.14                 ## of the lamp while somebody sleeps at the desk
 const REST := 1.2                   ## seconds without a change before the parts become one mesh
 const CHAIR_AWAY := Vector3(0.10, 0, 1.02)
+const VISIT := Vector3(1.2, 0, 0.5)      ## beside the sitter: from here one sees their face and what is on their screen
+const STAND := Vector3(0.75, 0, 1.0)
 
 var _set: DeskSet
 var _desk: Node3D
 var _chair: Node3D
 var _pole: Node3D
+var _pole_at := 1                   ## the corner of the desk that it stands on, 1 for the right as the sitter has it
 var _plate: NamePlate
 var _badge: Label3D
 var _badge_card: MeshInstance3D
@@ -59,10 +62,20 @@ func _init() -> void:
 	for m: Marker3D in [seat, stand, visitor, hands]:
 		add_child(m)
 	seat.position = Vector3(0, 0, 0.44)
-	stand.transform = Transform3D(Basis(Vector3.UP, PI), Vector3(0.75, 0, 1.0))
-	visitor.transform = Transform3D(Basis(Vector3.UP, 0.4), Vector3(1.1, 0, 1.9))
+	receive(1, false)
 	hands.position = Vector3(0, 0.76, 0.09)
 	set_process(false)
+
+## hand: from which side one comes to this desk, as the sitter has it, 1 for the right. They get up on the other side, and look
+## to where people come from: over the desk when the room is before them, else away from it. The pole with the beacon stands
+## on the far corner then, so that it does not cut the face in two for whoever comes in.
+func receive(hand: int, open: bool) -> void:
+	_pole_at = -hand if open else 1
+	if _pole and _pole.position.x * _pole_at < 0.0:
+		_pole.position.x *= -1.0
+		_stir()
+	visitor.transform = Transform3D(Basis.looking_at(Vector3(-hand, 0, -0.1)), VISIT * Vector3(hand, 1, 1))
+	stand.transform = Transform3D(Basis(Vector3.UP, -0.5 * hand if open else PI), STAND * Vector3(-hand, 1, 1))
 
 func setup(window: Dictionary, room_accent: Color) -> void:
 	window_id = str(window.get("id", ""))
@@ -106,7 +119,7 @@ func setup(window: Dictionary, room_accent: Color) -> void:
 	StationKit.detail(phone, 26.0)
 
 	_pole = StationKit.make("pole")
-	_pole.position = Vector3(0.90, DeskSet.TOP, -DeskSet.DEPTH)
+	_pole.position = Vector3(0.90 * _pole_at, DeskSet.TOP, -DeskSet.DEPTH)
 	add_child(_pole)
 	beacon = StationBeacon.new()
 	beacon.name = "Beacon"

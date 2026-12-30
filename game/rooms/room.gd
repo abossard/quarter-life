@@ -12,6 +12,9 @@ signal settled()
 const DEFAULTS := {"ceiling_kind": "barrel", "height": 5.0, "windows": 0, "layout": "rows", "sign": "neon", "rule": "Do not feed the daemon."}
 const DESKS := {"great_hall": "castle", "archive": "castle", "observatory": "castle", "guard_room": "castle",
 	"alchemy_lab": "lab", "signals_room": "lab", "foundry": "lab", "reactor_crypt": "lab"}   ## the glasshouse has both
+## What shines at the end of a room, and its lamps. From far away one sees no more of it through the door.
+const SHINE := {"great_hall": ["#FFA050", "#FFC27A"], "archive": ["#FFC47A", "#FFB45E"], "observatory": ["#FFC98A", "#7F9CF5"], "alchemy_lab": ["#9CFF6A", "#FFC07A"],
+	"signals_room": ["#58A8FF", "#FF5A3C"], "foundry": ["#FF7A2C", "#FFC890"], "reactor_crypt": ["#5CD8FF", "#FFA050"], "glasshouse": ["#C6F07A", "#F07ACB"], "guard_room": ["#FFA35C", "#FFD8A0"]}
 const EYE_CLEAR := 2.55      ## lowest point of anything that hangs over a way
 const FALL_ASLEEP := 5.0     ## seconds from the last yawn to night light
 const WAKE_UP := 1.4
@@ -48,6 +51,7 @@ var _dressed := false        ## the theme's node is complete
 var _drawn := true
 var _veiled: Array[Node3D] = []
 var _peeped := false         ## some desks are left out: see peep()
+var _door := 0.0             ## how far the door is open
 var _restyling := false
 var _asked := {}             ## the look that is asked for last
 var _colouring: Tween
@@ -63,10 +67,11 @@ func build() -> void:
 	_asked = look
 	air.take(look, 0.0)
 	var next := _read_theme()
-	layout = RoomLayout.plan(windows, _spec["layout"], _spec["height"])
+	layout = RoomLayout.plan(windows, _spec["layout"], _spec["height"], _is_mirrored())
 	size = layout.size
 	add_child(shell)
 	await shell.build(_spec, layout)
+	shell.door.move(_door)
 	await _breathe()
 	await _dress(next)
 	await _breathe()
@@ -263,6 +268,12 @@ func _unveil() -> void:
 			(n as Node3D).show()
 	_veiled.clear()
 
+## 0 shut … 1 open. The level says it for every step of the door in the hall. A room without a hall stays shut.
+func open_door(amount: float) -> void:
+	_door = amount
+	if shell.door:
+		shell.door.move(amount)
+
 func peep_no_more() -> void:
 	if not _peeped:
 		return
@@ -288,9 +299,14 @@ static func through_door(eye: Vector3, ball: Vector3, radius: float) -> bool:
 	var spare := radius * t + 0.5
 	return absf(at.x) < 1.25 + spare and at.y > -spare and at.y < 3.1 + spare
 
-## The colour of the light that comes out of the door.
-func glow() -> Color:
-	return (mood().get("fog", Color("#6F86A8")) as Color).lerp(accent, 0.25)
+## The colour of the light that comes out of the door: that of the fire, tank or tree at the end of the room.
+func glow() -> Color: return _shine(0)
+## And that of the lamps before it.
+func lamplight() -> Color: return _shine(1)
+
+func _shine(which: int) -> Color:
+	var own := Color((SHINE.get(theme, SHINE["guard_room"]) as Array)[which])
+	return Color(own * air.tint.lerp(RoomAir.MOONLIT, air.night * 0.6) * air.brightness_now(), 1.0)
 
 ## What Moods.set_mood takes when the person is in here.
 func mood() -> Dictionary: return air.mood_of(dressing.mood()) if dressing else {}
@@ -334,6 +350,7 @@ func _read_theme() -> RoomTheme:
 	next.room = self
 	_spec = DEFAULTS.merged(next.shell(), true)
 	_spec["height"] = clampf(_spec["height"], 3.6, 5.6)
+	_spec["door"] = theme
 	return next
 
 ## Builds the furniture of `next` for the shell and layout that are there.
@@ -406,6 +423,7 @@ func _change_theme(id: String) -> void:
 	size = layout.size
 	# The new floor is there before the old one goes.
 	await new_shell.build(_spec, layout)
+	new_shell.door.move(_door)
 	add_child(new_shell)
 	shell = new_shell
 	for n in old:
@@ -450,9 +468,13 @@ func _plan_again() -> RoomLayout:
 	if style == layout.style:
 		layout.size.y = _spec["height"] + 0.2
 		return layout
-	var plan := RoomLayout.plan(windows, _spec["layout"], _spec["height"])
+	var plan := RoomLayout.plan(windows, _spec["layout"], _spec["height"], _is_mirrored())
 	plan.left_over = layout.left_over
 	return plan
+
+## On which side of the aisle the first person sits who has the door in view: not the same in every room.
+func _is_mirrored() -> bool:
+	return Palette.hash_of(str(session.get("id", ""))) / 17 % 2 == 1
 
 func _workspace_of(window_id: String) -> int:
 	for slot in layout.slots:
@@ -535,7 +557,6 @@ func _place(slot: Dictionary, window: Dictionary) -> Workstation:
 	add_child(ws)
 	ws.style_hint = DESKS.get(theme, "")
 	ws.setup(window, accent)
-	ws.set_meta(&"visitor", ws.visitor.transform)
 	set_down(ws, slot)
 	lamps.adopt(ws)
 	_stations[window["id"]] = ws
@@ -545,11 +566,7 @@ func _place(slot: Dictionary, window: Dictionary) -> Workstation:
 func set_down(ws: Workstation, slot: Dictionary) -> void:
 	ws.transform = Transform3D(Basis(Vector3.UP, slot["yaw"]), slot["pos"])
 	ws.set_meta(&"rest", ws.transform)
-	var t: Transform3D = ws.get_meta(&"visitor")
-	if slot["side"] > 0 and layout.style == "rows":
-		# The visitor stands in the aisle, and that is to the left of a desk on the right.
-		t = Transform3D(Basis(Vector3.UP, -t.basis.get_euler().y), t.origin * Vector3(-1, 1, 1))
-	ws.visitor.transform = t
+	ws.receive(slot["hand"], slot["open"])
 
 # --- signs -----------------------------------------------------------------------------------------------------------
 
@@ -578,7 +595,8 @@ func _make_name() -> void:
 		next.position = Vector3(0, minf(shell.height - 0.25, 4.75), z)
 		await next.banner(words, accent, shell.height - next.position.y)
 	else:
-		next.position = Vector3(0, minf(shell.height - 0.95, 4.3), z)
+		# Below the ties of a glass roof, which would run through the letters; under flat beams as high as there is room.
+		next.position = Vector3(0, {"glass": shell.wall_height - 0.5, "flat": shell.height - 0.88}.get(_spec["ceiling_kind"], minf(shell.height - 0.95, 4.3)), z)
 		next.neon(words, accent, shell.height - next.position.y)
 	if is_instance_valid(last):
 		last.queue_free()

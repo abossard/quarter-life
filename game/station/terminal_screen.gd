@@ -40,6 +40,7 @@ var _level := 1.0
 var _reading := false
 var _resting := false                    ## the screen saver runs over the pane
 var _parsing := false
+var _glowing := 0.0                      ## what the shader knows of TermGrid.glow_left()
 var _tween: Tween
 
 static var _queue: Array[TerminalScreen] = []
@@ -199,9 +200,11 @@ func view_from(fov: float, aspect := 16.0 / 9.0) -> Transform3D:
 func _process(_delta: float) -> void:
 	_pump()
 	var now := Store.played
+	var warm := _cool()
 	if _latest.is_empty() or _parsing or _mode == CARRIER_LOST:
 		if not _parsing and not _grid.lacks:
-			set_process(false)
+			if not warm:
+				set_process(false)
 		elif not _parsing and now >= _again_at and not GlyphAtlas.is_full():
 			_grid.again()
 			_enqueue()
@@ -218,6 +221,16 @@ func _process(_delta: float) -> void:
 		at = Vector2(float(c[0]), float(c[1]))
 	_mat.set_shader_parameter("cursor", at)
 	_enqueue()
+
+## What was just written glows brighter for a moment. False when all of the page has cooled down.
+func _cool() -> bool:
+	var left := _grid.glow_left()
+	if left < 0.03:
+		left = 0.0
+	if left != _glowing:
+		_glowing = left
+		_mat.set_shader_parameter(&"fresh", left)
+	return left > 0.0
 
 ## Far and hidden screens are drawn less often.
 func _interval() -> float:
@@ -268,6 +281,8 @@ func _shown() -> void:
 	_again_at = Store.played + AGAIN
 	_mat.set_shader_parameter("cells", _grid.cells)
 	_mat.set_shader_parameter("thumb", _grid.thumb)
+	_mat.set_shader_parameter("warm", _grid.warm)
+	_cool()
 	_mat.set_shader_parameter("grid", Vector2(_grid.cols, _grid.rows))
 	_mat.set_shader_parameter("fit", _fit())
 	if _mode == SAVER:
@@ -306,14 +321,14 @@ func _relight() -> void:
 	if _light == null:
 		return
 	match showing():
-		SAVER: glow = Color("#FF7A20") * 0.32
+		SAVER: glow = Color("#FF7A20") * 0.24
 		CARRIER_LOST: glow = Color("#9DB8E0") * 0.42
 		_:
 			# A page of text is mostly black, so what counts is its hue and how full it is.
 			var a := _grid.average.srgb_to_linear()
 			var peak := maxf(maxf(a.r, a.g), maxf(a.b, 0.0005))
 			var hue := Color(a.r / peak, a.g / peak, a.b / peak).lerp(Color.WHITE, 0.15)
-			glow = hue * clampf(pow(peak, 0.42) * 1.9, 0.16, 1.3)
+			glow = hue * clampf(pow(peak, 0.42) * 1.35, 0.22, 1.3)
 	glow *= smoothstep(0.3, 0.9, _power) * _level
 	var energy := maxf(glow.r, maxf(glow.g, glow.b))
 	_light.visible = energy > 0.01

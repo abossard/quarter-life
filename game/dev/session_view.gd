@@ -59,5 +59,5 @@ func shots() -> Array[Dictionary]:
 ## The camera is placed after `do`, from the same dictionary.
 func _frame_desk(i: int, shot: Dictionary) -> void:
 	var ws: Workstation = room.stations()[i % room.stations().size()]
-	shot["from"] = ws.global_transform * Vector3(1.5, 1.6, 2.0)
-	shot["look"] = ws.global_transform * Vector3(0, 1.0, -0.1)
+	shot["from"] = ws.global_transform * Vector3(1.6 * signf(ws.visitor.position.x), 1.5, 0.62)
+	shot["look"] = ws.global_transform * Vector3(0, 1.06, -0.08)

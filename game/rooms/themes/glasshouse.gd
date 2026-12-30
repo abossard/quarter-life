@@ -6,6 +6,8 @@ const Kit := preload("res://rooms/kit_tech.gd")
 const GROW := Color("#FF3FC8")
 const MOSS := Color("#5FE8C0")
 const WARM := Color("#FFC98A")
+const FLOOR := "cobblestone_floor_04"
+const FLOOR_TILE := 2.6
 
 var _pulse := Kit.Pulse.new()
 var _faces: Kit.Cards
@@ -29,6 +31,8 @@ var _rat_way := PackedVector3Array()
 var _jaws: Array[Node3D] = []
 var _head: Node3D
 var _tips := PackedVector3Array()
+var _fruit := PackedVector3Array()
+var _tube_lines: Array[Vector4] = []     ## middle of each grow light and half its length, for the water that mirrors them
 var _time := 0.0
 var _half := 6.0
 var _roof := 5.6
@@ -40,7 +44,7 @@ var _rng := RandomNumberGenerator.new()
 
 func shell() -> Dictionary:
 	return {
-		"wall": Mats.get_mat("mossy_stone_wall", 2.2, Color("#A9B3A2")), "floor": Mats.get_mat("cobblestone_floor_04", 2.6, Color("#7F8A7C"), 0.7),
+		"wall": Mats.get_mat("mossy_stone_wall", 2.2, Color("#A9B3A2")), "floor": Mats.get_mat(FLOOR, FLOOR_TILE, Color("#7F8A7C"), 0.7),
 		"ceiling": _sky, "trim": Kit.paint(Color("#3F5F55"), 0.65, 0.1, 0.55),
 		"ceiling_kind": "glass", "height": 5.6, "windows": 3, "sill": 1.5, "window_tint": Color("#7FD8E8"), "layout": "nave", "rule": "Do not water the servers."}
 
@@ -218,6 +222,7 @@ func _grow_tree(b: Kit.Build) -> void:
 		if tip.y - hang - 0.26 < 2.5 and tip.z > _back + 3.4:
 			continue
 		b.rod(Kit.rubber(), tip, tip + Vector3(0, -hang, 0), 0.005, 4)
+		_fruit.append(tip + Vector3(0, -hang - 0.15, 0))
 		_bulbs.add(Transform3D(Basis(Vector3.UP, _rng.randf() * TAU), tip + Vector3(0, -hang, 0)), Vector2.ONE * _rng.randf_range(0.17, 0.25), [room.accent, WARM, room.accent, GROW][_bulbs.count() % 4], Color(_rng.randf(), float(i) / 30.0, 0, 0))
 	# Patch cables have gone wild as well.
 	var own := StandardMaterial3D.new()
@@ -404,6 +409,7 @@ func _climbers(b: Kit.Build, strips: Array[AABB]) -> void:
 		var x := lerpf(2.7, _half - 0.4, (k >> 1) / 3.0) * (-1.0 if k % 2 else 1.0)
 		_ivy(b, stem, Vector3(x, _rng.randf_range(0.1, 1.0), z0 + 1.17), Vector3.FORWARD, _rng.randf_range(2.6, 4.4))
 	# Tendrils from the glazing bars, never lower than a tall person with a hat
+	var name_z := _back + RoomLayout.FOCAL
 	for k in 30:
 		# The bars run along the room, at the ridge and at each third of the slope.
 		var x := float([-2, 1, 0, 2, -1][k % 5]) * _half / 3.0
@@ -412,7 +418,11 @@ func _climbers(b: Kit.Build, strips: Array[AABB]) -> void:
 		for i in 14:
 			var a := _rng.randf() * TAU
 			_leaf(from + Vector3(_rng.randf_range(-0.05, 0.05), 0.02, _rng.randf_range(-0.55, 0.55)), Vector3(cos(a), -0.5, sin(a)), Vector3.UP + _wild(0.4), _rng.randf_range(0.11, 0.20), 0.2)
-		var long := minf(_rng.randf_range(0.5, 2.2), from.y - 2.62)
+		var low := 2.62
+		if absf(x) < 1.2 and z > name_z:
+			# Nothing hangs into the look from the door to the name of the room.
+			low = maxf(low, lerpf(1.7, 4.4, (z + 1.0) / (name_z + 1.0)))
+		var long := minf(_rng.randf_range(0.5, 2.2), from.y - low)
 		var pts := PackedVector3Array()
 		var n := maxi(4, int(long / 0.12))
 		for i in n + 1:
@@ -433,6 +443,10 @@ func _ivy(b: Kit.Build, stem: Material, from: Vector3, normal: Vector3, length: 
 	for i in int(length / 0.10):
 		drift = clampf(drift + _rng.randf_range(-0.35, 0.35), -0.9, 0.9)
 		p += (Vector3.UP + side * drift).normalized() * 0.10
+		if normal.z < -0.5 and absf(p.x) < 2.62:
+			# The house rules hang between it and the door.
+			p.x = signf(from.x) * 2.62
+			drift = 0.0
 		if p.y > 4.3 and absf(normal.x) > 0.5 or p.y > _under_glass(p.x) or absf(p.x) > _half - 0.02 and absf(normal.x) < 0.5:
 			break
 		pts.append(p + normal * (0.015 + 0.02 * _rng.randf()))
@@ -502,6 +516,7 @@ func _bed(b: Kit.Build, t: Transform3D, w: float, plants: Array, head: String, b
 	# Grow light
 	var lamp := t.translated_local(Vector3(0, 2.02, 0.42))
 	b.box(Kit.steel(), lamp.translated_local(Vector3(0, 0.05, 0)), Vector3(w * 0.84, 0.035, 0.32), 0.008)
+	_tube_lines.append(_middle(lamp.origin, w * 0.40))
 	for z: float in [-0.09, 0.09]:
 		b.rod(_tubes, lamp * Vector3(-w * 0.40, 0.0, z), lamp * Vector3(w * 0.40, 0.0, z), 0.018, 8)
 	for s: float in [-1.0, 1.0]:
@@ -513,6 +528,9 @@ func _bed(b: Kit.Build, t: Transform3D, w: float, plants: Array, head: String, b
 		b.rod(Kit.copper(), t * Vector3(x, 1.45, 0.10), t * Vector3(x, 1.38, 0.24), 0.009, 6)
 		if k == 1:
 			_drips.append(_drip(t * Vector3(x, 1.37, 0.245), 0.86, 3))
+
+static func _middle(p: Vector3, half: float) -> Vector4:
+	return Vector4(p.x, p.y, p.z, half)
 
 func _sapling(t: Transform3D, which: String, scale_: float) -> void:
 	var p := Props.make("pachira_aquatica_01")
@@ -550,6 +568,7 @@ func _nursery(b: Kit.Build, t: Transform3D) -> void:
 		var y := 0.38 + row * 0.6
 		b.box(Kit.paint(Color("#8FA39A"), 0.4, 0.2), t.translated_local(Vector3(0, y, 0.37)), Vector3(1.98, 0.035, 0.62), 0.006)
 		b.box(Kit.steel(), t.translated_local(Vector3(0, y + 0.53, 0.37)), Vector3(1.9, 0.025, 0.2), 0.005)
+		_tube_lines.append(_middle(t * Vector3(0, y + 0.505, 0.37), 0.9))
 		b.rod(_tubes, t * Vector3(-0.9, y + 0.505, 0.37), t * Vector3(0.9, y + 0.505, 0.37), 0.014, 8)
 		for k in 7:
 			var p := t.translated_local(Vector3(-0.81 + k * 0.27, y + 0.02, 0.37))
@@ -592,12 +611,35 @@ func _ground(strips: Array[AABB]) -> void:
 	var z0 := strips[0].end.z + 0.6
 	var z1 := _back + 4.6
 	var wet := Kit.Build.new()
-	var water := _pulse.shader(PUDDLE)
-	water.set_shader_parameter("ends", Vector2(z1, z0))
+	var water := _pulse.shader(PUDDLE, {"ends": Vector2(z1, z0), "box": Vector3(_half, _under_glass(_half * 0.5), _back), "pane": _sky.get_shader_parameter("pane"), "tree": _tree,
+		"stones": load("res://assets/materials/%s/disp.webp" % FLOOR), "bumps": load("res://assets/materials/%s/nor.webp" % FLOOR), "tile": FLOOR_TILE})
+	_reflect(water)
 	wet.face(water, PackedVector3Array([Vector3(-2.2, 0.006, z0), Vector3(2.2, 0.006, z0), Vector3(2.2, 0.006, z1), Vector3(-2.2, 0.006, z1)]), Vector3.UP)
 	wet.commit(self, "Puddles", false)
 	_rat = Kit.prop(self, "street_rat", Transform3D.IDENTITY, 2.0)
 	_rat_way = PackedVector3Array([Vector3(-_half + 3.4, 0, _back + 3.55), Vector3(-1.2, 0, _back + 4.35), Vector3(0.4, 0, _back + 4.15), Vector3(1.7, 0, _back + 4.45), Vector3(_half - 1.3, 0, _back + 3.7), Vector3(_half - 0.75, 0, _back + 3.2)])
+
+## Tells the water where the lights and the windows of this room are.
+func _reflect(water: ShaderMaterial) -> void:
+	var lines := _tube_lines.duplicate()
+	# The lowest ones first: they are what somebody who stands sees in it.
+	lines.sort_custom(func(a: Vector4, b: Vector4) -> bool: return a.y < b.y)
+	lines.resize(6)
+	water.set_shader_parameter("tubes", PackedVector4Array(lines))
+	var fruit := PackedVector4Array()
+	for i in mini(8, _fruit.size()):
+		var p := _fruit[i * _fruit.size() / 8 if _fruit.size() > 8 else i]
+		fruit.append(Vector4(p.x, p.y, p.z, i % 2))
+	fruit.resize(8)
+	water.set_shader_parameter("fruit", fruit)
+	var there := room.shell.windows.filter(func(w: Dictionary) -> bool: return w["side"] < 0)
+	if not there.is_empty():
+		var pos: Array = there.map(func(w: Dictionary) -> float: return (w["pos"] as Vector3).z)
+		var size: Vector2 = there[0]["size"]
+		var y: float = there[0]["pos"].y
+		water.set_shader_parameter("windows", Vector4(pos[0], pos[1 % pos.size()], pos[2 % pos.size()], pos.size()))
+		water.set_shader_parameter("opening", Vector3(y - size.y * 0.5, y + size.y * 0.5, size.x * 0.5))
+	dye(func(c: Color) -> void: water.set_shader_parameter("dye", c))
 
 func _lights(focal: AABB, strips: Array[AABB]) -> void:
 	# The moon comes down through the crown of the tree, so its leaves lie on the floor.
@@ -829,6 +871,9 @@ void fragment() {
 }
 """
 
+## Wet stone. The water lies in the joints first and covers the stones where it is deep, and it shows this room: the glass roof with
+## the moon, the tall windows, the tree with its fruit and the grow lights. A reflection of the screen would lose all that is not in the
+## picture, and a second camera costs a browser too much, so every ray looks these few things up by itself.
 const PUDDLE := """
 shader_type spatial;
 render_mode depth_draw_never;
@@ -836,28 +881,128 @@ render_mode depth_draw_never;
 uniform float act = 0.5;
 uniform float phase = 0.0;
 uniform vec2 ends = vec2(-12.0, 0.0);
+uniform vec3 box = vec3(6.0, 4.9, -16.0);        // half the width, the glass, the back wall
+uniform vec2 pane = vec2(0.8, 2.0);
+uniform vec3 tree = vec3(0.0, 0.0, -14.0);
+uniform vec4 tubes[6];                           // middle of each grow light and half its length, along the wall
+uniform vec4 fruit[8];                           // bulbs in the tree; w: 1 in the colour of the room
+uniform vec4 windows = vec4(0.0);                // z of the three on each side, and how many there are
+uniform vec3 opening = vec3(1.5, 4.0, 0.57);     // of a window: sill, point, half the width
+uniform vec3 dye : source_color = vec3(1.0, 0.5, 0.1);
+uniform float tile = 2.6;                        // metres of floor in one picture
+uniform sampler2D stones : hint_default_white, filter_linear_mipmap_anisotropic, repeat_enable;   // how high they are
+uniform sampler2D bumps : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 varying vec3 lp;
 varying vec3 eye;
+varying vec2 at_floor;
 """ + SKY + RIPPLES + """
+const vec3 PINK = vec3(1.0, 0.05, 0.58);
 void vertex() {
 	lp = VERTEX;
 	eye = (inverse(MODEL_MATRIX) * vec4(CAMERA_POSITION_WORLD, 1.0)).xyz;
+	at_floor = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz / tile;      // as the floor lays its own picture, see Mats
 }
+
+vec3 mirrored(vec3 o, vec3 r, float t) {
+	r.y = max(r.y, 0.004);
+	r.x += r.x < 0.0 ? -0.001 : 0.001;
+	r.z += r.z < 0.0 ? -0.001 : 0.001;
+	vec3 to = (vec3(r.x > 0.0 ? box.x : -box.x, box.y, r.z > 0.0 ? -0.3 : box.z) - o) / r;
+	float end = min(to.x, min(to.y, to.z));
+	vec3 h = o + r * end;
+	vec3 c;
+	if (end == to.y) {
+		vec2 f = abs(fract(vec2((h.z + 0.3) / pane.x, h.x / pane.y)) - 0.5);
+		c = night(o, r, t);
+		c /= 1.0 + 1.6 * c.b;       // a scrap of the moon between two stones is no lamp
+		c *= 1.0 - 0.85 * smoothstep(0.40, 0.48, max(f.x, f.y));
+	} else {
+		bool side = end == to.x;
+		float along = side ? h.z : h.x;
+		c = vec3(0.034, 0.033, 0.028) * (0.4 + 1.2 * noise2(vec2(along * 1.7, h.y * 3.5)));
+		c = mix(c, vec3(0.050, 0.085, 0.022), smoothstep(0.55, 0.75, noise2(vec2(along * 1.1 + 3.0, h.y * 0.5)) * 0.6 + noise2(vec2(along * 7.0, h.y * 7.0)) * 0.5));      // ivy
+		if (side) {
+			c += PINK * 0.05 * act * exp(-abs(h.y - 1.5) * 1.3);
+			float u = min(abs(along - windows.x), min(abs(along - windows.y), abs(along - windows.z)));
+			float spring = opening.y - opening.z * 1.732;
+			float arch = h.y < spring ? opening.z - u : opening.z * 2.0 - length(vec2(u + opening.z, h.y - spring));
+			// Water that moves has no hard edges, and far away no single panes.
+			float open = smoothstep(-0.05, 0.12, arch) * smoothstep(-0.08, 0.08, h.y - opening.x) * step(0.5, windows.w);
+			float fine = 0.7 * smoothstep(9.0, 3.5, end);
+			vec2 lead = abs(fract(vec2(along / 0.17 + h.y / 0.24, along / 0.17 - h.y / 0.24)) - 0.5);
+			vec3 sky = mix(vec3(0.012, 0.03, 0.10), vec3(0.10, 0.26, 0.62), clamp((h.y - opening.x) / (opening.y - opening.x), 0.0, 1.0));
+			c = mix(c, sky * 1.15 * (1.0 - fine * smoothstep(0.38, 0.48, max(lead.x, lead.y))) * smoothstep(0.015, 0.05, abs(u)), open);
+		}
+	}
+	// The old mainframe with its lamps, and the tree that came up through it.
+	float s = (tree.z + 0.35 - o.z) / r.z;
+	vec3 q = o + r * s;
+	if (s > 0.0 && abs(q.x) < 1.5 && q.y < 2.15) {
+		vec2 at = q.xy * vec2(12.0, 7.0);
+		vec2 cell = floor(at);
+		vec2 off = fract(at) - 0.5;
+		float on = step(0.66, hash2(vec2(cell.y, 4.0))) * step(0.3, hash2(cell)) * (0.6 + 0.4 * sin(phase * (2.0 + hash2(cell + 5.0) * 6.0) + cell.x));
+		c = vec3(0.022, 0.027, 0.025) + mix(vec3(0.45, 1.0, 0.60), vec3(1.0, 0.80, 0.45), step(0.7, hash2(vec2(cell.y, 9.0)))) * on * exp(-dot(off, off) * 11.0) * 0.55;
+	}
+	s = dot(tree.xz - o.xz, r.xz) / max(dot(r.xz, r.xz), 0.0001);
+	if (s > 0.0 && s < end + 1.0) {
+		q = o + r * s;
+		float off = length(q.xz - tree.xz) * ((q.x - tree.x) < 0.0 ? -1.0 : 1.0);
+		float body = 0.33 + 1.1 * exp(-q.y * 1.9);
+		float bark = 1.0 - smoothstep(body - 0.10, body + 0.05, abs(off));
+		c = mix(c, vec3(0.170, 0.110, 0.070) * (0.35 + 0.9 * noise2(vec2(off * 14.0, q.y * 2.0))) * (0.6 + 0.6 * act), bark * step(q.y, 3.4));
+		float leaves = noise2(vec2(off * 3.0 + 7.0, q.y * 3.0));
+		float crown = 1.0 - smoothstep(0.80, 1.05, length(vec2(off / 2.3, (q.y - 3.9) / 1.35)) + 0.5 * leaves - 0.2);
+		float lit = noise2(vec2(off * 6.0, q.y * 6.0)) * smoothstep(0.05, 0.95, noise2(vec2(off * 17.0 + q.y * 9.0, q.y * 17.0 - off * 9.0)));
+		c = mix(c, vec3(0.150, 0.250, 0.055) * (0.12 + 1.4 * lit) * (0.5 + act), crown);
+	}
+	// Lights last: water draws each of them out into a streak.
+	for (int k = 0; k < 6; k++) {
+		vec4 l = tubes[k];
+		if (l.w <= 0.0) { continue; }
+		s = clamp(dot(l.xy - o.xy, r.xy) / dot(r.xy, r.xy), 0.0, end);
+		vec3 miss = o + r * s - l.xyz;
+		miss.z = max(abs(miss.z) - l.w, 0.0);
+		miss.y *= 0.45;
+		float d = length(miss);
+		c += PINK * mix(0.25, 1.0, act) * (exp(-d * d * 420.0) * 7.0 + exp(-d * 5.5) * 0.35) + vec3(1.0) * exp(-d * d * 1200.0) * act * 3.0;
+	}
+	for (int k = 0; k < 8; k++) {
+		vec3 v = fruit[k].xyz - o;
+		s = clamp(dot(v, r), 0.0, end + 2.0);
+		vec3 miss = r * s - v;
+		miss.y *= 0.4;
+		float d2 = dot(miss, miss);
+		c += mix(vec3(1.0, 0.58, 0.25), dye, fruit[k].w) * (exp(-d2 * 260.0) * 4.5 + exp(-d2 * 14.0) * 0.16) * (0.35 + 0.65 * act) * step(0.1, fruit[k].y);
+	}
+	return c;
+}
+
 void fragment() {
-	float shape = fbm2(lp.xz * 0.9 + 2.0) + 0.12 * noise2(lp.xz * 6.0);
-	float side = smoothstep(2.2, 1.2, abs(lp.x)) * smoothstep(ends.x, ends.x + 0.9, lp.z) * smoothstep(ends.y, ends.y - 0.9, lp.z);
-	float water = smoothstep(0.545, 0.60, shape * (0.75 + 0.25 * side)) * side;
-	vec2 slope = rings(lp.xz * 1.2, TIME * 0.6 + phase * 0.5) * 0.045;
+	float side = smoothstep(2.2, 1.1, abs(lp.x)) * smoothstep(ends.x, ends.x + 1.2, lp.z) * smoothstep(ends.y, ends.y - 1.2, lp.z);
+	float stone = texture(stones, at_floor).r;
+	float level = (fbm2(lp.xz * 0.9 + 2.0) * (0.72 + 0.28 * side) - 0.47) * 3.4;
+	float depth = level - (stone - 0.48) * 0.95;
+	float water = smoothstep(0.0, 0.10, depth) * side;
+	float damp = smoothstep(-0.55, 0.05, level - (stone - 0.48) * 0.3) * side;
+	float deep = smoothstep(0.05, 0.55, depth);
+	// Drops from the leaves make rings, and the draught never lets the water rest.
+	vec2 slope = rings(lp.xz * 1.2, TIME * 0.6 + phase * 0.5) * 0.045 * water;
+	slope += (vec2(noise2(lp.xz * 7.0 + TIME * 0.35), noise2(lp.zx * 7.0 - TIME * 0.31)) - 0.5) * 0.028 * (0.4 + deep);
 	vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y));
 	vec3 d = normalize(lp - eye);
-	float mirror = 0.06 + 0.94 * pow(1.0 - clamp(dot(-d, n), 0.0, 1.0), 4.0);
-	ALBEDO = to_screen(vec3(0.008, 0.012, 0.012));
-	// The moon is so bright that a damp rim would still show it: only deep water mirrors.
-	EMISSION = to_screen(night(lp, reflect(d, n), TIME) * clamp(mirror * 1.8, 0.0, 1.0) * smoothstep(0.35, 0.95, water));
-	ROUGHNESS = 0.04;
-	SPECULAR = 0.8;
-	NORMAL = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(n, 0.0)).xyz);
-	ALPHA = water * 0.88;
+	float mirror = clamp(0.10 + 1.9 * pow(1.0 - clamp(dot(-d, n), 0.0, 1.0), 3.0), 0.0, 1.0);
+	// Where the film is thin the stones break the picture up.
+	vec2 rough = texture(bumps, at_floor).rg * 2.0 - 1.0;
+	vec3 wet = normalize(vec3(rough.x, 1.0, -rough.y));
+	if (water > 0.003) {
+		EMISSION = to_screen(mirrored(lp, reflect(d, n), TIME) * mirror * water * (0.55 + 0.45 * deep));
+	}
+	ALBEDO = to_screen(vec3(0.010, 0.014, 0.011));
+	ROUGHNESS = mix(0.30, 0.06, water);
+	SPECULAR = mix(0.55, 0.7, water);
+	NORMAL = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(mix(wet, n, water), 0.0)).xyz);
+	ALPHA = max(damp * 0.44, water * mix(0.62, 0.90, deep));
 }
 """
 

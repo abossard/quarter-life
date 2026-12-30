@@ -28,7 +28,7 @@ static var made := 0                 ## glyphs drawn so far. Each costs time, so
 static var kept := 0                 ## slots below this hold the alphabet and the box, and are never given away
 static var refs := PackedInt32Array()    ## how many cells show each slot
 static var box := 0                  ## what stands for a glyph that no font has: one cell, then the two halves of a wide one
-static var top := PackedInt32Array()     ## ink in the upper half of each slot, 0..256, for thumbnails
+static var top := PackedInt32Array()     ## light of the ink in the upper half of each slot, 0..256, in the curve of a screen, for thumbnails
 static var bottom := PackedInt32Array()
 
 static var _layers: Array[Image] = []
@@ -190,12 +190,13 @@ static func _draw(cell: Image, s: int) -> void:
 	top[s] = _ink(cell, 0, CELL.y / 2)
 	bottom[s] = _ink(cell, CELL.y / 2, CELL.y - CELL.y / 2)
 
+## Thumbnails are mixed in the curve of a screen, where the plain share of a thin letter would keep a fifth of its light only.
 static func _ink(cell: Image, y: int, h: int) -> int:
 	var part := cell.get_region(Rect2i(0, y, CELL.x, h))
 	part.resize(8, 8, Image.INTERPOLATE_BILINEAR)
 	part.generate_mipmaps()
 	var bytes := part.get_data()
-	return mini(256, bytes[bytes.size() - 1] * 256 / 255)
+	return roundi(256.0 * pow(bytes[bytes.size() - 1] / 255.0, 1.0 / 2.2))
 
 # --- letters ---
 

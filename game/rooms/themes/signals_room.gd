@@ -608,7 +608,7 @@ func _lights(b: Kit.Build, focal: AABB, strips: Array[AABB]) -> void:
 			var l := Kit.omni(self, p + Vector3(-s * 0.15, -0.35, 0), Color("#FF4630") if red else Color("#FFB878"), 5.0, 7.0, k == 0 and s < 0.0)
 			l.light_volumetric_fog_energy = 1.6
 			_side.append(l)
-	_air = Kit.light_box(b, self, Transform3D(Basis(Vector3.UP, PI), Vector3(0, 3.3, strips[0].end.z + 1.2)), 1.5, 0.34, "ON AIR", RED)
+	_air = Kit.light_box(b, self, Transform3D(Basis(Vector3.UP, PI), Vector3(0, 3.54, strips[0].end.z + 1.18)), 1.5, 0.36, "ON AIR", RED)
 	Kit.motes(self, AABB(Vector3(-_half + 1, 0.5, focal.position.z + 1), Vector3(_half * 2 - 2, 3.4, -focal.position.z - 2)), 120, Color(1.0, 0.45, 0.35, 0.35), 0.012, 0.05)
 
 func _side_lamp(b: Kit.Build, p: Vector3, ceiling: float, color: Color) -> void:

@@ -64,6 +64,8 @@ static func make(mood: Dictionary = KEEP) -> Environment:
 	e.volumetric_fog_length = 40.0
 	e.volumetric_fog_anisotropy = 0.35
 	e.volumetric_fog_ambient_inject = 0.15
+	# Mist takes its share from the sky unless told otherwise, and then the moon hangs as a pale patch inside every room.
+	e.ambient_light_sky_contribution = 0.0
 	e.fog_enabled = plain()
 	e.fog_sky_affect = 0.0
 	e.fog_sun_scatter = 0.0

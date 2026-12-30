@@ -240,6 +240,7 @@ func _workstation() -> void:
 	desk.transform = Transform3D(Basis(Vector3.UP, 1.86), Vector3(1.62, 0, -5.12))
 	add_child(desk)
 	desk.setup(desk_window(), Palette.ORANGE)
+	desk.receive(-1, true)
 
 ## The manager's pane as a window like any other, for the station and the person that sits at it.
 static func desk_window() -> Dictionary:

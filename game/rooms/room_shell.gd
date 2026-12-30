@@ -1,6 +1,6 @@
 class_name RoomShell
 extends Node3D
-## Walls, floor, ceiling, windows and doorway of one room, after RoomTheme.shell(). Closed boxes all round, so no light leaks.
+## Walls, floor, ceiling, windows, doorway and door of one room, after RoomTheme.shell(). Closed boxes all round, so no light leaks.
 
 const DOOR := Vector2(2.4, 3.0)
 const WINDOW_WIDTH := 1.15
@@ -11,6 +11,7 @@ var bay_edges: Array[float] = []   ## z of the pilasters, front to back
 var bay_length := 3.0
 var windows: Array[Dictionary] = []   ## {pos: middle of the pane, side: -1|1, size: Vector2, moon: bool}
 var ceiling := Node3D.new()
+var door: RoomDoor
 
 var _spec := {}
 var _x := 6.2       ## inner half width
@@ -44,6 +45,9 @@ func build(spec: Dictionary, layout: RoomLayout) -> void:
 	_mouldings(b)
 	await Breath.take()
 	b.commit(self, "Walls")
+	await Breath.take()
+	door = RoomDoor.new(spec.get("door", ""))
+	add_child(door)
 	await Breath.take()
 	_window_glass()
 	await Breath.take()
@@ -210,6 +214,7 @@ func _window_glass() -> void:
 ## A slanted prism of light from the pane to the floor.
 func _shaft(pos: Vector3, size: Vector2, side: int) -> void:
 	var mat := RoomKit.shader("shaft", {"color": Palette.MOON, "strength": _spec.get("shaft", 0.16)})
+	mat.render_priority = -9     # light in the air has no place in the order from far to near: signs and lamps in it stay crisp (see Haze)
 	var drop := pos.y + size.y * 0.5
 	var reach := Vector3(-side * minf(drop * 1.15, _x * 1.7), -drop, -0.7)
 	var b := SurfaceTool.new()

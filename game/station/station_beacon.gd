@@ -90,10 +90,11 @@ func _match_lights(halo: bool, beam: bool) -> void:
 	if beam and _beam == null:
 		_beam = SpotLight3D.new()
 		_beam.light_color = Color("#FFA01A")
-		_beam.light_energy = 17.0
+		# It wakes the far wall, but whoever stands next to the pole must keep their face.
+		_beam.light_energy = 7.5
 		_beam.spot_range = 9.0
 		_beam.spot_angle = 25.0
-		_beam.spot_attenuation = 0.8
+		_beam.spot_attenuation = 0.35
 		_beam.spot_angle_attenuation = 1.9
 		_beam.light_volumetric_fog_energy = 3.5
 		# Without shadows the beam would sweep through the wall into the next room.

@@ -10,6 +10,8 @@ const MAX_LINE := 40000
 const MAX_MARKS := 4             ## for one character, as in the bridge
 const MAX_CLUSTER := 10          ## code points, enough for a kiss of two people with skin tones
 const STRIDE := 64               ## characters between two looks at the clock
+const COOLING := 0.8             ## seconds in which a line that was just written loses two thirds of its glow
+const FEW := 5                   ## so many new lines glow as they can; a whole new page is no flash
 const FG_NONE := 1 << 24
 const BOLD := 1
 const DIM := 2
@@ -86,6 +88,7 @@ var cols := 0
 var rows := 0
 var cells: ImageTexture
 var thumb: ImageTexture
+var warm: ImageTexture           ## one texel for each row: how much of the glow of a new line it had left when this picture was made
 var average := Color.BLACK       ## mean colour of everything on the screen
 var fg := 0xE2DCD4               ## of cells without a colour, as 0xBBGGRR like the texels
 var bg := 0x0C0906
@@ -103,6 +106,12 @@ var _back := PackedInt32Array()
 var _small := PackedInt32Array()
 var _slots: Array[PackedInt32Array] = []   ## for each row the slots that its cells keep, without the alphabet
 var _gone := PackedInt32Array()             ## slots that only the picture on the glass still shows
+var _warm_at := -INF             ## when `warm` was made
+var _born := PackedFloat64Array()           ## for each row when its text came, as Store.played
+var _lines_before := PackedStringArray()
+var _born_before := PackedFloat64Array()
+var _now := 0.0
+var _new_page := true            ## nothing was on the glass before
 var _row := -1                   ## what is being parsed: -1 before the text is cut into lines
 var _at := -1                    ## the place in that row's text and its cell; -1 before the row
 var _cell := 0
@@ -146,6 +155,9 @@ func _begin() -> void:
 	for y in rows:
 		if _pending[y].length() > MAX_LINE:
 			_pending[y] = _pending[y].left(MAX_LINE)
+	_lines_before = _lines.duplicate()
+	_born_before = _born.duplicate()
+	_now = Store.played
 	_row = 0
 	_at = -1
 	_style = PLAIN
@@ -161,6 +173,9 @@ func forget() -> void:
 	_starts.resize(rows)
 	_ends.resize(rows)
 	_starts.fill(-1)
+	_born.resize(rows)
+	_born.fill(-INF)
+	_new_page = true
 	_front.resize(cols * rows)
 	_back.resize(cols * rows)
 	_small.resize(cols * rows * 2)
@@ -183,7 +198,11 @@ func work(deadline: int) -> bool:
 			_gone.append_array(_slots[_row])
 			_slots[_row] = PackedInt32Array()
 			_starts[_row] = -1
-			_lines[_row] = line
+			if _lines[_row] != line:
+				# A line that only moved is as old as before, so a page that scrolls does not light up.
+				var was := _lines_before.find(line)
+				_born[_row] = -INF if _new_page else _born_before[was] if was >= 0 else _now
+				_lines[_row] = line
 			_ends[_row] = _style    # where it began, until it is done
 			_at = 0
 			_cell = _row * cols
@@ -205,6 +224,7 @@ func work(deadline: int) -> bool:
 		GlyphAtlas.give_back(_gone)
 		_gone.clear()
 	busy = false
+	_new_page = false
 	lacks = _starts.has(-1)
 	return true
 
@@ -220,9 +240,27 @@ func _upload() -> void:
 	if cells != null and cells.get_size() == Vector2(cols, rows * 2):
 		cells.update(img)
 		thumb.update(tiny)
+		warm.update(_glow())
 	else:
 		cells = ImageTexture.create_from_image(img)
 		thumb = ImageTexture.create_from_image(tiny)
+		warm = ImageTexture.create_from_image(_glow())
+
+## What is left by now of the glow that `warm` holds.
+func glow_left() -> float:
+	return exp((_warm_at - Store.played) / COOLING)
+
+func _glow() -> Image:
+	_warm_at = Store.played
+	var fresh := _born.count(_now)
+	var late := COOLING * log(minf(1.0, float(FEW) / maxi(fresh, 1)))
+	var bytes := PackedByteArray()
+	bytes.resize(rows)
+	for y in rows:
+		if _born[y] == _now:
+			_born[y] += late
+		bytes[y] = int(255.0 * exp((_born[y] - _warm_at) / COOLING))
+	return Image.create_from_data(1, rows, false, Image.FORMAT_R8, bytes)
 
 ## Goes on with the row at _at and _cell. False when the time was up before its end.
 func _parse_line(line: String, deadline: int) -> bool:
@@ -368,6 +406,10 @@ func _put(x: int, slot: int, ink: int, paper: int, flags: int) -> void:
 	_back[x] = paper | (slot >> 8 | (flags >> 3 & 3) << 5) << 24
 	var up: int = GlyphAtlas.top[slot]
 	var low: int = GlyphAtlas.bottom[slot]
+	if (ink & 0xFF00) < (paper & 0xFF00):
+		# Dark letters take less light from a bright page than bright ones give to a dark one.
+		up = up * up >> 9
+		low = low * low >> 9
 	var row := x / cols
 	var k := x + row * cols
 	# Red and blue are mixed in one go, green in another.

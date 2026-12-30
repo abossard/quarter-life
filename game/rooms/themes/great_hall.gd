@@ -12,7 +12,7 @@ var _sparks: GPUParticles3D
 var _hearth: OmniLight3D
 var _hearth_wash: SpotLight3D
 var _wheels: Array[Node3D] = []
-var _torches: Array[OmniLight3D] = []
+var _torches: Array = []    ## [light, how strong]
 var _cloths: Array[ShaderMaterial] = []
 var _seat_spots: Array = []
 var _level := 0.3
@@ -42,6 +42,7 @@ func dress(focal: AABB, strips: Array[AABB]) -> void:
 	await Breath.take()
 	await _banners()
 	_moonlight()
+	_welcome(b)
 	await Breath.take()
 	_walls(b, strips)
 	await Breath.take()
@@ -66,7 +67,7 @@ func _process(delta: float) -> void:
 	_hearth.light_energy = (3.4 + 3.4 * _level) * flicker
 	_hearth_wash.light_energy = (5.0 + 5.0 * _level) * flicker
 	for i in _torches.size():
-		_torches[i].light_energy = (1.0 + 0.5 * _level) * (0.88 + 0.14 * sin(_t * 11.0 + i * 2.1) * sin(_t * 6.7 + i))
+		(_torches[i][0] as OmniLight3D).light_energy = (_torches[i][1] as float) * (1.0 + 0.5 * _level) * (0.88 + 0.14 * sin(_t * 11.0 + i * 2.1) * sin(_t * 6.7 + i))
 	for i in _wheels.size():
 		_wheels[i].rotation = Vector3(sin(_t * 0.7 + i) * 0.012, sin(_t * 0.23 + i * 2.0) * 0.12, cos(_t * 0.6 + i) * 0.012)
 	_wind += delta * (0.8 + 1.6 * _level)
@@ -192,11 +193,28 @@ func _flanks(b: MeshBatch, focal: AABB, back: float) -> void:
 		RoomKit.tint(RoomKit.put(self, "gothic_statue", Vector3(s * mid, 0.79, back + 1.15), 14.0 * -s, "", 0.92), Color("#8A7A58"), 0.75, 0.55)
 		RoomKit.put(self, "portable_searchlight", Vector3(s * (mid - 0.45), 0.79, back + 1.45), 180.0 + 20.0 * s)
 		var torch := _torch(b, Vector3(s * (ix - 0.02), 2.35, back + 2.9), s)
-		_torches.append(torch)
+		_torches.append([torch, 1.0])
 	var up := RoomKit.spot(self, Vector3(-mid + 0.4, 0.9, back + 1.7), Vector3(-mid, 2.1, back + 0.6), Color("#FFD9A0"), 2.6, 4.0, 40.0)
 	up.light_volumetric_fog_energy = 0.4
 	var name_plate := RoomKit.sign(self, Vector3(mid, 0.42, back + 1.49), Vector2(0.7, 0.2), Color("#5C4520"), [["HER MAJESTY, KEEPER OF THE SOCKET", 0.04, Color("#E8D19A")], ["c. 1987, bronze over FORTRAN", 0.03, Color("#C9B074")]])
 	name_plate.rotation.x = 0.0
+
+## A torch beside the first desk whose person looks over the hall. It lights them from the side, or a dark suit and dark hair
+## would be lost in the corner. The longest halls have three wheels of candles, and with those as many lights as a room may have.
+func _welcome(b: MeshBatch) -> void:
+	if _wheels.size() > 2:
+		return
+	for slot in room.layout.slots:
+		if slot["open"]:
+			var side: int = slot["side"]
+			var at := Vector3(side * (room.layout.inner_x - 0.02), 2.3, (room.shell.bay_edges[0] + room.shell.bay_edges[1]) * 0.5)
+			if room.shell.windows.any(func(w: Dictionary) -> bool: return absf(w["pos"].z - at.z) < 0.1):
+				# In a short hall that is a window, so it hangs on the pillar in the corner.
+				at = Vector3(side * (room.layout.inner_x - RoomLayout.PILASTER), 2.3, room.shell.bay_edges[0] - 0.15)
+			var torch := _torch(b, at, side)
+			torch.omni_range = 6.5
+			_torches.append([torch, 2.0])
+			return
 
 func _torch(b: MeshBatch, pos: Vector3, side: float) -> OmniLight3D:
 	var iron := RoomKit.iron()

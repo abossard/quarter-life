@@ -11,7 +11,9 @@ static func wall_banner(parent: Node3D, accent: Color, pos: Vector3, yaw: float,
 	parent.add_child(root)
 	root.position = pos
 	root.rotation.y = yaw
-	var face: Texture2D = await paint(parent, "wall", Vector2i(320, 880), _draw_wall)
+	# Painted for the cloth that hangs there: on a wider one the ring would be an egg.
+	var wide := roundi(880.0 * size.x / size.y)
+	var face: Texture2D = await paint(parent, "wall|%d" % wide, Vector2i(wide, 880), _draw_wall)
 	var mat := cloth(root, face, size, 0.035)
 	mat.set_shader_parameter("dye", dye(accent))
 	var b := MeshBatch.new()
@@ -183,12 +185,14 @@ static func _draw_wall(c: Control, size: Vector2) -> void:
 		c.draw_line(Vector2(x, 0), Vector2(x, size.y), GOLD, 6.0, true)
 	c.draw_polyline(PackedVector2Array([Vector2(0, size.y - 14), Vector2(size.x * 0.5, size.y * 0.87 - 14), Vector2(size.x, size.y - 14)]), GOLD, 7.0, true)
 	c.draw_line(Vector2(0, 44), Vector2(size.x, 44), GOLD, 6.0, true)
-	_mark(c, Vector2(size.x * 0.5, size.y * 0.27), 104.0, GOLD)
+	var r := minf(size.x * 0.325, size.y * 0.16)
+	_mark(c, Vector2(size.x * 0.5, size.y * 0.27), r, GOLD)
 	# Three prompts, as lesser houses have three lions.
 	for i in 3:
 		var y := size.y * (0.5 + 0.1 * i)
-		c.draw_polyline(PackedVector2Array([Vector2(size.x * 0.32, y - 20), Vector2(size.x * 0.45, y), Vector2(size.x * 0.32, y + 20)]), GOLD, 10.0, true)
-		c.draw_rect(Rect2(size.x * 0.52, y + 10, size.x * 0.17, 10), GOLD)
+		var x := size.x * 0.5 - r * 0.55
+		c.draw_polyline(PackedVector2Array([Vector2(x, y - r * 0.2), Vector2(x + r * 0.4, y), Vector2(x, y + r * 0.2)]), GOLD, r * 0.1, true)
+		c.draw_rect(Rect2(x + r * 0.62, y + r * 0.1, r * 0.52, r * 0.1), GOLD)
 
 static func _mark(c: Control, at: Vector2, r: float, color: Color) -> void:
 	c.draw_arc(at, r, 0, TAU, 64, color, r * 0.13, true)

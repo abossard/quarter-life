@@ -34,6 +34,7 @@ cold blue dark, dust in the beams, machines humming, someone's radio on two room
 | task cards | the cork board in the room, one card each |
 | hold on a pane (`take-hold`) | a rope and a "hands off" sign at the desk |
 | worktree and branch | the brass plate under the pane's name |
+| a line that a pane just wrote | the brightest on the CRT, seen from the door; it cools down within two seconds |
 | command finished | a desk bell: one ring for success, a dull thud for a failure |
 | recording of a pane | a tape machine that turns, with a red lamp |
 | listening port | a brass speaking tube at the desk with the number on its lid, open and lit while the port is |
@@ -89,7 +90,7 @@ focal piece, floor, light palette and props.
 | `archive` | two-storey bookcases, ladder, grandfather clock, green reading lamps | amber, deep brown |
 | `signals_room` | wall of radios, teleprinters, a world map with blinking links, payphone | red darkroom with work lights, CRT blue |
 | `foundry` | crane, forge, machine tools, sparks | ember orange, cold steel |
-| `observatory` | brass orrery or telescope under a star dome | midnight blue, brass |
+| `observatory` | brass orrery and telescope under a star dome, walls painted as a star atlas in gold on blue, a giant quadrant and astrolabe | midnight blue, brass |
 | `glasshouse` | overgrown greenhouse under grow lights, planters, mist | magenta grow light, moon |
 
 ## Geometry contract
@@ -99,9 +100,14 @@ focal piece, floor, light palette and props.
 - A **Room** has its origin at the middle of its doorway threshold, on the floor. It extends to local **-Z**.
   It must stay inside x in [-6.5, 6.5], z in [-20, 0], y in [-0.2, 5.8]. The room builds its own floor, walls and
   ceiling, and leaves the wall at z = 0 open for a doorway 2.4 wide and 3.0 high. The level builds the outer
-  wall, the door, the sign over it and everything outside.
+  wall, the door as the hall sees it, the sign over it and everything outside. The back of the door belongs to the room
+  (`RoomDoor`, one design a theme), because the hall is not drawn while the door is shut. `RoomPortal.moved` keeps both sides together.
 - A **Workstation** has its origin on the floor under the front edge of the desk, where the sitter's knees are.
   The desk extends to -Z, the sitter is at +Z and faces -Z. Footprint 2.0 wide, 2.6 deep including the chair.
+  Its marker `visitor` is beside the sitter, on the side from which one comes: face and screen are seen together from there.
+- **Whoever comes in sees a face.** In every room some desks are *open*: the person has the wall behind them and looks over the
+  aisle, a little past the door. They alternate with desks at the wall or in rows, so nobody stares at the door in rank and
+  file, and `RoomLayout` gives them to agents first. Which side begins is a matter of the session's id.
 - A **Character** has its origin on the floor between the feet, and faces -Z.
 
 ## Code map and ownership

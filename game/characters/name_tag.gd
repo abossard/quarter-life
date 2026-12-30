@@ -7,6 +7,7 @@ const FULL := 5.5
 const GONE := 9.0
 const FACE_TO_FACE := 1.3
 const ASLEEP := Color("#9FB4D8")
+const ON_TOP := 20          ## after moonbeams, mist and steam, which would wash the letters out
 
 static var _quad: QuadMesh
 
@@ -31,11 +32,14 @@ func setup(c: Character) -> void:
 		l.outline_modulate = Color(0.02, 0.025, 0.035, 0.85)
 		l.double_sided = false
 		l.shaded = false
+		l.render_priority = ON_TOP
+		l.outline_render_priority = ON_TOP - 1
 		add_child(l)
 	_name.font_size = 56
 	_name.modulate = Palette.BONE
 	_state.font_size = 38
 	_mat.shader = preload("shaders/state_icon.gdshader")
+	_mat.render_priority = ON_TOP
 	_icon.mesh = _quad
 	_icon.material_override = _mat
 	_icon.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

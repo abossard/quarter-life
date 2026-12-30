@@ -7,6 +7,12 @@ func _windows(n: int, spaces := 1) -> Array:
 		out.append({"id": "w%d" % i, "workspace": 1 + i % spaces, "kind": ["agent", "process", "shell"][i % 3]})
 	return out
 
+func _agents(n: int) -> Array:
+	var out := _windows(n)
+	for w: Dictionary in out:
+		w["kind"] = "agent"
+	return out
+
 ## Corners of a workstation's footprint on the floor.
 func _foot(slot: Dictionary) -> PackedVector2Array:
 	var t := Transform3D(Basis(Vector3.UP, slot["yaw"]), slot["pos"])
@@ -38,6 +44,36 @@ func test_everything_fits() -> String:
 				for j in i:
 					if not Geometry2D.intersect_polygons(a, _foot(l.slots[j])).is_empty():
 						return tag + "slots %d and %d overlap" % [i, j]
+	return ""
+
+## One eye stands in the door, the other a step inside. Whoever sits closer than this to the line of sight hides behind
+## the own screen, and beyond a right angle one sees hair.
+func test_who_comes_in_sees_a_face() -> String:
+	for style: String in ["nave", "rows"]:
+		for n in range(1, 21):
+			for mirrored: bool in [false, true]:
+				var l := RoomLayout.plan(_agents(n), style, 5.0, mirrored)
+				var faces := 0
+				for s in l.slots:
+					if s["window"] == "":
+						continue
+					var desk := Transform3D(Basis(Vector3.UP, s["yaw"]), s["pos"])
+					var head := desk * Vector3(0, 0, 0.35)
+					var to_door := Vector3(0, 0, -0.4) - head
+					var off := rad_to_deg((-desk.basis.z).angle_to(to_door))
+					if off > 25.0 and off < 92.0 and absf(rad_to_deg(atan2(to_door.x, to_door.z))) < 50.0:
+						faces += 1
+				if faces < (1 if n < 3 or style == "nave" and n > 7 else 2) or faces > n / 2 + 1:
+					return "%s %d: %d faces" % [style, n, faces]
+	return ""
+
+func test_the_open_desks_are_for_people() -> String:
+	var windows := _agents(3)
+	windows[0]["kind"] = "shell"
+	for style: String in ["nave", "rows"]:
+		for s in RoomLayout.plan(windows, style).slots:
+			if s["open"] and s["window"] == "w0":
+				return "%s: an empty chair faces the room" % style
 	return ""
 
 func test_small_rooms_are_small() -> String:

@@ -579,8 +579,8 @@ func _square() -> void:
 	board.rotation.y = -0.35
 	board.scale = Vector3.ONE * 1.15
 	add_child(board)
-	var chalk := KeepSigns.label("WELCOME.\nYOU ARE EARLY,\nOR VERY LATE.\n\nTODAY:\nMORE OF THE SAME", "crt", 0.135, Color("#D9DDD2") * 0.9)
-	chalk.position = Vector3(0.0, 0.86, 0.235)
+	var chalk := KeepSigns.label("WELCOME.\nYOU ARE\nEARLY, OR\nVERY LATE.\n- - -\nTODAY:\nMORE OF\nTHE SAME", "crt", 0.14, Color("#D9DDD2") * 0.9, true, 0.6)
+	chalk.position = Vector3(0.014, 0.86, 0.235)
 	chalk.rotation.x = -0.21
 	board.add_child(chalk)
 	var body := StaticBody3D.new()

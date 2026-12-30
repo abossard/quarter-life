@@ -56,8 +56,9 @@ void fragment() {
 #if CURRENT_RENDERER != RENDERER_COMPATIBILITY
 	relief += (texture(pores, UV * 9.0).rg - 0.5) * 0.5 * skin * near;
 #else
-	// No place for one more picture (docs/DESIGN.md, Pictures): the creases of the hand do for pores.
-	relief += (ages > 0 ? texture(grain, UV * 9.0).ab - 0.5 : vec2(0.0)) * 0.35 * skin * near;
+	// No place for one more picture (docs/DESIGN.md, Pictures): the even noise of the strands, read twice, does for pores.
+	// The other channels have large blots, and a light from the side shows those as a rash.
+	relief += (ages > 0 ? vec2(texture(grain, UV * 9.0).g, texture(grain, UV.yx * 9.0 + 0.37).g) - 0.5 : vec2(0.0)) * 0.14 * skin * near;
 #endif
 	float worn = 0.0;                      // how much of the roughness of old skin
 
@@ -129,11 +130,12 @@ void fragment() {
 	vec3 upwards = (px * uy.x - py * ux.x) * turn;       // V runs down the picture
 	along = along - NORMAL * dot(along, NORMAL);
 	upwards = upwards - NORMAL * dot(upwards, NORMAL);
-	relief *= 1.0 - eye;
+	// The cornea stands out from the ball. Without it a lamp close by covers half of the eye with a white plate.
+	relief = mix(relief, vec2(to_eye.x, -to_eye.y) * 2.4, eye);
 	NORMAL = normalize(NORMAL + along * inversesqrt(max(dot(along, along), 1e-20)) * relief.x + upwards * inversesqrt(max(dot(upwards, upwards), 1e-20)) * relief.y);
 
 	float rough = mix(s.g, s.g * 0.6 + 0.1, hard) + worn * 0.07;
-	ROUGHNESS = mix(max(rough, 0.47 * skin), 0.07, eye);
+	ROUGHNESS = mix(max(rough, 0.47 * skin), 0.11, eye);
 	SPECULAR = mix(mix(0.12 + s.r * 0.4, 0.20 + s.r * 0.28, skin), 0.6, eye);
 	// The light that skin lets through. Real scattering can hang the engine (docs/DESIGN.md, Performance); this and soft pores come close.
 	BACKLIGHT = c * vec3(0.44, 0.19, 0.13) * skin * 0.45;

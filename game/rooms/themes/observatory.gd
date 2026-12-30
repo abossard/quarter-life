@@ -1,7 +1,8 @@
 extends RoomTheme
 ## Under a painted sky a brass orrery keeps the hours. It has one planet for every window of the session,
-## and its sun is the lamp of the room, so the shadows of the planets go round the walls.
+## and its sun is the lamp of the room, so the shadows of the planets go round the walls. The walls are its atlas.
 
+const Charts := preload("res://rooms/star_charts.gd")
 const WORLDS := [
 	[0.075, "#B9A48C", "#7C6A58", "#DAD2C4", 0.0], [0.12, "#D9B36A", "#B9863E", "#F2E2B8", 1.0], [0.13, "#2E5E9E", "#4F8A4A", "#F1F4F6", 0.0],
 	[0.10, "#B5522E", "#7E331C", "#E8D8C8", 0.0], [0.23, "#C9A27A", "#8E5A3C", "#F0DFC4", 1.0], [0.19, "#D8C28A", "#A88C54", "#F3E8C6", 1.0],
@@ -14,6 +15,7 @@ var _sun: OmniLight3D
 var _sun_mat: ShaderMaterial
 var _sky: ShaderMaterial
 var _inlay: ShaderMaterial
+var _paint: ShaderMaterial
 var _links: StandardMaterial3D
 var _scope := Node3D.new()
 var _centre := Vector3.ZERO
@@ -46,6 +48,8 @@ func dress(focal: AABB, strips: Array[AABB]) -> void:
 	await Breath.take()
 	_walls(b, strips)
 	await Breath.take()
+	await _atlas(b)
+	await Breath.take()
 	_front(b)
 	await Breath.take()
 	_moonlight()
@@ -66,6 +70,7 @@ func set_activity(level: float) -> void:
 	_sun.light_energy = 4.5 + 4.0 * level
 	_links.emission_energy_multiplier = Mats.energy(0.5 + 1.8 * level)
 	_inlay.set_shader_parameter("glow", maxf(0.0, level - 0.4) * 1.2)
+	_paint.set_shader_parameter("activity", level)
 
 func idle_spots() -> Array:
 	return [
@@ -316,6 +321,194 @@ func _moonlight() -> void:
 				l.light_projector = RoomKit.window_gobo()
 			l.light_volumetric_fog_energy = 0.5
 			first = false
+
+# --- the atlas on the walls --------------------------------------------------
+
+const PANEL_LOW := 1.33          ## over the brass rail
+const PANEL_WIDE := 2.376
+const PANEL_HIGH := 1.784
+
+## Every wall is painted: the sunburst behind the orrery and round the door, and in every bay without a window a chart or a
+## great instrument under a picture lamp. The lamps are part of the paint, so that they cost no light.
+func _atlas(b: MeshBatch) -> void:
+	_paint = RoomKit.shader("star_chart", {"chart": await Charts.paint(self), "activity": _level})
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var ix := room.layout.inner_x
+	var back := RoomLayout.WALL - room.size.z + 0.012
+	_mural(st, Vector3(0, 0, back), Vector3.RIGHT, -ix, ix)
+	var beside := RoomShell.DOOR.x * 0.5 + 0.26
+	for s: float in [-1.0, 1.0]:
+		_mural(st, Vector3(0, 0, -RoomLayout.WALL - 0.012), Vector3.LEFT, minf(s * beside, s * ix), maxf(s * beside, s * ix))
+	var brass := RoomKit.old_brass()
+	for z: float in [back, -RoomLayout.WALL - 0.012]:
+		b.beam(brass, Vector3(-ix, 3.45, z), Vector3(ix, 3.45, z), 0.05, 0.06, 0.01)
+	var pieces: Array[Callable] = [_astrolabe, _panel.bind(Charts.NORTH), _panel.bind(Charts.MOONS), _panel.bind(Charts.SOUTH), _quadrant]
+	var k := Palette.hash_of(str(room.session.get("name", ""))) / 5 % pieces.size()
+	var edges := room.shell.bay_edges
+	for i in edges.size() - 1:
+		var mid := (edges[i] + edges[i + 1]) * 0.5
+		var clear := room.shell.bay_length - 0.46
+		for s: float in [-1.0, 1.0]:
+			_wainscot(b, s, mid, clear)
+			# From here on x runs to the right of whoever looks at the wall, and z into the room.
+			b.xf = Transform3D(Basis(Vector3(0, 0, s), Vector3.UP, Vector3(-s, 0, 0)), Vector3(s * ix, PANEL_LOW, mid))
+			var window: Array = room.shell.windows.filter(func(w: Dictionary) -> bool: return w["side"] == int(s) and absf(w["pos"].z - mid) < 0.1)
+			if window.is_empty():
+				var wide := minf(PANEL_WIDE, clear - 0.12)
+				(pieces[k % pieces.size()] as Callable).call(b, st, wide)
+				_frame(b, -wide * 0.5, wide * 0.5)
+				_picture_lamp(b, wide)
+				k += 1
+			else:
+				_beside(b, st, window[0], clear * 0.5 - 0.06)
+			b.home()
+	var mi := MeshInstance3D.new()
+	mi.name = "Atlas"
+	mi.mesh = st.commit()
+	mi.material_override = _paint
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+
+## A stretch of the painted end walls. `right` is where the right hand of whoever looks at it points.
+func _mural(st: SurfaceTool, at: Vector3, right: Vector3, from: float, to: float) -> void:
+	var low := 3.437 - Charts.MURAL.size.y / Charts.PER_METRE
+	if right.x < 0.0:
+		var turned := from
+		from = -to
+		to = -turned
+	var part := Rect2(Charts.SUN.x + from * Charts.PER_METRE, 0, (to - from) * Charts.PER_METRE, Charts.MURAL.size.y)
+	_painted(st, Transform3D(Basis(right, Vector3.UP, right.cross(Vector3.UP)), at + right * (from + to) * 0.5 + Vector3(0, low, 0)), Vector2(to - from, Charts.MURAL.size.y / Charts.PER_METRE), part, 0.0)
+
+## One painted rectangle; `at` is the middle of its lower edge.
+func _painted(st: SurfaceTool, at: Transform3D, size: Vector2, part: Rect2, lamp: float) -> void:
+	for corner: Vector2 in [Vector2(0, 0), Vector2(1, 0), Vector2(1, 1), Vector2(0, 0), Vector2(1, 1), Vector2(0, 1)]:
+		st.set_normal(at.basis.z)
+		st.set_color(Color(lamp, 0, 0))
+		st.set_uv((part.position + corner * part.size) / Vector2(Charts.SIZE))
+		st.set_uv2(corner)
+		st.add_vertex(at * Vector3((corner.x - 0.5) * size.x, (1.0 - corner.y) * size.y, 0))
+
+func _frame(b: MeshBatch, from: float, to: float) -> void:
+	var brass := RoomKit.old_brass()
+	for y: float in [0.0, PANEL_HIGH]:
+		b.beam(brass, Vector3(from - 0.02, y, 0.015), Vector3(to + 0.02, y, 0.015), 0.035, 0.035, 0.008)
+	for x: float in [from, to]:
+		b.box(brass, Vector3(x, PANEL_HIGH * 0.5, 0.015), Vector3(0.035, PANEL_HIGH, 0.035), 0.008)
+
+## Left and right of a window, with rays that come from the middle of it.
+func _beside(b: MeshBatch, st: SurfaceTool, window: Dictionary, end: float) -> void:
+	var from: float = window["size"].x * 0.5 + 0.18
+	if end - from < 0.25:
+		return
+	var high: float = PANEL_LOW + PANEL_HIGH - window["pos"].y
+	for x: float in [-end, from]:
+		var part := Rect2(Charts.SUN + Vector2(x, -high) * Charts.PER_METRE, Vector2(end - from, PANEL_HIGH) * Charts.PER_METRE)
+		_painted(st, b.xf * Transform3D(Basis.IDENTITY, Vector3(x + (end - from) * 0.5, 0, 0.012)), Vector2(end - from, PANEL_HIGH), part, 0.0)
+		_frame(b, x, x + end - from)
+
+func _panel(b: MeshBatch, st: SurfaceTool, wide: float, part: Rect2) -> void:
+	# A narrow bay cuts the picture at both sides, so that its circles stay round.
+	var keep := part.size.x * wide / PANEL_WIDE
+	_painted(st, b.xf * Transform3D(Basis.IDENTITY, Vector3(0, 0, 0.012)), Vector2(wide, PANEL_HIGH), Rect2(part.get_center().x - keep * 0.5, part.position.y, keep, part.size.y), 1.0)
+
+## The part of the mural whose sun is at `sun`, in metres from the upper left corner of a panel.
+func _rays(sun: Vector2) -> Rect2:
+	return Rect2(Charts.SUN - sun * Charts.PER_METRE, Vector2(PANEL_WIDE, PANEL_HIGH) * Charts.PER_METRE)
+
+## A quarter circle of brass, taller than a child, with which one reads the height of a star off the wall.
+func _quadrant(b: MeshBatch, st: SurfaceTool, wide: float) -> void:
+	_panel(b, st, wide, _rays(Vector2(0.42, 0.22)))
+	var brass := RoomKit.brass()
+	var old := RoomKit.old_brass()
+	var iron := RoomKit.iron()
+	var o := Vector3(0.42 - PANEL_WIDE * 0.5, PANEL_HIGH - 0.22, 0.06)
+	var r := 1.42
+	var along := func(a: float, d: float, lift := 0.0) -> Vector3: return o + Vector3(sin(a) * d, -cos(a) * d, lift)
+	for band: Array in [[r, 0.11, brass, 40], [r - 0.13, 0.025, old, 40], [0.62, 0.04, old, 24]]:
+		var arc := PackedVector3Array()
+		for i in (band[3] as int) + 1:
+			arc.append(along.call(PI / 2 * i / (band[3] as int), band[0]))
+		b.sweep(band[2], arc, PackedVector2Array([Vector2(-0.012, -band[1] * 0.5), Vector2(0.012, -band[1] * 0.5), Vector2(0.012, band[1] * 0.5), Vector2(-0.012, band[1] * 0.5)]), Vector3.BACK)
+	for a: float in [0.0, PI / 6, PI / 3, PI / 2]:
+		_bar(b, old, along.call(a, 0.0), along.call(a, r - 0.05), 0.045 if a in [0.0, PI / 2] else 0.025, 0.02)
+	for i in 46:
+		var a := PI / 2 * i / 45.0
+		var long := 0.07 if i % 5 == 0 else 0.035
+		_bar(b, iron, along.call(a, r + 0.05, 0.014), along.call(a, r + 0.05 - long, 0.014), 0.007, 0.004)
+	# The arm with its two sights, set to the star of tonight.
+	var aim := 0.62
+	_bar(b, brass, along.call(aim, -0.14, 0.035), along.call(aim, r + 0.1, 0.035), 0.04, 0.014)
+	for d: float in [0.16, r - 0.02]:
+		b.box(old, along.call(aim, d, 0.075), Vector3(0.09, 0.012, 0.08), 0.003, Basis(Vector3.BACK, aim))
+	b.cylinder(old, o + Vector3(0, 0, 0.03), 0.075, 0.06, 20, 0.01, Basis(Vector3.RIGHT, PI / 2))
+	# The plumb line, without which it measures nothing.
+	_bar(b, iron, o + Vector3(0, 0, 0.07), o + Vector3(0, -r - 0.02, 0.07), 0.005, 0.005)
+	b.lathe_at(brass, o + Vector3(0, -r - 0.12, 0.07), PackedVector2Array([Vector2(0, 0), Vector2(0.026, 0.06), Vector2(0.03, 0.085), Vector2(0.012, 0.1), Vector2(0, 0.115)]), 12)
+
+## A flat bar that lies in the plane of the wall: `wide` in that plane, `thick` into the room.
+func _bar(b: MeshBatch, mat: Material, from: Vector3, to: Vector3, wide: float, thick: float) -> void:
+	var dir := (to - from).normalized()
+	b.box(mat, (from + to) * 0.5, Vector3(wide, from.distance_to(to), thick), minf(wide, thick) * 0.25, Basis(dir.cross(Vector3.BACK), dir, Vector3.BACK))
+
+## A pocket astrolabe for a giant. The net of stars on it goes round with the wheels of the orrery.
+func _astrolabe(b: MeshBatch, st: SurfaceTool, wide: float) -> void:
+	_panel(b, st, wide, _rays(Vector2(PANEL_WIDE * 0.5, 0.78)))
+	var brass := RoomKit.brass()
+	var old := RoomKit.old_brass()
+	var iron := RoomKit.iron()
+	var o := Vector3(0, PANEL_HIGH - 0.78, 0.05)
+	var lie := Basis(Vector3.RIGHT, PI / 2)
+	var r := 0.66
+	b.cylinder(Mats.plain(Color("#1B2238"), 0.45, 0.5), o, r - 0.02, 0.03, 48, 0.0, lie)
+	b.lathe_at(brass, o - Vector3(0, 0, 0.02), PackedVector2Array([Vector2(r - 0.11, 0.0), Vector2(r, 0.0), Vector2(r, 0.05), Vector2(r - 0.02, 0.06), Vector2(r - 0.09, 0.06), Vector2(r - 0.11, 0.045), Vector2(r - 0.11, 0.0)]), 64, lie)
+	for i in 72:
+		var d := Vector3(sin(TAU * i / 72.0), cos(TAU * i / 72.0), 0)
+		_bar(b, iron, o + d * (r - 0.03) + Vector3(0, 0, 0.042), o + d * (r - (0.08 if i % 6 == 0 else 0.055)) + Vector3(0, 0, 0.042), 0.007, 0.004)
+	for c: Array in [[0.0, 0.52], [0.0, 0.34], [0.0, 0.2]]:
+		b.ring(old, o + Vector3(0, c[0], 0.02), c[1], 0.006, Vector3.BACK, 48, 5)
+	# Shackle and ring to carry it by.
+	b.extrude(brass, PackedVector2Array([Vector2(o.x - 0.17, o.y + r - 0.02), Vector2(o.x + 0.17, o.y + r - 0.02), Vector2(o.x + 0.05, o.y + r + 0.07), Vector2(o.x - 0.05, o.y + r + 0.07)]), 0.07)
+	b.ring(old, o + Vector3(0, r + 0.09, 0.03), 0.05, 0.011, Vector3.BACK, 20, 6)
+	var net := Node3D.new()
+	net.name = "Net"
+	add_child(net)
+	net.transform = b.xf * Transform3D(Basis.IDENTITY, o + Vector3(0, 0, 0.045))
+	var nb := MeshBatch.new()
+	nb.ring(brass, Vector3(0, 0.17, 0), 0.34, 0.013, Vector3.BACK, 48, 6)
+	nb.ring(brass, Vector3.ZERO, 0.535, 0.01, Vector3.BACK, 56, 6)
+	_bar(nb, brass, Vector3(-0.53, 0, 0), Vector3(0.53, 0, 0), 0.02, 0.012)
+	_bar(nb, brass, Vector3(0, -0.53, 0), Vector3(0, 0.53, 0), 0.02, 0.012)
+	for i in 11:
+		# Flames, each of which points at a star.
+		var a := TAU * i / 11.0 + 0.2
+		var d := Vector3(sin(a), cos(a), 0)
+		var side := Vector3(d.y, -d.x, 0) * 0.03
+		var root := d * 0.53
+		nb.tri(brass, root - side, root + side, d * (0.36 + 0.06 * (i % 3)) + side * 2.0, Vector3.BACK)
+	nb.commit(net, "Rete")
+	_gears.append([net, -0.006])
+	_bar(b, old, o + Vector3(-0.44, -0.38, 0.065), o + Vector3(0.44, 0.38, 0.065), 0.045, 0.01)
+	b.cylinder(brass, o + Vector3(0, 0, 0.07), 0.05, 0.04, 20, 0.01, lie)
+
+## A brass tube on two arms that lights a chart from above.
+func _picture_lamp(b: MeshBatch, wide: float) -> void:
+	var old := RoomKit.old_brass()
+	var y := PANEL_HIGH + 0.05
+	for x: float in [-0.3, 0.3]:
+		b.tube(old, PackedVector3Array([Vector3(x, y - 0.02, 0.0), Vector3(x, y + 0.06, 0.1), Vector3(x, y + 0.02, 0.2)]), 0.009, 6)
+	b.cylinder(old, Vector3(0, y + 0.01, 0.2), 0.028, wide * 0.4, 14, 0.006, Basis(Vector3.BACK, PI / 2))
+	b.box(Mats.glow(Color("#FFD9A0"), 4.0), Vector3(0, y - 0.016, 0.192), Vector3(wide * 0.38, 0.012, 0.03))
+
+## Oak up to the brass rail.
+func _wainscot(b: MeshBatch, s: float, mid: float, clear: float) -> void:
+	var oak := RoomKit.oak(Color("#80573A"))
+	var x := s * room.layout.inner_x
+	b.box(oak, Vector3(x - s * 0.012, 0.77, mid), Vector3(0.024, 0.94, clear))
+	var each := clear / 4.0
+	for i in 4:
+		b.box(oak, Vector3(x - s * 0.03, 0.78, mid + (i - 1.5) * each), Vector3(0.03, 0.66, each - 0.12), 0.014)
+	b.box(oak, Vector3(x - s * 0.026, 1.18, mid), Vector3(0.05, 0.05, clear), 0.01)
 
 # --- instruments -------------------------------------------------------------
 
