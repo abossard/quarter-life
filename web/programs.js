@@ -94,6 +94,8 @@ const Programs = (() => {
     for (const name of gl.getSupportedExtensions() || []) if (!/lose_context|debug/.test(name)) gl.getExtension(name);
     const beside = gl.getExtension('KHR_parallel_shader_compile');
     if (!beside) return;      // It would only be the same wait at another time.
+    // With small blocks of data, as on a Mac, the engine reckons with fewer lights on flat pictures. The list comes from a machine with large ones.
+    const small = gl.getParameter(gl.MAX_UNIFORM_BLOCK_SIZE) < 65536, lines = from.lines.map(l => small && l === '#define MAX_LIGHTS 256' ? '#define MAX_LIGHTS 64' : l);
     // Those in the making. One that the engine has taken meanwhile is its own affair.
     const making = new Map(), turn = ms => new Promise(done => setTimeout(done, ms));
     const fewer = async most => {
@@ -107,7 +109,7 @@ const Programs = (() => {
     const shader = (n, kind) => {
       const name = `${kind} ${n}`;
       if (!shaders.has(name)) {
-        const s = real.createShader.call(gl, kind), text = from.texts[n].map(line => from.lines[line]).join('\n');
+        const s = real.createShader.call(gl, kind), text = from.texts[n].map(line => lines[line]).join('\n');
         real.shaderSource.call(gl, s, text); real.compileShader.call(gl, s);
         s.sum = sum(text); shaders.set(name, s);
       }

@@ -33,6 +33,7 @@ const engine = () => {
     for (let i = 0; i < 6; i++) build(V(i % 3), F(i));
     build(V(0), F(0));               // the same once more
     build(P, N, ['moved']);
+    if (window.lights) build(V(0), F(9).replace('out', `#define MAX_LIGHTS ${lights}\nout`));
     if (extra) { build(V(0), F(77)); build(V(99), F(1)); build(`${head}nonsense`, F(1)); }
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
@@ -62,6 +63,14 @@ const engine = () => {
   const many = await visit(() => !!c.getContext('webgl2').getExtension('KHR_parallel_shader_compile'));
   if (!many) console.log('SKIP this browser makes one program after the other');
   else same('programs that were there', ahead.count, { asked: 11, found: 7 });
+  // A Mac has smaller blocks of data, and the engine writes another number there.
+  const large = await visit(() => { window.lights = 256; Programs.record(); Programs.watch(c); run(false); return Programs.write(); });
+  const small = await visit(async text => {
+    const ask = WebGL2RenderingContext.prototype.getParameter;
+    WebGL2RenderingContext.prototype.getParameter = function (what) { return what === this.MAX_UNIFORM_BLOCK_SIZE ? 16384 : ask.call(this, what); };
+    window.lights = 64; Programs.watch(c); await Programs.make(c, JSON.parse(text)); run(false); return Programs.count;
+  }, large);
+  if (many) same('programs with small blocks', small, { asked: 9, found: 8 });
   // The castle opens after three of them. The rest comes then, but not what the engine has made itself meanwhile.
   const parts = await visit(async text => {
     const from = JSON.parse(text); from.first = 3;
