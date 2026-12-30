@@ -155,7 +155,7 @@ func test_a_recording_is_written_to() -> String:
 	if recorder.recording or not net.all("voice_begin").is_empty(): out = "it listens"
 	var real: Node = preload("res://player/voice_recorder.gd").new()
 	add_child(real)
-	if real.start() == "" or real._player != null: out = "a recording opens the microphone"
+	if real.start() == "" or real.recording: out = "a recording opens the microphone"
 	real.free()
 	tap(KEY_T)
 	if hud.talk._message.visible: out = "who writes anyway is told so"

@@ -20,10 +20,13 @@ var level := 0.0          ## 0 to 1, falls slowly; for the meter
 var bars := PackedFloat32Array()
 var heard := false        ## something louder than digital silence came in
 
+# There is one microphone in the engine, and one buffer behind it. So all recorders share them: without a key somebody may listen
+# while a key records.
 static var _listening: Array[Node] = []   ## all recorders that are on now
+static var _mic: AudioStreamPlayer
+static var _mic_is_on := false            ## as far as we know
+static var _capture: AudioEffectCapture
 
-var _player: AudioStreamPlayer
-var _capture: AudioEffectCapture
 var _in_rate := 48000.0
 var _tail := PackedFloat32Array()
 var _at := 0.0            ## place of the next output sample in _tail
@@ -49,15 +52,21 @@ func start() -> String:
 	_open_bus()
 	if AudioServer.get_input_device_list().has(Settings.mic_device) and AudioServer.input_device != Settings.mic_device:
 		AudioServer.input_device = Settings.mic_device
-	_capture.clear_buffer()
+	_share()        # what came until now belongs to the others
 	begin(AudioServer.get_mix_rate())
-	if _player == null:
-		_player = AudioStreamPlayer.new()
-		_player.stream = AudioStreamMicrophone.new()
-		_player.bus = &"Mic"
-		add_child(_player)
-	_tell_page(true)
-	_player.play()
+	_listening.erase(self)
+	_listening.append(self)
+	_tell_page()
+	if _mic == null:
+		_mic = AudioStreamPlayer.new()
+		_mic.stream = AudioStreamMicrophone.new()
+		_mic.bus = &"Mic"
+		Sfx.add_child(_mic)     # not here, because somebody else may still listen when we are gone
+	if not _mic.playing:
+		_mic.play()
+	elif not _ear_state() in ["", "on", "opening", "asking"]:
+		AudioServer.set_input_device_active(false)     # a browser that refused is asked once more with each key
+	_mic_is_on = AudioServer.set_input_device_active(true) == OK
 	return ""
 
 ## What is the matter with the microphone, in words for the person. "" when nobody knows of anything.
@@ -94,10 +103,7 @@ func _ear_state() -> String:
 	var ear: Variant = _ear()
 	return str(ear.state) if ear != null else ""
 
-func _tell_page(on: bool) -> void:
-	_listening.erase(self)
-	if on:
-		_listening.append(self)
+static func _tell_page() -> void:
 	var ear: Variant = _ear()
 	if ear != null:
 		ear.listen(not _listening.is_empty())
@@ -105,12 +111,13 @@ func _tell_page(on: bool) -> void:
 func stop() -> void:
 	if not recording:
 		return
-	_drain()
+	_share()
 	recording = false
 	level = 0.0
-	if _player:
-		_player.stop()
-	_tell_page(false)
+	_listening.erase(self)
+	if _mic and _listening.is_empty():
+		_mic.stop()
+	_tell_page()
 
 ## Resets the counters. start() calls it; a test calls it and then feed().
 func begin(input_rate: float) -> void:
@@ -131,19 +138,22 @@ func begin(input_rate: float) -> void:
 
 func _process(delta: float) -> void:
 	if recording:
-		_drain()
+		# The engine shuts the microphone some pictures after the last time that it was needed, and then it may be needed again.
+		if _mic_is_on and self in _listening:
+			_mic_is_on = AudioServer.set_input_device_active(true) == OK
+		_share()
 		level = maxf(level - delta * 1.8, 0.0)
 
-func _drain() -> void:
-	if _capture == null:
-		return
-	var n := _capture.get_frames_available()
+## Everybody who listens gets all that came in, whoever comes first to fetch it.
+static func _share() -> void:
+	var n := _capture.get_frames_available() if _capture else 0
 	if n == 0:
 		return
 	var frames := _capture.get_buffer(n)
-	# While a browser still asks or opens, that is the silence of the engine, and no sound of a microphone.
-	if _ear_state() in ["", "on"]:
-		feed(frames)
+	for r: Node in _listening.duplicate():
+		# While a browser still asks or opens, that is the silence of the engine, and no sound of a microphone.
+		if is_instance_valid(r) and r.recording and r._ear_state() in ["", "on"]:
+			r.feed(frames)
 
 ## Takes stereo frames at the input rate and emits what is ready at 16 kHz.
 func feed(frames: PackedVector2Array) -> void:
@@ -204,7 +214,7 @@ func _make_kernel() -> void:
 			taps[k] /= sum
 		_kernel.append(taps)
 
-func _open_bus() -> void:
+static func _open_bus() -> void:
 	if _capture:
 		return
 	var bus := AudioServer.get_bus_index(&"Mic")
