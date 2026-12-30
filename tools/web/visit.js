@@ -3,17 +3,24 @@
 // the page has a fault, and when nobody has come in after MINUTES (10). It needs Playwright; BROWSER names an installed one, like chrome.
 // GAME_ARGS are more arguments for the game. PROGRAMS=FILE writes down what the graphics card had to make, for the next pack (tools/web.sh);
 // --patience=900 among the arguments lets the castle look into every room for it before it opens.
+// MBIT=100 lets the files come as over a line with so many million bits a second. LOOKS=0 ends the visit when the castle is open.
 const fs = require('fs'), http = require('http'), path = require('path');
 let chromium;
 try { ({ chromium } = require('playwright')); } catch { ({ chromium } = require('playwright-core')); }
 
-const { execSync } = require('child_process');
+const { execSync } = require('child_process'), { Transform } = require('stream');
 const [folder, out, minutes = '10'] = process.argv.slice(2);
 const kinds = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.ttf': 'font/ttf' };
 // Faults of the game or of the page. A lost context leaves a black page. That the mouse can only be caught after a click is none.
 const isFault = text => /SCRIPT ERROR|Failed to load script|Can't open|could not be loaded|RuntimeError|same sampler location|CONTEXT_LOST|deleted object/.test(text);
 
 const wait = ms => new Promise(done => setTimeout(done, ms));   // the page's own clock stops with the page
+
+const mbit = Number(process.env.MBIT) || Infinity;
+let free = 0;                   // when the line has done all that it was given
+const line = () => new Transform({ transform(piece, _, done) {
+  const now = Date.now(); free = Math.max(free, now) + piece.length / 125 / mbit; setTimeout(() => done(null, piece), free - now);
+} });
 
 const server = http.createServer((ask, answer) => {
   const name = path.normalize(decodeURIComponent(new URL(ask.url, 'http://x').pathname)).replace(/^\/castle\//, '/');
@@ -25,7 +32,7 @@ const server = http.createServer((ask, answer) => {
   fs.stat(file, (err, s) => {
     if (err || !s.isFile()) { answer.writeHead(404).end(); return; }
     answer.writeHead(200, { 'Content-Type': kinds[path.extname(file)] || 'application/octet-stream', 'Content-Length': s.size });
-    fs.createReadStream(file).pipe(answer);
+    fs.createReadStream(file).pipe(line()).pipe(answer);
   });
 });
 
@@ -35,7 +42,7 @@ server.listen(0, '127.0.0.1', async () => {
   let open = false;
   const say = text => { log.write(`${((Date.now() - from) / 1000).toFixed(1)} ${text}\n`); };
   const browser = await chromium.launch({ headless: false, channel: process.env.BROWSER || undefined,
-    args: ['--ignore-gpu-blocklist', '--use-gl=angle', process.platform === 'darwin' ? '--use-angle=metal' : '--use-angle=gl'] });
+    args: ['--ignore-gpu-blocklist', '--use-gl=angle', `--use-angle=${{ darwin: 'metal', win32: 'd3d11' }[process.platform] || 'gl'}`] });
   const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
   if (process.env.PROGRAMS) await page.addInitScript(() => { addEventListener('DOMContentLoaded', () => Programs.record()); });
   page.on('console', m => {
@@ -60,7 +67,7 @@ server.listen(0, '127.0.0.1', async () => {
   });
   // The memory of the page's own process, in MB.
   const memory = () => {
-    try { return Math.max(...execSync('ps -Ao rss,args').toString().split('\n').filter(l => l.includes('--type=renderer')).map(l => parseInt(l, 10))) >> 10; } catch { return 0; }
+    try { return Math.max(...execSync('ps -Ao rss,args', { stdio: 'pipe' }).toString().split('\n').filter(l => l.includes('--type=renderer')).map(l => parseInt(l, 10))) >> 10; } catch { return 0; }
   };
   // In a folder, as on a project's page: every path has to be a relative one.
   await page.goto(`http://127.0.0.1:${server.address().port}/castle/`);
@@ -104,7 +111,7 @@ server.listen(0, '127.0.0.1', async () => {
     if (list && asked > 50 && found < asked / 20) faults.push(`the list of programs does not fit this machine: ${found} of ${asked} were in it`);
     // The first people come after a minute and a half. With GAME_ARGS=--from=people the tour begins with them.
     const until = Date.now() + 6 * 60000; empty = 0;
-    for (let i = 0; i < 12 && !faults.length && Date.now() < until; i++) {
+    for (let i = 0; i < Number(process.env.LOOKS ?? 12) && !faults.length && Date.now() < until; i++) {
       const before = await drawn(), then = Date.now(); await wait(15000);
       result += `\n${((await drawn() - before) / (Date.now() - then) * 1000).toFixed(1)} pictures a second, ${memory()} MB`;
       await picture(`inside${String(i).padStart(2, '0')}.png`);

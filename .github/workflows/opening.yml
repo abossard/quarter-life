@@ -1,0 +1,59 @@
+# How long somebody waits at the gate, measured on machines that have never seen the castle. Only when somebody works on that.
+# It takes the pack of an earlier run of "Castle in the browser", whose number stands below. GitHub keeps a pack for a day.
+name: Opening
+on:
+  push:
+    paths: [.github/workflows/opening.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: opening
+  cancel-in-progress: true
+env:
+  RUN: 52676336438
+jobs:
+  opening:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+        mbit: [0, 100]                  # 0 is as fast as it goes
+        making: [60000, 5000, none]     # for so long programs are made ahead when all has arrived; none: without the list
+        again: [1, 2]
+        exclude:
+          - { os: windows-latest, again: 2 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v4
+        with:
+          name: github-pages
+          run-id: ${{ env.RUN }}
+          github-token: ${{ github.token }}
+      - run: mkdir pack && tar xf artifact.tar -C pack && npm install --silent --no-save --prefix visitor playwright-core@1.63.0
+      - run: |
+          grep -c "MAKING = 60000" pack/play.js
+          if [ "$MAKING" = none ]; then
+            node -e 'const fs = require("fs"), p = JSON.parse(fs.readFileSync("pack/pack.json")); delete p.programs; fs.writeFileSync("pack/pack.json", JSON.stringify(p))'
+          else
+            sed -i.old "s/MAKING = 60000/MAKING = $MAKING/" pack/play.js
+          fi
+        env:
+          MAKING: ${{ matrix.making }}
+      - run: NODE_PATH="$PWD/visitor/node_modules" BROWSER=chrome node tools/web/visit.js pack visit 30
+        env:
+          MBIT: ${{ matrix.mbit }}
+          LOOKS: ${{ matrix.again == 1 && matrix.mbit == 0 && 4 || 0 }}
+      - if: always()
+        run: grep -E "opened after|made ahead|OPEN|Godot Engine|pictures a second|graphics" visit/browser.txt | cut -c1-300
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.os }}-${{ matrix.mbit }}-${{ matrix.making }}-${{ matrix.again }}
+          path: visit
