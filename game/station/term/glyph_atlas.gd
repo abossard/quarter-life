@@ -47,6 +47,7 @@ static var _pages := {}
 static func ensure() -> void:
 	if _regular != null:
 		return
+	LentLetters.lend()
 	_regular = load("res://assets/fonts/JetBrainsMonoNerdFontMono-Regular.ttf")
 	_bold = load("res://assets/fonts/JetBrainsMonoNerdFontMono-Bold.ttf")
 	for i in LAYERS:

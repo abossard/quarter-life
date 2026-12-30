@@ -377,7 +377,7 @@ func shots() -> Array[Dictionary]:
 			hud.prompt._age = 1.0},
 		{"name": "prompt_read", "settle": 24, "do": func() -> void:
 			_asks({"lines": range(40).map(func(i: int) -> String: return "  %3d + a line of the new file" % (i + 118))})
-			for i in 4: await get_tree().process_frame
+			for i in 12: await get_tree().process_frame
 			hud.prompt._turn(1000.0)
 			hud.prompt._age = 1.0},
 		{"name": "terminal", "settle": 40, "do": func() -> void:

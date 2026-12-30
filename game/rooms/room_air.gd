@@ -9,7 +9,8 @@ extends Node
 const WARM := Color(1.0, 0.76, 0.5)
 const COLD := Color(0.62, 0.82, 1.0)
 const MOONLIT := Color(0.5, 0.68, 1.0)
-const NIGHT_LAMPS := 0.14        ## of a lamp at night
+const NIGHT_LAMPS := 0.2         ## of a lamp at night
+const NIGHT_BLUE := Color("#6288C4")
 const LAST := 100                ## process priority
 
 ## What the look asks for. The lamps are on their way there.
@@ -23,8 +24,10 @@ var lit := 1.0
 var tint := Color.WHITE
 var night := 0.0
 var out := 0.0                   ## 0 as usual … 1 light-out
+var _shown := -1.0               ## of the cones
 
 var _lamps := {}                 ## Light3D -> [own energy, own colour, written energy, written colour]
+var _cones := {}                 ## MeshInstance3D -> own strength: the visible light under a lamp
 var _fades := {}
 
 func _init() -> void:
@@ -35,6 +38,11 @@ func _init() -> void:
 func adopt(root: Node) -> void:
 	for l: Light3D in root.find_children("*", "Light3D", true, false):
 		_lamps[l] = [l.light_energy, l.light_color, l.light_energy, l.light_color]
+	for mi: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
+		var m := mi.material_override as ShaderMaterial
+		if m and m.shader.resource_path.ends_with("/cone.gdshader"):
+			_cones[mi] = m.get_shader_parameter("strength")
+	_shown = -1.0
 	_shine()
 
 func take(look: Dictionary, seconds: float) -> void:
@@ -63,9 +71,10 @@ func mood_of(own: Dictionary) -> Dictionary:
 	m["fog_density"] *= fog
 	m["fog_emission"] = (m["fog_emission"] as Color) * lerpf(1.0, fog, 0.5)
 	if is_night:
-		m["ambient"] = (m["ambient"] as Color).lerp(Color("#33507F"), 0.8)
-		m["ambient_energy"] *= 0.7
-		m["exposure"] *= 0.78
+		# The lamps go down and the moon comes up. Whoever walks through must still see where the desks stand.
+		m["ambient"] = (m["ambient"] as Color).lerp(NIGHT_BLUE, 0.85)
+		m["ambient_energy"] *= 1.25
+		m["exposure"] *= 0.92
 		m["fog"] = (m["fog"] as Color).lerp(MOONLIT, 0.6)
 	return m
 
@@ -105,6 +114,14 @@ func _shine() -> void:
 		lamp.light_color = _times(was[1], colour)
 		was[2] = lamp.light_energy
 		was[3] = lamp.light_color
+	if energy == _shown:
+		return
+	_shown = energy
+	for mi: Variant in _cones.keys():
+		if is_instance_valid(mi):
+			((mi as MeshInstance3D).material_override as ShaderMaterial).set_shader_parameter("strength", _cones[mi] * energy)
+		else:
+			_cones.erase(mi)
 
 ## Changes the hue and leaves the strength of the light alone.
 static func _tint_of(w: float) -> Color:

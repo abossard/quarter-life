@@ -16,8 +16,8 @@ How to build, test and take pictures is in [CLAUDE.md](CLAUDE.md).
 
 ## First hour on the Mac
 
-Nothing here ever ran on a Mac or on a real graphics card. Everything was built and seen on a Linux server that draws in software.
-So do this first, in this order, and write down what you see:
+Nobody has seen this on a real Mac or a real graphics card yet. It was built on a Linux server that draws in software, and GitHub runs the tests, the demo and
+a tour on a virtual Mac for every change (run "Check", artifact `mac`). That one draws the castle rightly with Metal, slowly. So do this first, in this order, and write down what you see:
 
 1. `go build -o bin/quarterlife ./cmd/quarterlife && bin/quarterlife doctor`
 2. `bin/quarterlife demo --windowed` and walk around: bridge, hall, lift, a room of every kind. This also downloads Godot.
@@ -45,8 +45,11 @@ Live with your own TUIOS: `quarterlife --browser`, also with `demo` or `--fixtur
 [docs/PROTOCOL.md](docs/PROTOCOL.md#in-a-browser). Proven on Linux: 33 checks in a real Chromium with a stand-in page, attacks of foreign pages included (`go test -run Chromium ./internal/web`, needs Playwright);
 a real other user of the machine who has read the key; and a tiny Godot game with the real `net.gd` against the demo (reload, a second tab, the end of the bridge, sound made, a pretend microphone heard).
 All that was Chromium without a window. The page of the tiny game had a `play.js` that asks `/enter` on every load, as the contract says.
-The whole game ran there once: it came in, got the rooms of the demo and drew the board where the keep is built, up to 40 %. After 50 seconds the page gave no sign of life any more, for more than four minutes.
-Whether that is only a machine without a graphics card or a real hang, nobody knows yet. **Look at this first.**
+The whole game stopped there after a while. The cause is found: Godot tells the page the position of every sound 344 times a second, and those letters piled up while the
+page was busy, until the browser gave up. `tools/webpack` mends that (`mends` in `main.go`); the memory of the page then stayed the same for six minutes.
+**Look at this first:** on GitHub's virtual Mac the plainer renderer (`RENDERER=gl_compatibility tools/shot.sh …`) loses the bodies of the people after the first room; chairs, headsets and glasses stay.
+Whether Chrome and Safari on a real Mac do that too, nobody has seen yet. On Linux they stay.
+
 **Not proven**, please look at it on the Mac:
 
 - That macOS opens the page by itself. The address goes to `osascript` over stdin, so that nobody sees it in `ps`. If nothing opens, press Enter in the terminal and open the address yourself.

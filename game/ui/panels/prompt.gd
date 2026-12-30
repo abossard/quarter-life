@@ -39,6 +39,7 @@ var worded := false          ## you were writing in it
 var _prompt := {}
 var _age := 0.0              ## since the last change or key
 var _wait := GUARD           ## how long that has to be
+var _refused := false        ## a yes came before the end was read, and no other key since. A no may follow at once.
 var _armed := {}             ## {action, value, text}
 var _overtaken := ""         ## why the words in the box have nobody to go to any more
 var _read := {}              ## texts of which the end was on the glass -> whether they were longer than it
@@ -166,7 +167,7 @@ func _guarded() -> bool:
 
 ## Gives an answer: "approve", "approve_always", "deny", "choose" with an option number, "text" with words.
 func answer(action: String, value := "") -> void:
-	if _guarded() or not (can(action) or (state == "text" and action == "text")):
+	if _guarded() and not (action == "deny" and _refused) or not (can(action) or (state == "text" and action == "text")):
 		return
 	if action == "text" and _overtaken != "":
 		_say(_overtaken)
@@ -174,6 +175,7 @@ func answer(action: String, value := "") -> void:
 		return
 	if action != "deny" and not has_read() and not (action == "text" and _prompt.get("kind", "") == "question"):
 		_say(FIRST_READ)
+		_refused = true
 		Sfx.play("ui_deny")
 		return
 	var text := _second_question(action, value)
@@ -302,6 +304,7 @@ func _lies_there(key: BaseButton) -> bool:
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_IN and is_open():
 		_age = 0.0
+		_refused = false
 
 ## Nothing but the panel gets the keys. Held keys repeat, and a key with Ctrl, Alt or Cmd is meant for something else: both do
 ## nothing here.
@@ -324,8 +327,14 @@ func _unhandled_key_input(e: InputEvent) -> void:
 	if state == "armed" and not k.keycode in [KEY_ENTER, KEY_KP_ENTER, KEY_SPACE] and not ["approve", "approve_always", "deny"].any(func(a: String) -> bool: return e.is_action(a)):
 		_set_state("ready", QUIET)   # these are words, and an ENTER after them would be no yes
 		return
+	if _refused and e.is_action_pressed("deny") and can("deny"):
+		answer("deny")
+		return
+	_refused = _refused and (e.is_action("approve") or e.is_action("approve_always") or k.physical_keycode >= KEY_1 and k.physical_keycode <= KEY_9)
 	if _guarded():
 		_age = 0.0   # somebody types: only a pause ends the wait
+		if k.keycode == KEY_SPACE and _told == FIRST_READ:
+			_turn(0.85)   # the panel has just asked for it
 		return
 	if state == "text":
 		_edit.grab_focus()
@@ -350,6 +359,9 @@ func _unhandled_key_input(e: InputEvent) -> void:
 	else:
 		# Somebody who writes "sorry" without a box means no Y. A key that has no answer here is a letter, too: "type that again".
 		_age = 0.0
+		_wait = QUIET
+	if _refused:
+		_age = 0.0   # and so may this one be: "3 your path is wrong"
 		_wait = QUIET
 
 func _turn(pages: float) -> void:
@@ -462,6 +474,7 @@ func _set_state(s: String, wait := GUARD) -> void:
 	state = s
 	_age = 0.0
 	_wait = wait
+	_refused = false
 	visible = s != ""
 	if s == "":
 		_edit.release_focus()
@@ -600,7 +613,7 @@ func _lock_keys() -> void:
 		if not b is BaseButton:
 			continue
 		var answers: bool = not b.get("key") in ["ESC", Glass.key_name("use"), Settings.key_label(KEY_SPACE)]
-		var on: bool = answers and (_guarded() or _lies_there(b as BaseButton) and b.get("label") != _under) \
+		var on: bool = answers and (_guarded() and not (_refused and b.get("label") == "DENY") or _lies_there(b as BaseButton) and b.get("label") != _under) \
 			or b.has_meta("needs_reading") and not has_read() or b.has_meta("done")
 		if (b as BaseButton).disabled != on:
 			(b as BaseButton).disabled = on

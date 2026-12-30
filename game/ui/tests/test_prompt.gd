@@ -288,6 +288,49 @@ func test_a_key_without_an_answer_is_a_letter() -> String:
 			tear_down()
 	return out
 
+## The first letter is refused, because the end was not on the glass. The space goes there, and the next letter is no yes.
+func test_words_at_a_text_that_was_not_read_answer_nothing() -> String:
+	var out := ""
+	var met := 0
+	for words: String in ["3 your path is wrong", "1 you know", "y y", "p y", "11 y", "3 no", "10 new"]:
+		for rows: int in [16, 18, 20, 22, 24]:
+			set_up()
+			_prompt({"lines": range(rows).map(func(i: int) -> String: return "line %d" % i), "options": [{"n": 1, "label": "Yes"}, {"n": 2, "label": "Yes, always", "lasting": true}, {"n": 3, "label": "No, and say why"}]})
+			look_at_window("cleo")
+			tap(KEY_Y)
+			await _settle_panel()
+			if hud.prompt.has_read():
+				tear_down()
+				continue
+			for c in words:
+				type_words(c)
+				for i in 6: await get_tree().process_frame
+				pass_time(hud.prompt, 0.1)
+			if hud.prompt.has_read(): met += 1
+			if not _sent().is_empty() or hud.mode != "prompt": out = "'%s' at %d lines does %s, %s" % [words, rows, _sent(), hud.mode]
+			tear_down()
+	return out if met > 0 else "no space went to the end, so this tests nothing"
+
+## Who presses Y, is asked to read, and turns the page at once, gets there, and says yes after a moment.
+func test_a_page_turns_right_after_the_panel_asked_for_it() -> String:
+	set_up()
+	_prompt({"lines": range(60).map(func(i: int) -> String: return "line %d" % i)})
+	look_at_window("cleo")
+	tap(KEY_Y)
+	await _settle_panel()
+	tap(KEY_Y)
+	for turn in 8:
+		tap(KEY_SPACE)
+		for i in 6: await get_tree().process_frame
+	var out := "" if hud.prompt.has_read() else "SPACE does not turn the page"
+	tap(KEY_Y)
+	if not _sent().is_empty(): out = "a yes at the moment the end came"
+	pass_time(hud.prompt, 1.1)
+	tap(KEY_Y)
+	if out == "" and _sent() != [["respond", "cleo", "approve", "", []]]: out = "no yes after a moment: %s" % [_sent()]
+	tear_down()
+	return out
+
 ## The panel closed by itself: its prompt is gone, or the answer went through. The hands go on.
 func test_the_game_gets_no_letters_after_a_panel_closed_by_itself() -> String:
 	for how: String in ["gone", "closed pane", "answered"]:

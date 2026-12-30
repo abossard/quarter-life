@@ -245,8 +245,16 @@ func test_night_when_all_sleep() -> String:
 		for l: Light3D in r.dressing.find_children("*", "Light3D", true, false):
 			sum += l.light_energy
 		return sum
+	var cones := func() -> float:
+		var sum := 0.0
+		for mi: MeshInstance3D in r.dressing.find_children("*", "MeshInstance3D", true, false):
+			var m := mi.material_override as ShaderMaterial
+			if m and m.shader.resource_path.ends_with("/cone.gdshader"):
+				sum += float(m.get_shader_parameter("strength"))
+		return sum
 	await get_tree().process_frame
 	var day: float = lamps.call()
+	var beams: float = cones.call()
 	var calm := r.mood()
 	var heard := {"n": 0}
 	r.mood_changed.connect(func(_s: float) -> void: heard["n"] += 1)
@@ -255,10 +263,14 @@ func test_night_when_all_sleep() -> String:
 	await _wait(Room.FALL_ASLEEP + 1.6)
 	if r.air.night < 1.0 or lamps.call() > day * 0.3 or float(r.mood()["exposure"]) >= float(calm["exposure"]) or heard["n"] != 1:
 		return "no night: %.2f, lamps %.1f of %.1f, told %d times" % [r.air.night, lamps.call(), day, heard["n"]]
+	if beams <= 0.0 or cones.call() > beams * 0.3:
+		return "the light under the lamps stays: %.2f of %.2f" % [cones.call(), beams]
 	r.session["windows"][1]["agent"]["state"] = "needs_input"
 	await _wait(Room.WAKE_UP + 1.6)
 	if r.air.night > 0.0 or absf(lamps.call() - day) > day * 0.35:
 		return "it stays dark: %.2f, lamps %.1f of %.1f" % [r.air.night, lamps.call(), day]
+	if not is_equal_approx(cones.call(), beams):
+		return "the light under the lamps does not come back: %.2f of %.2f" % [cones.call(), beams]
 	r.free()
 	return ""
 

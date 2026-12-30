@@ -385,10 +385,8 @@ func write(root, raw, out, version, fixture string) error {
 		if err != nil {
 			return err
 		}
-		if to == "engine.js" {
-			if b, err = mendSound(b); err != nil {
-				return err
-			}
+		if b, err = mend(to, b); err != nil {
+			return err
 		}
 		if err := os.WriteFile(filepath.Join(out, to), b, 0o644); err != nil {
 			return err
@@ -419,15 +417,57 @@ func write(root, raw, out, version, fixture string) error {
 	return nil
 }
 
-// mendSound makes Godot 4.8 send only new sound to the browser. It sends a view of its whole buffer, and the browser copies all that is
-// behind a view: 32 KB for every 128 samples, or 11 MB each second, faster than it is thrown away again.
-func mendSound(js []byte) ([]byte, error) {
-	const whole = `port.postMessage({cmd:"chunk",data:wbuf.subarray(0,tot_sent)})`
-	const piece = `{const piece=wbuf.slice(0,tot_sent);port.postMessage({cmd:"chunk",data:piece},[piece.buffer])}`
-	if n := bytes.Count(js, []byte(whole)); n != 1 {
-		return nil, fmt.Errorf("engine.js sends its sound in another way than Godot 4.8.0 (%d places): look whether mendSound is still needed", n)
+// What Godot 4.8.0 does with sound in a browser, and what it does here instead.
+var mends = map[string][]struct{ old, new string }{
+	"engine.js": {
+		// It sent a view of its whole buffer, and the browser copies all that is behind a view: 32 KB for every 128 samples.
+		{`port.postMessage({cmd:"chunk",data:wbuf.subarray(0,tot_sent)})`,
+			`{const piece=wbuf.slice(0,tot_sent);port.postMessage({cmd:"chunk",data:piece},[piece.buffer])}`},
+		{`worklet.port.onmessage=event=>{const[id,data]=event.data;`,
+			`worklet.port.onmessage=event=>{event.target.postMessage(0);const[id,data]=event.data;`},
+	},
+	// Every sound that plays told its position 344 times a second, whether anybody listened or not. While the page was busy, those
+	// letters piled up, 2 KB each, until the browser gave up. Now each waits for an answer to the one before.
+	"index.audio.position.worklet.js": {
+		{`	process(inputs, _outputs, parameters) {`, `	constructor() {
+		super();
+		this.id = -1;
+		this.size = 0;
+		this.count = 0;
+		this.heard = true;
+		this.port.onmessage = () => { this.heard = true; };
 	}
-	return bytes.Replace(js, []byte(whole), []byte(piece), 1), nil
+
+	process(inputs, _outputs, parameters) {`},
+		{`				const size = input[0].length * parameters['scale'][0];
+				this.port.postMessage([parameters['id'][0], size]);
+`, `				const id = parameters['id'][0];
+				if (id !== this.id) {
+					this.id = id;
+					this.size = 0;
+					this.count = 0;
+					this.heard = true;
+				}
+				this.size += input[0].length * parameters['scale'][0];
+				this.count += 1;
+				if (this.count >= 4 && this.heard) {
+					this.port.postMessage([id, this.size]);
+					this.size = 0;
+					this.count = 0;
+					this.heard = false;
+				}
+`},
+	},
+}
+
+func mend(name string, js []byte) ([]byte, error) {
+	for _, m := range mends[name] {
+		if n := bytes.Count(js, []byte(m.old)); n != 1 {
+			return nil, fmt.Errorf("%s is not that of Godot 4.8.0 (%d places for %.60q): look whether it still needs mending", name, n, m.old)
+		}
+		js = bytes.Replace(js, []byte(m.old), []byte(m.new), 1)
+	}
+	return js, nil
 }
 
 // split packs pieces of equal length, each for itself, so that the page can load and unpack them side by side.

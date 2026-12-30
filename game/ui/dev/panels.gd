@@ -58,7 +58,7 @@ func shots() -> Array[Dictionary]:
 		Store.sessions["s-api"]["windows"][0]["hold"] = {"by": "w-reviewer", "reason": "a deploy is running", "until": 0}
 		hud.open_terminal("w-builder")})
 	for s: Dictionary in super():
-		if s["name"] in ["typing", "answer", "prompt", "question", "risk", "always", "not_whole", "overtaken", "prompt_long", "terminal", "directory", "title_menu"]:
+		if s["name"] in ["typing", "answer", "prompt", "question", "risk", "always", "not_whole", "overtaken", "prompt_long", "prompt_read", "terminal", "directory", "title_menu"]:
 			list.append(s)
 	list.append({"name": "loading", "do": _loading.bind(0.86, 0.71)})
 	for s in list:

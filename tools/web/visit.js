@@ -61,18 +61,25 @@ server.listen(0, '127.0.0.1', async () => {
   await page.screenshot({ path: path.join(out, 'gate.png') });
   await page.click('#tour');   // it walks through the castle by itself
   const loads = process.env.LOADS === '1';
+  // A busy page answers late or never, and nothing here may wait for it for good.
+  const picture = name => Promise.race([page.screenshot({ path: path.join(out, name), timeout: 50000 }).catch(e => say(`no picture: ${e.message}`)), wait(60000)]);
+  const drawn = () => Promise.race([page.evaluate(() => window.drawn).catch(() => NaN), wait(60000).then(() => NaN)]);
+  let minute = 0;
   for (const end = from + minutes * 60000; !open && !faults.length && Date.now() < end;) {
     await wait(5000); say(`memory ${memory()} MB`);
+    if (Date.now() - from > (minute + 1) * 60000) {
+      minute = Math.floor((Date.now() - from) / 60000);
+      say(`${await drawn()} pictures drawn`); await picture(`minute${String(minute).padStart(2, '0')}.png`);
+    }
   }
   let result = `No fault in ${minutes} minutes.`;
   if (!open && !faults.length && !loads) faults.push(`nobody came in after ${minutes} minutes`);
   if (open && !faults.length) {
     result = `The castle opened after ${Math.round((Date.now() - from) / 1000)} s.`;
-    const drawn = () => Promise.race([page.evaluate(() => window.drawn), wait(60000).then(() => NaN)]);
     for (let i = 0; i < 4 && !faults.length; i++) {
       const before = await drawn(), then = Date.now(); await wait(15000);
       result += `\n${((await drawn() - before) / (Date.now() - then) * 1000).toFixed(1)} pictures a second, ${memory()} MB`;
-      await page.screenshot({ path: path.join(out, `inside${i}.png`), timeout: 90000 }).catch(e => say(`no picture: ${e.message}`));
+      await picture(`inside${i}.png`);
     }
   }
   console.log(faults.length ? `FAIL\n${faults.slice(0, 12).join('\n').slice(0, 3000)}` : result);

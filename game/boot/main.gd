@@ -26,6 +26,7 @@ var greets := Net.user_arg("autoplay") == "" and Net.user_arg("shots") == ""   #
 
 func _ready() -> void:
 	get_tree().auto_accept_quit = false
+	LentLetters.lend()
 	_apply_quality(Net.user_arg("quality"))
 	# Nothing to see yet, and the first floor to stand on is still to be laid.
 	get_viewport().disable_3d = true

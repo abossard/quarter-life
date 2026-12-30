@@ -94,6 +94,7 @@ func test_it_waits_and_finds_you_again() -> String:
 	if not _guide.drone.waits: out = "it does not wait for who stands still"
 	var arrow := _guide.trail._places[ceili((_guide._at + GuideTrail.FROM) / GuideTrail.STEP) % GuideTrail.COUNT].origin
 	if arrow.distance_to(_director.ears.body.global_position) > 3.2: out = "the arrows begin at %s" % arrow
+	if absf(arrow.y - GuideTrail.LIFT) > 0.02: out = "the arrows lie %.2f m above the floor" % arrow.y
 	_stand(Vector3(0, 7, 8.0))
 	for i in 130:
 		await get_tree().physics_frame
