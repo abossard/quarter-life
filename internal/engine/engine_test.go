@@ -236,7 +236,7 @@ func TestOnlyTheGameGetsTheToken(t *testing.T) {
 // Quitting is no crash, whatever it takes. Everything else is one.
 func TestAGameThatLeaves(t *testing.T) {
 	defer func(d time.Duration) { leaveGrace = d }(leaveGrace)
-	leaveGrace = 300 * time.Millisecond
+	leaveGrace = 3 * time.Second // a machine that keeps what a crash leaves behind takes a while to end it
 	for body, good := range map[string]bool{
 		"echo " + leaving + "; exit 0":                              true,
 		"echo " + leaving + "; kill -9 $$":                          true,
