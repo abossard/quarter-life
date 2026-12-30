@@ -40,7 +40,7 @@ server.listen(0, '127.0.0.1', async () => {
   fs.mkdirSync(out, { recursive: true });
   const log = fs.createWriteStream(path.join(out, 'browser.txt')), from = Date.now(), faults = [];
   let open = false;
-  const say = text => { log.write(`${((Date.now() - from) / 1000).toFixed(1)} ${text}\n`); };
+  const say = text => { if (!log.writableEnded) log.write(`${((Date.now() - from) / 1000).toFixed(1)} ${text}\n`); };
   const browser = await chromium.launch({ headless: false, channel: process.env.BROWSER || undefined,
     args: ['--ignore-gpu-blocklist', '--use-gl=angle', `--use-angle=${{ darwin: 'metal', win32: 'd3d11' }[process.platform] || 'gl'}`] });
   const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
