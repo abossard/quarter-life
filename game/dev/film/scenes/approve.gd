@@ -18,7 +18,7 @@ func play() -> void:
 	loop_from_here()
 	await wait(1.9)
 	poster()
-	await walk([by_desk(A, Vector3(1.0, 0, 2.5))], 0.4)
+	await walk([by_desk(A, Vector3(0.4, 0, 1.9))], 0.4)
 	await until(func() -> bool: return hud.target.get("window", "") == A, 4.0)
 	await tap(KEY_Y)
 	look_at(person(A).head_position() - Vector3(0, 0.78, 0))     # so that he looks over the edge of what he asks
