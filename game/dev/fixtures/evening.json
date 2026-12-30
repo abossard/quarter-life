@@ -2409,9 +2409,11 @@
   {
    "words": [
     "hello",
-    "hi ",
+    "hi",
+    "hey",
     "good evening",
     "good morning",
+    "good afternoon",
     "who are you"
    ],
    "text": "Good evening. Nothing is on fire that I know of."
@@ -2419,6 +2421,7 @@
   {
    "words": [
     "how is",
+    "how's",
     "how are",
     "status",
     "progress",
@@ -2429,13 +2432,17 @@
   },
   {
    "words": [
-    "test"
+    "test",
+    "tests",
+    "testing",
+    "tested"
    ],
-   "text": "I ran the tests. They pass, all but one, and I think that the one is right."
+   "text": "The tests pass, all but one, and I think that the one is right."
   },
   {
    "words": [
     "thank",
+    "thanks",
     "well done",
     "good job"
    ],

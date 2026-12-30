@@ -66,3 +66,17 @@ func test_the_page_says_who_works_and_what_it_costs() -> String:
 	tear_down()
 	if not "no AI" in built_in: return built_in
 	return "" if "Claude Code" in agent and "your own account" in agent and "money" in agent else agent
+
+## In the recorded evening the manager has one voice. Any other would babble, so there is none to choose.
+func test_a_recording_has_no_other_voices() -> String:
+	set_up()
+	Store.hello["recorded"] = true
+	hud.open_menu("manager")
+	await get_tree().process_frame
+	var page: Node = hud.menu.find_children("*", "", true, false).filter(func(n: Node) -> bool: return n.has_signal("hire_wanted") and n != hud.menu)[0]
+	var out := "one can choose another voice" if page.controls.has("voice") else ""
+	page.say_something()
+	if net.all("tts").size() != 1: out = "the voice cannot be heard: %s" % [net.all("tts")]
+	tear_down()
+	Store.hello.erase("recorded")
+	return out

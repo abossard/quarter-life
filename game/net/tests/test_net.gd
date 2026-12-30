@@ -359,6 +359,28 @@ func test_the_recorded_evening_is_honest() -> String:
 	_end_of_tape()
 	return wrong
 
+## The manager of the recording paints a room when somebody wants it, and not because of half a word.
+func test_only_a_wish_paints_a_room() -> String:
+	Net.start_fixture("res://dev/fixtures/evening.json")
+	Net.set_process(false)
+	_run(0.5)
+	var room: String = Store.sessions.keys()[0]
+	var was := Net._room
+	Net._room = room
+	var before := Store.look(room).duplicate(true)
+	var wrong := ""
+	for words: String in ["What shall I do first?", "Forget it.", "Is a tour available?", "Where is the library?", "Who works in the greenhouse?", "I am tired of this.", "How is the foundry doing?"]:
+		Net.say("manager", words)
+		_run(2.0)
+		if Store.look(room) != before: wrong = "'%s' painted the room: %s" % [words, Store.look(room)]
+	for wish: Array in [["Could this be a GREENHOUSE, please?", "theme", "glasshouse"], ["What about a library?", "theme", "archive"], ["Paint it red!", "accent", "#FF5A4A"]]:
+		Net.say("manager", wish[0])
+		_run(2.0)
+		if Store.look(room).get(wish[1]) != wish[2]: wrong = "'%s' gives %s" % [wish[0], Store.look(room)]
+	Net._room = was
+	_end_of_tape()
+	return wrong
+
 func _screen(window: String) -> String:
 	return "\n".join(PackedStringArray(Array(str(Store.screens[window]["content"]).split("\n")).map(func(l: String) -> String: return Net.Fixture._bare(l))))
 

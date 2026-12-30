@@ -247,12 +247,12 @@ TALK = [
 ]
 STUCK = ["w-ship", "w-till"]     # who needs a signature now and then; the first one is in the file
 BURNS = "w-relay"                # who is on fire for a while: ACTS["smoke"]
-# What people answer when a visitor says something with these words; the last one is for everything else.
+# What people answer when a visitor says something with these words, as whole words. For everything else they say that they are on tape.
 ANSWERS = [
- (["hello", "hi ", "good evening", "good morning", "who are you"], "Good evening. Nothing is on fire that I know of."),
- (["how is", "how are", "status", "progress", "what are you", "going"], "It goes well. Two files are done, and the third one is thinking about it."),
- (["test"], "I ran the tests. They pass, all but one, and I think that the one is right."),
- (["thank", "well done", "good job"], "You are welcome. It was four lines, and three of them were comments."),
+ (["hello", "hi", "hey", "good evening", "good morning", "good afternoon", "who are you"], "Good evening. Nothing is on fire that I know of."),
+ (["how is", "how's", "how are", "status", "progress", "what are you", "going"], "It goes well. Two files are done, and the third one is thinking about it."),
+ (["test", "tests", "testing", "tested"], "The tests pass, all but one, and I think that the one is right."),
+ (["thank", "thanks", "well done", "good job"], "You are welcome. It was four lines, and three of them were comments."),
  (["why"], "Because the old code tried again at once, and so did everybody else."),
 ]
 PAUSE = 1.6                       # between two letters of one talk; the phone still rings, so all is said in one call

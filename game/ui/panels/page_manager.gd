@@ -110,6 +110,10 @@ func fill(a: VBoxContainer, b: VBoxContainer) -> void:
 
 func _voice_rows(to: VBoxContainer) -> void:
 	_voice = int(Store.manager.get("voice", -1))
+	if Store.is_recorded():             # with any other voice they would babble
+		to.call("note", "The manager has one voice in this recording. With your own TUIOS there are %d to choose from." % (LAST_VOICE + 1))
+		to.add_child(button("SAY SOMETHING", say_something))
+		return
 	var r: HBoxContainer = to.call("row", "Voice")
 	_voice_gauge = Gauge.new()
 	_voice_gauge.low = 0

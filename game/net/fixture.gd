@@ -318,15 +318,15 @@ func _reply(window: String, question: String, report: String) -> String:
 	for one: Dictionary in _said_back:
 		if _has(q, one["words"]):
 			return one["text"]
-	if _has(q, ["hello", "hi ", "good evening", "good morning", "who are you"]):
+	if _has(q, ["hello", "hi", "good evening", "good morning", "who are you"]):
 		return "Good evening. I am %s, %s. Nothing is on fire that I know of." % [Store.name_of(window), str(a.get("title", "at your service"))]
 	if _has(q, ["how is", "how are", "status", "progress", "what are you", "going"]):
 		var share := int(a.get("context_percent", -1))
 		var used := " I have used %d percent of my context." % share if share >= 0 else ""
 		return "It goes well. I was at this: %s.%s I will tell you when it is done." % [report if report != "" else "tidying up", used]
-	if _has(q, ["test"]):
-		return "I ran the tests. **214 pass, one fails:** `TestDrawbridge` in `gate_test.go`. It wants the bridge raised and finds it lowered. I think the test is right."
-	if _has(q, ["thank", "well done", "good job"]):
+	if _has(q, ["test", "tests", "testing", "tested"]):
+		return "The tests are through. **214 pass, one fails:** `TestDrawbridge` in `gate_test.go`. It wants the bridge raised and finds it lowered. I think the test is right."
+	if _has(q, ["thank", "thanks", "well done", "good job"]):
 		return "You are welcome. It was four lines, and three of them were comments."
 	if _has(q, ["why"]):
 		return "Because the old code retried at once, and every client did so at the same moment. Now each one waits a different while."
@@ -337,8 +337,13 @@ func _excuse(from: Array[String]) -> String:
 	_excuses[from] = _excuses.get(from, -1) + 1
 	return from[_excuses[from] % from.size()]
 
+## Whole words only: nobody asks for a great hall with "What shall I do first?", or for a laboratory with "Is a tour available?".
 static func _has(text: String, words: Array) -> bool:
-	return words.any(func(w: String) -> bool: return (w in text + " "))
+	var plain := " "
+	for c in text.to_lower().replace("’", "'"):
+		plain += c if c == "'" or c.is_valid_int() or c.to_upper() != c else " "
+	plain = " ".join(plain.split(" ", false))
+	return words.any(func(w: String) -> bool: return (" " + w + " ") in " " + plain + " ")
 
 func _repeat_answer(msg: Dictionary) -> void:
 	var window: String = msg["window"]
@@ -400,11 +405,13 @@ func _ask_manager(msg: Dictionary) -> void:
 	var q := str(msg["text"]).to_lower()
 	var say := ""
 	var look := {}
-	for word: String in THEME_WORDS:
-		if word in q:
+	# Who asks where the library is wants the way there, and no paint.
+	var asks := _has(q.get_slice(" ", 0), ["where", "what", "who", "why", "when", "which", "how", "is", "are", "do", "does"]) and not _has(q, ["about"])
+	for word: String in ([] if asks else THEME_WORDS.keys()):
+		if _has(q, [word]):
 			look["theme"] = THEME_WORDS[word]
-	for word: String in COLOUR_WORDS:
-		if " " + word in q:
+	for word: String in ([] if asks else COLOUR_WORDS.keys()):
+		if _has(q, [word]):
 			look["accent"] = COLOUR_WORDS[word]
 	var now := Store.look(room)
 	if _has(q, ["warmer", "colder", "cooler"]):
@@ -414,7 +421,7 @@ func _ask_manager(msg: Dictionary) -> void:
 	if _has(q, ["needs me", "need me", "waiting", "who needs"]):
 		var names := Store.agents().filter(func(w: Dictionary) -> bool: return w["agent"].get("needs_you", false)).map(func(w: Dictionary) -> String: return Store.name_of(w["id"]))
 		say = "Nobody needs you. Enjoy it while it lasts." if names.is_empty() else "%s. The rest can wait." % " and ".join(PackedStringArray(names))
-	elif "undo" in q and room != "":
+	elif _has(q, ["undo"]) and room != "":
 		_undo_look({"session": room})
 		say = "It is as it was before."
 	elif not look.is_empty():
