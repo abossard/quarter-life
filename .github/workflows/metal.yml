@@ -1,0 +1,35 @@
+# How the castle does on a Mac with Metal, measured. Only when somebody works on that: these pictures take a while.
+name: Metal
+on:
+  push:
+    paths: [.github/workflows/metal.yml, tools/metal.sh]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: metal
+  cancel-in-progress: true
+jobs:
+  metal:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.cache/quarterlife
+            game/.godot
+          key: game-macOS-${{ hashFiles('game/**', 'internal/engine/godot.go') }}
+          restore-keys: game-macOS-
+      - run: echo "GODOT=$(go run ./tools/godot)" >> "$GITHUB_ENV"
+      - run: '"$GODOT" --headless --path game --import 2>&1 | grep -E "ERROR|SCRIPT" | head -40 || true'
+      - run: tools/metal.sh shots
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: metal
+          path: shots
