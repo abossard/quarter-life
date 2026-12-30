@@ -211,6 +211,9 @@ func checkGodot(ctx context.Context, o options) finding {
 	if err != nil {
 		return problem(err.Error())
 	}
+	if since, ok := engine.WasBlind(); ok {
+		return remark(fmt.Sprintf("%s at %s, with plainer graphics, because the graphics card stopped drawing on %s; quarterlife --graphics full tries again", engine.GodotVersion, path, since))
+	}
 	return good("%s at %s", engine.GodotVersion, path)
 }
 

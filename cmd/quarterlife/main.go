@@ -43,6 +43,7 @@ type options struct {
 	noVoice  bool
 	windowed bool
 	quality  string
+	graphics string
 	godot    string
 	game     string
 	port     int
@@ -131,6 +132,9 @@ func run(ctx context.Context, args []string, out, errOut io.Writer) error {
 	if o.quality != "" && !slices.Contains(engine.Qualities, o.quality) {
 		return usageError{fmt.Errorf("--quality is %s, not %q", strings.Join(engine.Qualities, ", "), o.quality)}
 	}
+	if o.graphics != "" && !slices.Contains(engine.GraphicsChoices, o.graphics) {
+		return usageError{fmt.Errorf("--graphics is %s, not %q", strings.Join(engine.GraphicsChoices, " or "), o.graphics)}
+	}
 	if err := checkBrowserFlags(command, o); err != nil {
 		return err
 	}
@@ -151,6 +155,7 @@ func flagSet(o *options, command string, out io.Writer) *flag.FlagSet {
 	if on("", "demo") {
 		fs.BoolVar(&o.windowed, "windowed", false, "play in a window instead of the whole screen")
 		fs.StringVar(&o.quality, "quality", "", "`level` of detail: low, medium or high (default: as set in the game)")
+		fs.StringVar(&o.graphics, "graphics", "", "`kind`: full, or plain as in a browser (default: full, and plain once the graphics card gave up)")
 	}
 	if on("", "demo") {
 		fs.BoolVar(&o.browser, "browser", false, "play in the browser, without Godot on this machine")

@@ -246,7 +246,7 @@ func playWith(ctx context.Context, o options, out io.Writer, g game, socket stri
 	if err != nil {
 		return err
 	}
-	err = launch(ctx, o, out, engine.Launch{Godot: g.godot, Game: g.dir, URL: b.url, Token: b.hub.Token()}, show)
+	err = launch(ctx, o, out, engine.Launch{Godot: g.godot, Game: g.dir, URL: b.url}, b.hub.Token, show)
 	cancel()
 	b.wait()
 	return err
@@ -261,7 +261,7 @@ func playFixture(ctx context.Context, o options, out io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return launch(ctx, o, out, engine.Launch{Godot: g.godot, Game: g.dir, Fixture: scene}, nil)
+	return launch(ctx, o, out, engine.Launch{Godot: g.godot, Game: g.dir, Fixture: scene}, func() string { return "" }, nil)
 }
 
 // fixturePath turns a name, a file or a res:// path into what the game takes.
@@ -325,7 +325,8 @@ func checkDisplay() error {
 		"Run quarterlife on the desktop of this machine, or run only the bridge with: quarterlife bridge")
 }
 
-func launch(ctx context.Context, o options, out io.Writer, l engine.Launch, show *demo.Demo) error {
+// launch runs the game. token is asked for every start, because each token opens one connection.
+func launch(ctx context.Context, o options, out io.Writer, l engine.Launch, token func() string, show *demo.Demo) error {
 	log, path, err := openLog("game.log")
 	if err != nil {
 		return err
@@ -333,13 +334,32 @@ func launch(ctx context.Context, o options, out io.Writer, l engine.Launch, show
 	defer log.Close()
 	tail := &engine.Tail{}
 	l.Windowed, l.Quality, l.Log = o.windowed, o.quality, io.MultiWriter(log, tail)
+	l.Plain = o.graphics == "plain"
+	if o.graphics == "full" {
+		if err := engine.SetBlind(false); err != nil {
+			return err
+		}
+	} else if since, ok := engine.WasBlind(); ok && !l.Plain {
+		l.Plain = true
+		fmt.Fprintf(out, "Plainer graphics, because the graphics card stopped drawing on %s. To try again: quarterlife --graphics full\n", since)
+	}
 	fmt.Fprintln(out, "Lowering the drawbridge.")
 	started := time.Now()
 	if show != nil {
 		l.Started = show.Watch
 		defer show.Watch(0)
 	}
-	err = l.Run(ctx)
+	l.Token = token()
+	err = l.RunSeeing(ctx)
+	if errors.Is(err, engine.ErrBlind) && !l.Plain && ctx.Err() == nil {
+		fmt.Fprintln(out, "The graphics card stopped drawing. The castle opens again with plainer graphics, now and the next times.\n"+
+			"To try the full ones again: quarterlife --graphics full")
+		if err := engine.SetBlind(true); err != nil {
+			fmt.Fprintln(out, "This could not be noted for the next time:", err)
+		}
+		l.Plain, l.Token, started = true, token(), time.Now()
+		err = l.RunSeeing(ctx)
+	}
 	if ctx.Err() != nil {
 		return nil // The user ended it here.
 	}

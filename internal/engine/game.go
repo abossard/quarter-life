@@ -179,6 +179,7 @@ type Launch struct {
 	Fixture     string // a scene to play instead of a bridge
 	Windowed    bool
 	Quality     string // low, medium or high; empty leaves the player's own choice
+	Plain       bool   // draw with OpenGL as in a browser, for a graphics card that gives up on the rest
 	Log         io.Writer
 	Started     func(pid int) // is told the number of the process; may be nil
 }
@@ -226,6 +227,9 @@ func (l Launch) command(ctx context.Context, out io.Writer) *exec.Cmd {
 		args = append(args, "--windowed")
 	} else {
 		args = append(args, "--fullscreen")
+	}
+	if l.Plain {
+		args = append(args, "--rendering-method", "gl_compatibility")
 	}
 	args = append(args, "--") // What follows is for the game.
 	if l.URL != "" {

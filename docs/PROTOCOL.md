@@ -19,6 +19,10 @@ speak it, never interpret it.
 When the person quits, the game prints the line `QUARTERLIFE LEAVES` and ends. If work in the background keeps it for more than 5 seconds it kills itself, and after 20
 the bridge does. From that line on, being killed is no error, and a crash still is.
 
+The bridge also reads what the engine prints about the graphics card. Ten pictures that did not come within 30 seconds (Metal), or a lost device (Vulkan), mean that the
+window is black for good. Then it ends the game and starts it again with `--rendering-method gl_compatibility`, the renderer of browsers, and a new token. It keeps to that on this
+machine, in the file `graphics-plain` of its cache, until somebody starts it with `--graphics full` or there is a new Godot. `--graphics plain` asks for it at once.
+
 By hand, for development: `quarterlife bridge` prints the address and the name of a file with the token. The first game that comes in uses it up and the bridge deletes the file,
 so every start of the game needs its own start of the bridge.
 

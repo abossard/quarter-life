@@ -55,8 +55,8 @@ func checkBrowserFlags(command string, o options) error {
 		return nil
 	case o.noGame:
 		return usageError{errors.New("--no-game and --browser do not go together")}
-	case o.windowed, o.quality != "", o.godot != "":
-		return usageError{errors.New("--windowed, --quality and --godot are not for the browser; its window and the menu of the game do that")}
+	case o.windowed, o.quality != "", o.graphics != "", o.godot != "":
+		return usageError{errors.New("--windowed, --quality, --graphics and --godot are not for the browser; its window and the menu of the game do that")}
 	}
 	return nil
 }

@@ -21,6 +21,7 @@ import (
 	"github.com/coder/websocket"
 
 	"quarterlife/demo"
+	"quarterlife/internal/engine"
 	"quarterlife/internal/tuios"
 	"quarterlife/internal/voice"
 )
@@ -56,6 +57,7 @@ func TestCommandLine(t *testing.T) {
 	}{
 		{"dance", true, `no command "dance"`},
 		{"--quality ultra", true, "low, medium, high"},
+		{"--graphics nice", true, "full or plain"},
 		{"bridge now", true, `"now"`},
 		{"--port 80", true, "port"},
 		{"demo --socket /x", true, "socket"},
@@ -72,6 +74,62 @@ func TestCommandLine(t *testing.T) {
 	var out output
 	if err := run(context.Background(), []string{"help"}, &out, &out); err != nil || !strings.Contains(out.String(), "-seed") {
 		t.Errorf("help: %v\n%s", err, out.String())
+	}
+}
+
+// The card gives up once. The second game gets a token of its own and the plainer graphics, and the third one starts with them.
+func TestAGameThatGoesBlind(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("needs a shell")
+	}
+	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	dir := t.TempDir()
+	godot, said := filepath.Join(dir, "godot"), filepath.Join(dir, "said")
+	if err := os.WriteFile(godot, []byte(`#!/bin/sh
+read -r token
+echo "$token $*" >> "`+said+`"
+case "$*" in *gl_compatibility*) exit 0;; esac
+i=0; while [ $i -lt 12 ]; do echo "ERROR: timeout waiting for fence" >&2; i=$((i+1)); done
+exec sleep 60
+`), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	token := func() string { n++; return fmt.Sprint("token", n) }
+	start := func(graphics string) string {
+		t.Helper()
+		var out output
+		began := time.Now()
+		if err := launch(t.Context(), options{graphics: graphics}, &out, engine.Launch{Godot: godot, Game: "/g", URL: "ws://x"}, token, nil); err != nil {
+			t.Fatal(err)
+		}
+		if took := time.Since(began); took > 30*time.Second {
+			t.Errorf("it took %s", took)
+		}
+		return out.String()
+	}
+	if out := start(""); !strings.Contains(out, "opens again with plainer graphics") {
+		t.Error("nobody is told:", out)
+	}
+	if out := start(""); !strings.Contains(out, "stopped drawing on") {
+		t.Error("nobody is told the next time:", out)
+	}
+	start("full")
+	start("plain")
+	b, err := os.ReadFile(said)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, l := range strings.Split(strings.TrimSpace(string(b)), "\n") {
+		word, _, _ := strings.Cut(l, " ")
+		if strings.Contains(l, "gl_compatibility") {
+			word += " plain"
+		}
+		got = append(got, word)
+	}
+	if want := []string{"token1", "token2 plain", "token3 plain", "token4", "token5 plain", "token6 plain"}; !slices.Equal(got, want) {
+		t.Errorf("the games were %q", got)
 	}
 }
 

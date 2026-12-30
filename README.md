@@ -64,7 +64,8 @@ bin/quarterlife
   pictures. The voices and the speech recognition (about 750 MB) come in the background; until then there are subtitles.
   Every download is checked against a fixed checksum.
 - **macOS asks for the microphone** the first time, on behalf of your terminal app. Without it you can still type.
-- `--quality low` if it runs slowly, `--windowed` for a window, `--no-voice` for silence.
+- `--quality low` if it runs slowly, `--graphics plain` if that is not enough, `--windowed` for a window, `--no-voice` for silence.
+- When the graphics card gives up and the window stays black, the castle opens again by itself with plainer graphics. `--graphics full` tries the full ones again.
 - **To move or copy it**, use `tools/dist.sh`. It fills `dist/quarterlife` with the program, the voice libraries and the game. What `go build` makes
   finds those libraries only in Go's module cache, and does not start without them.
 
