@@ -66,7 +66,7 @@ server.listen(0, '127.0.0.1', async () => {
   await page.goto(`http://127.0.0.1:${server.address().port}/castle/`);
   say('graphics: ' + await page.evaluate(() => {
     const g = document.createElement('canvas').getContext('webgl2'), i = g?.getExtension('WEBGL_debug_renderer_info');
-    return g ? g.getParameter(i ? i.UNMASKED_RENDERER_WEBGL : g.RENDERER) : 'none';
+    return g ? `${g.getParameter(i ? i.UNMASKED_RENDERER_WEBGL : g.RENDERER)}, ${g.getSupportedExtensions().join(' ')}` : 'none';
   }));
   say('arguments: ' + await page.evaluate(async () => (await (await fetch('pack.json')).json()).args.join(' ')));
   await page.locator('#enter').waitFor({ state: 'visible' });

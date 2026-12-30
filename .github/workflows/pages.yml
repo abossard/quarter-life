@@ -95,7 +95,8 @@ jobs:
           name: github-pages
       - run: mkdir pack && tar xf artifact.tar -C pack
       - run: npm install --silent --no-save --prefix "$RUNNER_TEMP/visit" playwright-core@1.63.0
-      - run: NODE_PATH="$RUNNER_TEMP/visit/node_modules" BROWSER=chrome node tools/web/visit.js pack visit 15
+      # It writes down its own programs too: the list was made on Linux, and only a Mac can say whether it asks for the same.
+      - run: PROGRAMS="$PWD/visit/programs.json" NODE_PATH="$RUNNER_TEMP/visit/node_modules" BROWSER=chrome node tools/web/visit.js pack visit 15
       - if: always()
         uses: actions/upload-artifact@v4
         with:
