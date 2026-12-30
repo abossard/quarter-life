@@ -252,7 +252,6 @@ ANSWERS = [
  (["test"], "I ran the tests. They pass, all but one, and I think that the one is right."),
  (["thank", "well done", "good job"], "You are welcome. It was four lines, and three of them were comments."),
  (["why"], "Because the old code tried again at once, and so did everybody else."),
- ([], "Done. I changed two files, and the tests pass. Have a look before I merge it."),
 ]
 PAUSE = 1.6                       # between two letters of one talk; the phone still rings, so all is said in one call
 
@@ -275,7 +274,7 @@ def lines():
     game = lambda name: open(os.path.join(os.path.dirname(OUT), "..", "..", name), encoding="utf-8").read()
     # What the game itself says stands in the game.
     listed = lambda text, key: re.findall(r'"([^"]*)"', re.search(re.escape(key) + r"[^\[]*\[(.*?)\]", text, re.S).group(1))
-    announcer, talk, keeper = game("director/announcer.gd"), game("director/conversation.gd"), game("keeper/keeper.gd")
+    announcer, talk, keeper, tape = game("director/announcer.gd"), game("director/conversation.gd"), game("keeper/keeper.gd"), game("net/fixture.gd")
     out = [(voice(a), text) for t in TALK for a, _, text in t]
     out += [(voice(m["from"]["window"]), m["text"]) for t, m in ACTS["desks"] if m.get("type") == "mail"]
     out += [(-2, text) for text in listed(announcer, "const WELCOME: Array[String] =")]
@@ -284,11 +283,15 @@ def lines():
         out += [(-2, text % (WINDOWS[w]["agent"]["display_name"], room(w))) for text in listed(announcer, '"%s":' % state)]
     for w in WINDOWS.values():
         if w["agent"]:
-            out += [(w["agent"]["voice"], text) for text in listed(talk, '"working":') + listed(talk, '\t"":') + [text for _, text in ANSWERS]]
+            out += [(w["agent"]["voice"], text) for text in listed(talk, '"working":') + listed(talk, '\t"":') + [text for _, text in ANSWERS] + listed(tape, "const ON_TAPE: Array[String] =")]
     for w in STUCK:
         thanks = talk[talk.index("const THANKS"):]
         out += [(voice(w), text) for key in ('"approve":', '"deny":') for text in listed(thanks, key)] + [(voice(w), text) for text in listed(talk, '"needs_input":')]
-    out.append((MANAGER["voice"], re.search(r'"hello": "([^"]*)"', keeper).group(1)))
+    # The manager: the welcome, and every sentence of their answers. "Zuri Backoff. The rest can wait." goes for one at a time.
+    asked = tape[tape.index("func _ask_manager"):tape.index("func _set_look")]
+    said = re.findall(r'"([A-Z][^"]+[.?])"', asked) + [text % WINDOWS[w]["agent"]["display_name"] for text in re.findall(r'"(%s[^"]+[.?])"', asked) for w in STUCK]
+    out += [(MANAGER["voice"], text) for text in [re.search(r'"hello_on_tape": "([^"]*)"', keeper).group(1)] + said]
+    out += [(MANAGER["voice"], text) for text in listed(tape, "const OFFICE_ON_TAPE: Array[String] =")]
     return out
 
 def write(name, tape):

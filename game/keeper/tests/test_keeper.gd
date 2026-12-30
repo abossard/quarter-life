@@ -104,6 +104,16 @@ func test_another_face_and_nobody() -> String:
 	await _close()
 	return out
 
+func test_the_welcome_in_a_recording_promises_no_ears() -> String:
+	Settings.welcomed = false
+	await _open("ask")
+	Store.hello["recorded"] = true
+	_keeper.welcome()
+	var out := "" if _heard == [Keeper.SPEAKS["hello_on_tape"]] and not "hear you everywhere" in _heard[0] else "they say %s" % [_heard]
+	tap(KEY_ESCAPE)
+	await _close()
+	return out
+
 func test_the_question_is_put_once() -> String:
 	Settings.welcomed = false
 	Settings.consent_asked = false

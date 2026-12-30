@@ -5,6 +5,7 @@ extends Node
 
 const SPEAKS := {
 	"hello": "Good evening. I run this place, as far as it lets itself be run. Walk about, talk to anybody, sit down where you like. If you need me, call me on the radio. I hear you everywhere.",
+	"hello_on_tape": "Good evening. I run this place, as far as it lets itself be run. Walk about, and sit down where you like. Tonight is a recording, so nobody can hear you. But write to us. We can all read.",
 	"invite": "One small question, when you have a minute. My office is the first door on the left behind the gate.",
 	"ask": "There you are. A question that I ask only once: shall I do this alone, or do we hire one of your agents to help me think? They would work on your account, and that may cost money. I cost nothing. Take your time. If you close this, everything stays as it is.",
 	"hired": "Thank you. The new one starts at once, at my desk and under my name.",
@@ -217,7 +218,7 @@ func welcome() -> void:
 		_expect_question()
 		return
 	hud.welcome.open()
-	say("hello")
+	say("hello_on_tape" if Store.is_recorded() else "hello")
 	await hud.welcome.finished
 	_expect_question()
 
