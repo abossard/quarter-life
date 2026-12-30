@@ -20,7 +20,7 @@ func test_no_text_stops_the_game() -> String:
 	for i in 11:
 		screens[i].show_screen(_page(kinds[i % kinds.size()], i))
 	plain.show_screen({"rev": 1, "cols": 80, "rows": 24, "content": "$ make\nok"})
-	var longest := 0
+	var took: Array[int] = []
 	var shown_after := -1
 	for f in 400:
 		if f % 3 == 0:
@@ -30,7 +30,7 @@ func test_no_text_stops_the_game() -> String:
 		var from := Time.get_ticks_usec()
 		TerminalScreen._pumped = -1
 		TerminalScreen._pump()
-		longest = maxi(longest, Time.get_ticks_usec() - from)
+		took.append(Time.get_ticks_usec() - from)
 		if shown_after < 0 and plain._grid.cells != null:
 			shown_after = f
 		await get_tree().process_frame
@@ -38,8 +38,9 @@ func test_no_text_stops_the_game() -> String:
 		s.queue_free()
 	await get_tree().process_frame
 	if shown_after < 0: return "the plain pane waits for ever"
-	# It takes some milliseconds. A busy machine may hold us up, but the text may not.
-	return "" if longest < 400000 else "one frame took %d ms" % (longest / 1000)
+	# It takes some milliseconds. A busy machine may hold us up once or twice, but the text may not.
+	took.sort()
+	return "" if took[-3] < 300000 else "three frames took %s ms and more" % (took[-3] / 1000)
 
 ## A crowd of glyphs takes every slot, and then goes. A pane that stands still gets the letters that it missed.
 func test_a_box_does_not_stay_for_good() -> String:

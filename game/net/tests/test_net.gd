@@ -20,6 +20,12 @@ func _deaf() -> void:
 		Bus.disconnect(h[0], h[1])
 	_hooks.clear()
 
+## The next test knows nothing of a recording.
+func _end_of_tape() -> void:
+	Net.set_process(true)
+	Net.mode = "none"
+	Store.hello = {}
+
 func _got(what: String) -> Array:
 	return _heard.filter(func(h: Array) -> bool: return h[0] == what)
 
@@ -306,8 +312,7 @@ func test_fixture_talk() -> String:
 	_listen(["prompt_status", "answer_ready", "transcript_ready", "request_done", "speech_ready"])
 	var wrong := _drive_fixture()
 	_deaf()
-	Net.set_process(true)
-	Net.mode = "none"
+	_end_of_tape()
 	return wrong
 
 func _drive_fixture() -> String:
@@ -351,8 +356,7 @@ func test_the_recorded_evening_is_honest() -> String:
 	elif not "welcome" in texts[3] or not "recorded" in _got("manager_said")[0][1]["text"]:
 		wrong = "%s, %s" % [texts[3], _got("manager_said")]
 	_deaf()
-	Net.set_process(true)
-	Net.mode = "none"
+	_end_of_tape()
 	return wrong
 
 func _screen(window: String) -> String:
@@ -377,8 +381,7 @@ func test_a_question_leaves_the_screen_when_it_is_answered() -> String:
 		Net.tape()._get_stuck("w-ship")
 		if not "git push origin main" in _screen("w-ship") or not "Do you want to proceed?" in _screen("w-ship"): wrong = "the next question is not there: %s" % _screen("w-ship")
 	Store.prompts.clear()
-	Net.set_process(true)
-	Net.mode = "none"
+	_end_of_tape()
 	return wrong
 
 ## What one is typing when a question comes is no answer to it, and it is not lost. Nor does anybody work for ever.
@@ -415,8 +418,7 @@ func test_a_screen_keeps_up_with_what_you_do() -> String:
 	_run(1.0)
 	if not Store.prompts.has("w-moon"): wrong = "a yes to a question that the screen does not show"
 	Store.prompts.clear()
-	Net.set_process(true)
-	Net.mode = "none"
+	_end_of_tape()
 	return wrong
 
 ## Your words and somebody's question can meet. Then the question stays, and the answer comes after it is decided.
@@ -437,8 +439,7 @@ func test_words_wait_for_a_question_that_comes_after_them() -> String:
 			wrong = "said at %s: %d answers in the end" % [when, _got("answer_ready").size()]
 		_deaf()
 	Store.prompts.clear()
-	Net.set_process(true)
-	Net.mode = "none"
+	_end_of_tape()
 	return wrong
 
 func test_fixture_prompt() -> String:
@@ -472,8 +473,7 @@ func test_fixture_prompt() -> String:
 	if wrong == "" and (Store.look("s-docs").get("warmth") != 0.5 or Store.name_of("w-gemini") != "Zed"):
 		wrong = "undo %s, name %s" % [Store.look("s-docs"), Store.name_of("w-gemini")]
 	_deaf()
-	Net.set_process(true)
-	Net.mode = "none"
+	_end_of_tape()
 	return wrong
 
 ## What a film asks of the tape: only some rooms, acts on cue, answers by the script, and words put into the visitor's mouth.
@@ -505,8 +505,7 @@ func test_fixture_with_a_script() -> String:
 	if _got("mail_received").size() != 1:
 		wrong = "the tape went on by itself"
 	_deaf()
-	Net.set_process(true)
-	Net.mode = "none"
+	_end_of_tape()
 	return wrong
 
 func test_fixture_terminal() -> String:
@@ -517,8 +516,7 @@ func test_fixture_terminal() -> String:
 	Net.term("w-shell", "\u001b[A")
 	_run(0.3)
 	var lines := str(Store.screens["w-shell"]["content"]).split("\n")
-	Net.set_process(true)
-	Net.mode = "none"
+	_end_of_tape()
 	if lines.size() != 3 or not lines[0].ends_with("echo hallo") or lines[1] != "hallo" or Store.screens["w-shell"]["cursor"] != [15, 2]:
 		return "%s %s" % [lines, Store.screens["w-shell"]["cursor"]]
 	return ""
