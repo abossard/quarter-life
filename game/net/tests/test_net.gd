@@ -400,6 +400,11 @@ func test_a_screen_keeps_up_with_what_you_do() -> String:
 	if Store.prompts.has("w-ship") or not "❯ run " in _screen("w-ship"): wrong = "where are the words: %s" % _screen("w-ship")
 	Net.interrupt("w-ship")
 	_run(1.0)
+	_listen(["answer_ready"])
+	Net.read_answer("w-ship")
+	_run(1.0)
+	if not _got("answer_ready").is_empty(): wrong = "who was stopped has finished nothing, and says %s" % [_got("answer_ready")]
+	_deaf()
 	if not "Interrupted by you" in _screen("w-ship") or "esc to interrupt" in _screen("w-ship"): wrong = "interrupted: %s" % _screen("w-ship")
 	_run(10.0)
 	if "staging is up to date" in _screen("w-ship"): wrong = "it was interrupted, and is done all the same"

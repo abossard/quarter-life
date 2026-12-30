@@ -41,6 +41,8 @@ const OFFICE_ON_TAPE: Array[String] = [
 ]
 ## What comes of a command that was allowed, as its screen shows it. The last line is also what they report.
 const CAME_OF_IT := {"deploy": ["uploading  ████████████  100%", "staging is up to date"], "push": ["4f2a91c..b7d03e5  main -> main", "main is pushed"]}
+const LEFT_IT := "left it as it was"          ## what they report when it was denied
+const STOPPED := "interrupted by you"         ## what stands on their card then; it is no answer
 
 ## What a `manager` message carries under "settings".
 const PAGE: Array[String] = ["model", "effort", "personality", "language", "speaks_up", "instructions", "may_restyle"]
@@ -342,7 +344,7 @@ func _repeat_answer(msg: Dictionary) -> void:
 	var window: String = msg["window"]
 	if not _answers.has(window):
 		var message := str(Store.agent(window).get("message", ""))
-		if message == "" or not Store.agent(window).get("state", "") in ["done", "idle"]:
+		if message in ["", STOPPED] or not Store.agent(window).get("state", "") in ["done", "idle"]:
 			_result(msg, "no_answer", "There is no finished answer yet.")
 			return
 		_answers[window] = {"question": "", "text": message, "spoken": Babble.plain(message, LIMITS["reply"])}
@@ -359,7 +361,7 @@ func _decide(msg: Dictionary) -> void:
 	_send({"type": "prompt", "window": window, "open": false})
 	var yes := str(msg["action"]).begins_with("approve")
 	var wanted := str(((open.get("lines", []) as Array) + [open.get("summary", "")]).front())
-	var came := _came_of(wanted) if yes else ["left it as it was"]
+	var came := _came_of(wanted) if yes else [LEFT_IT]
 	_change(window, {"state": "working", "blocked_by": "", "message": str(open.get("summary", "")) if yes else "looking for another way"})
 	_rewrite(window, (_call_lines(wanted) + _input_box("Working")) if yes else (_call_lines(wanted, ["You said no, so nothing was run"]) + _input_box("Thinking again")))
 	_under_way[window] = _call_lines(wanted, ["Interrupted by you"] if yes else ["You said no, so nothing was run"])
@@ -384,7 +386,7 @@ func _stop_work(msg: Dictionary) -> void:
 		_result(msg, "not_working", "They are not working on anything.")
 		return
 	_result(msg)
-	_change(msg["window"], {"state": "idle", "message": "interrupted by you", "now": ""})
+	_change(msg["window"], {"state": "idle", "message": STOPPED, "now": ""})
 	if _under_way.has(msg["window"]):
 		_rewrite(msg["window"], _under_way[msg["window"]] + _input_box())
 		_under_way.erase(msg["window"])

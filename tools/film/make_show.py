@@ -209,6 +209,7 @@ ACTS = {
  "end": [(0.0, says("m9", "Come back soon. They work better when somebody watches."))],
 }
 # What the visitor says, and what comes of it. The visitor has a voice of the same engine: see VISITOR in game/dev/film/film.gd.
+# Only in the films, where they stand before the right person and in the right room. In the evening anybody can say it anywhere.
 REPLIES = {
  "Zuri, are the ferry times right?": dict(message="checking the ferry times", now="Bash go test ./tables/...", after=5.0,
   text="They are now. The clocks change on Sunday, and one ferry arrived before it left.",
@@ -244,7 +245,8 @@ TALK = [
  [("w-relay", "w-hailer", "The queue is empty. I do not trust it."), ("w-hailer", "w-relay", "Enjoy it. I give it ten minutes.")],
  [("w-plants", "w-forecast", "Will there be sun on Thursday? I ask for a tomato."), ("w-forecast", "w-plants", "Tell the tomato to plan for rain.")],
 ]
-STUCK = ["w-ship", "w-till"]     # who needs a signature now and then
+STUCK = ["w-ship", "w-till"]     # who needs a signature now and then; the first one is in the file
+BURNS = "w-relay"                # who is on fire for a while: ACTS["smoke"]
 # What people answer when a visitor says something with these words; the last one is for everything else.
 ANSWERS = [
  (["hello", "hi ", "good evening", "good morning", "who are you"], "Good evening. Nothing is on fire that I know of."),
@@ -264,7 +266,7 @@ def evening():
             i += 1
         at += 10.0
     out += [(34.0 + t, m) for t, m in ACTS["approve"]]
-    out += [(72.0 + t, m) for t, m in ACTS["smoke"]] + [(125.0, dict(window="w-relay", change=dict(state="working", message="the fire is out", needs_you=False)))]
+    out += [(72.0 + t, m) for t, m in ACTS["smoke"]] + [(125.0, dict(window=BURNS, change=dict(state="working", message="the fire is out", needs_you=False)))]
     out += [(88.0 + t, m) for t, m in ACTS["desks"]]
     return sorted(out, key=lambda x: x[0])
 
@@ -275,28 +277,44 @@ def lines():
     # What the game itself says stands in the game.
     listed = lambda text, key: re.findall(r'"([^"]*)"', re.search(re.escape(key) + r"[^\[]*\[(.*?)\]", text, re.S).group(1))
     announcer, talk, keeper, tape = game("director/announcer.gd"), game("director/conversation.gd"), game("keeper/keeper.gd"), game("net/fixture.gd")
+    call, page = game("director/call_scene.gd"), game("ui/panels/page_manager.gd")
+    noted_by, came = call[call.index("const NOTED_BY"):], tape[tape.index("const CAME_OF_IT"):]
     out = [(voice(a), text) for t in TALK for a, _, text in t]
     out += [(voice(m["from"]["window"]), m["text"]) for t, m in ACTS["desks"] if m.get("type") == "mail"]
     out += [(-2, text) for text in listed(announcer, "const WELCOME: Array[String] =")]
     room = lambda w: next(s["label"] for s in S if s["id"] == WINDOWS[w]["session"])
-    for w, state in [(w, "needs_input") for w in STUCK] + [("w-relay", "errored")]:
-        out += [(-2, text % (WINDOWS[w]["agent"]["display_name"], room(w))) for text in listed(announcer, '"%s":' % state)]
+    shown = lambda w: WINDOWS[w]["agent"]["display_name"]
+    on_phone = {w for t in TALK for a, b, _ in t for w in (a, b)}
+    for w, state in [(w, "needs_input") for w in STUCK] + [(BURNS, "errored")]:
+        out += [(-2, text % (shown(w), room(w))) for text in listed(announcer, '"%s":' % state)]
+        out += [(voice(w), text) for text in listed(talk, '"%s":' % state) + (listed(noted_by, '"%s":' % state) if w in on_phone else [])]
+    # Who looks at the title for a while comes in when somebody waits already: one, or two while it burns.
+    one, more = listed(announcer, "const WELCOME_NEEDED :=")
+    out += [(-2, one % (shown(STUCK[0]), room(STUCK[0]))), (-2, more % "Two")]
     for w in WINDOWS.values():
         if w["agent"]:
-            out += [(w["agent"]["voice"], text) for text in listed(talk, '"working":') + listed(talk, '\t"":') + [text for _, text in ANSWERS] + listed(tape, "const ON_TAPE: Array[String] =")]
+            out += [(w["agent"]["voice"], text) for text in listed(talk, '"working":') + listed(talk, '\t"":') + [text for _, text in ANSWERS] + listed(tape, "const ON_TAPE: Array[String] =") + listed(tape, "const RESULTS: Array[String] =")]
+    # Who is called says so, when the answer comes too late for the same call: somebody kept one of the two from the phone.
+    for w in WINDOWS:
+        if w in on_phone:
+            out += [(voice(w), text) for text in listed(call, "const NOTED: Array[String] =")]
     for w in STUCK:
         thanks = talk[talk.index("const THANKS"):]
-        out += [(voice(w), text) for key in ('"approve":', '"deny":') for text in listed(thanks, key)] + [(voice(w), text) for text in listed(talk, '"needs_input":')]
-    # The manager: the welcome, and every sentence of their answers. "Zuri Backoff. The rest can wait." goes for one at a time.
+        out += [(voice(w), text) for key in ('"approve":', '"deny":') for text in listed(thanks, key)]
+        # What they report afterwards, when somebody asks for their last answer.
+        out += [(voice(w), text) for text in (listed(came, '"push":')[-1], re.search(r'const LEFT_IT := "([^"]*)"', tape).group(1))]
+    out.append((voice(STUCK[0]), listed(came, '"deploy":')[-1]))
+    # The manager: the welcome, and every sentence of their answers. "Zuri Backoff. The rest can wait." goes for whom the tape lets wait.
+    waiting = [shown(w) for w in STUCK + [BURNS]] + [f"{shown(BURNS)} and {shown(STUCK[0])}"]
     asked = tape[tape.index("func _ask_manager"):tape.index("func _set_look")]
-    said = re.findall(r'"([A-Z][^"]+[.?])"', asked) + [text % WINDOWS[w]["agent"]["display_name"] for text in re.findall(r'"(%s[^"]+[.?])"', asked) for w in STUCK]
+    said = re.findall(r'"([A-Z][^"]+[.?])"', asked) + [text % names for text in re.findall(r'"(%s[^"]+[.?])"', asked) for names in waiting]
     out += [(MANAGER["voice"], text) for text in [re.search(r'"hello_on_tape": "([^"]*)"', keeper).group(1)] + said]
-    out += [(MANAGER["voice"], text) for text in listed(tape, "const OFFICE_ON_TAPE: Array[String] =")]
+    out += [(MANAGER["voice"], text) for text in listed(tape, "const OFFICE_ON_TAPE: Array[String] =") + [re.search(r'const SAMPLE := "([^"]*)"', page).group(1)]]
     return out
 
 def write(name, tape):
     with open(os.path.join(os.path.dirname(OUT), name), "w", encoding="utf-8") as f:
-        json.dump(dict(voices="res://dev/film/voices/index.json", replies=REPLIES, audio={}) | tape, f, ensure_ascii=False, indent=1)
+        json.dump(dict(voices="res://dev/film/voices/index.json", replies={}, audio={}) | tape, f, ensure_ascii=False, indent=1)
 
 def main():
     if sys.argv[1:2] == ["--lines"]:
@@ -305,7 +323,7 @@ def main():
         return
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     start = [entry(t, m) for t, m in TIMELINE]
-    write("show.json", dict(still=True, timeline=start, acts={k: [entry(t, m) for t, m in sorted(v, key=lambda x: x[0])] for k, v in ACTS.items()}))
+    write("show.json", dict(still=True, replies=REPLIES, timeline=start, acts={k: [entry(t, m) for t, m in sorted(v, key=lambda x: x[0])] for k, v in ACTS.items()}))
     write("evening.json", dict(timeline=start + [entry(t, m) for t, m in evening()], stuck=STUCK, answers=[dict(words=words, text=text) for words, text in ANSWERS],
         talk=[[{"from": a, "to": b, "text": text} for a, b, text in t] for t in TALK]))
     people = [w["agent"] for w in WINDOWS.values() if w["agent"]]
