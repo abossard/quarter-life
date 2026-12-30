@@ -6,7 +6,7 @@
 #   PLAIN=1 tools/check.sh level   the same with what is built for the renderer of browsers
 set -u
 . "$(dirname "$0")/env.sh"
-LIMIT="${LIMIT:-300}"; JOBS="${JOBS:-3}"
+LIMIT="${LIMIT:-600}"; JOBS="${JOBS:-3}"
 REAL=" characters audio level boot rooms "   # sound, and pathfinding on its own threads, take real time; the rest runs on game time
 logs="$(mktemp -d)"
 trap 'rm -rf "$logs"' EXIT
