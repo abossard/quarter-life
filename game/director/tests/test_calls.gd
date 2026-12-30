@@ -192,6 +192,18 @@ func test_a_reply_stays_on_the_line() -> String:
 	s.close()
 	return wrong
 
+func test_a_reply_that_is_quicker_than_the_phone() -> String:
+	var s := _stage(ONE_ROOM)
+	_on_the_phone(s)
+	s.mail("ann", "bob", "Is the bridge up?")
+	await s.until(func() -> bool: return s.phone("bob").is_ringing)
+	s.mail("bob", "ann", "It is down.")
+	await s.until(s.ended)
+	await s.pause(3.0)
+	var wrong := "" if s.calls.size() == 2 and s.subtitles == [["ANN", "Is the bridge up?"], ["BOB", "It is down."]] else "%s in %s" % [s.subtitles, s.calls]
+	s.close()
+	return wrong
+
 func test_notice() -> String:
 	var s := _stage(ONE_ROOM)
 	s.mail("ann", "", "Merging in five minutes.", "notice")

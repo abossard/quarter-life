@@ -12,11 +12,12 @@ func set_stage() -> void:
 func play() -> void:
 	cam.sway = 0.3
 	loop_from_here()
-	cam.glide(9.0, [Vector3(-5.0, 6.0, 66), Vector3(-6.5, 9.0, 78)], [Vector3(0, 10.0, 32), Vector3(0, 12.0, 32)], 58.0, 0.2, 0.3)
-	await wait(0.7)
+	# The sign of the keep sinks below the title.
+	cam.glide(8.0, [Vector3(-5.0, 6.0, 66), Vector3(-6.5, 9.0, 78)], [Vector3(0, 17.0, 32), Vector3(0, 20.5, 32)], 58.0, 0.2, 0.4)
+	await wait(1.1)
 	show_card(false)
 	tape.cue("end")
-	await wait(2.6)
+	await wait(2.4)
 	poster()
 	await wait(2.9)
 	await film.curtain(1.0, 0.8)

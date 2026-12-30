@@ -9,7 +9,7 @@ func rooms() -> Array:
 
 func set_stage() -> void:
 	use_camera()
-	cut(by_desk(A, Vector3(1.75, 1.6, 0.35)), person(A), 44.0)
+	cut(by_desk(A, Vector3(1.75, 1.6, 0.75)), person(A), 44.0)
 	await wait(3.0)
 
 func play() -> void:
@@ -43,4 +43,4 @@ func play() -> void:
 	tape.cue("call_4")
 	await speaks(B)
 	await until(func() -> bool: return not person(B).face.talking())
-	await wait(1.6)
+	await wait(0.9)

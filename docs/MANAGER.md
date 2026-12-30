@@ -102,7 +102,7 @@ The built-in manager speaks and understands English. With another `language` eve
 
 ## Names
 
-Everyone gets a name that fits what they do, their session and their manner: a tester called `Petra Falsepass`, title `Keeper of Flaky Tests`.
+Everyone gets a name that fits what they do, their session and their manner: a tester called `Petra Greenlight`, title `Keeper of Flaky Tests`.
 The real TUIOS name always stays visible next to it, because that is what the person types. Names are stable, saved by daemon and window, never written to TUIOS.
 The person can change and lock any name in the game. `name_set` may hold only what changes: a missing key leaves the rest as it is.
 The tables and the hired manager give nobody a first name that somebody who is there has, or one that sounds the same, as long as another is free. The person may.

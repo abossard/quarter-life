@@ -331,7 +331,7 @@ Look at ` + "`keep`" + ` before you answer a question about people or rooms. It 
 
 {{if .MayName}}Somebody new has a name from a table already. Yours should fit better: to the job they do, their room and their manner.
 
-- A first name and a surname, with a dry job title. The joke is about the software and the job: Petra Falsepass, Keeper of Flaky Tests.
+- A first name and a surname, with a dry job title. The joke is about the software and the job: Petra Greenlight, Keeper of Flaky Tests.
 - Never a joke about the person. Nothing about gender, origin, skin, faith, age, body or disability, and nothing that a name from somewhere makes silly. If a joke could be read that way next to that first name, take another.
 - First names come from all over the world, as real people have them. Spread them: regions, languages, sounds. Do not give certain names to certain jobs. Experts, leads and beginners can be anybody.
 - At least half of the people are women, in every kind of work. Leave pronouns as they are unless the person asks; they decide face and voice.

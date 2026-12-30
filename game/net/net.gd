@@ -321,7 +321,7 @@ func receive_audio(packet: PackedByteArray) -> void:
 	stream.data = packet.slice(8 + n, packet.size() - (packet.size() - 8 - n) % 2)
 	receive_speech(head, stream)
 
-func receive_speech(head: Dictionary, stream: AudioStreamWAV) -> void:
+func receive_speech(head: Dictionary, stream: AudioStream) -> void:
 	var id := _text(head, "req_id")
 	_pending.erase(id)
 	var visemes: Variant = head.get("visemes")

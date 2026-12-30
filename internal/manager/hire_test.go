@@ -565,7 +565,7 @@ func TestNamesInOneBatch(t *testing.T) {
 			if heard == "" {
 				heard = b.must("heard", `{"note":"`+note+`"}`)
 			}
-			b.must("name", `{"people":[{"person":"11111111","display_name":"Petra Falsepass","title":"Keeper of Flaky Tests"}]}`)
+			b.must("name", `{"people":[{"person":"11111111","display_name":"Petra Greenlight","title":"Keeper of Flaky Tests"}]}`)
 		})
 		pass(20 * time.Second)
 		if len(naming()) != 0 {
@@ -575,7 +575,7 @@ func TestNamesInOneBatch(t *testing.T) {
 		if n := naming(); len(n) != 1 || strings.Count(heard, `"person"`) != 3 {
 			t.Fatalf("%d prompts: %s, %s", len(n), n, heard)
 		}
-		if b.name("11111111-aaaa").Display != "Petra Falsepass" {
+		if b.name("11111111-aaaa").Display != "Petra Greenlight" {
 			t.Error("the name was not taken")
 		}
 		if n := len(b.spoken()); n > 0 {

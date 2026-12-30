@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
-"""Writes game/dev/fixtures/show.json, the tape of the films: a small ferry line, with every line that is spoken in them.
+"""Writes game/dev/fixtures/show.json, the tape of the films: a small ferry line, with every line that is spoken in them. And
+evening.json, the same people in an evening that plays by itself. With --lines FILE it adds what has to be spoken for that to FILE.
 
 `timeline` is what is there when the curtain opens, `acts` are played by the scenes in game/dev/film/ with Net.tape().cue(),
 and `replies` say what comes of a sentence of the visitor. Everybody and everything in it is made up.
 """
-import json, os
+import itertools, json, os, re, sys
 
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "game", "dev", "fixtures", "show.json")
 NOW = 1798550000000   # the clock of the tape
@@ -127,7 +128,7 @@ S = [
  ses("s-infra", "infra", "Infra", "quay", "#FFB347", 4, [
   win("w-watch", "watch", 1, agent("watch", "Kwame Uptime", "Night Watch", HE, "construction_male_03", 1097, 14, context_percent=72, subagents=[helper("a1", "log reader")])),
   win("w-ship", "deploy", 1, agent("deploy", "Takumi Shipley", "Harbour Pilot", HE, "male_adult_09", 1010, 4, context_percent=52)),
-  win("w-tests", "tests", 1, agent("tests", "Petra Falsepass", "Keeper of Flaky Tests", SHE, "construction_female_01", 1042, 20, context_percent=33, queued=2, unread=1),
+  win("w-tests", "tests", 1, agent("tests", "Petra Greenlight", "Keeper of Flaky Tests", SHE, "construction_female_01", 1042, 20, context_percent=33, queued=2, unread=1),
       checkpoints=4, recording=True, hold=dict(name="quiet-harbour", by="tests", reason="No big builds, I am measuring", since=NOW - 300000, until=NOW + 600000)),
   win("w-server", "server", 1, proc="vite")],
   branch="feat/retry-limit", base="main", dirty=True,
@@ -149,14 +150,18 @@ S = [
   win("w-proof", "proof", 1, agent("proof", "Odile Errata", "Proofs and Doubts", SHE, "business_female_02", 274, 110, state="idle"))]),
  ses("s-kitchen", "kitchen", "Kitchen", "office", "#7BE0A0", 8, [
   win("w-menu", "menu", 1, agent("menu", "Mei Palette", "Soup of the Day", SHE, "chef_female_01", 12, 7, "opencode")),
-  win("w-plants", "plants", 1, agent("plants", "Sam Maybeso", "Basil and Servers", THEY, "female_adult_09", 629, 5))]),
+  win("w-plants", "plants", 1, agent("plants", "Sam Crossref", "Basil and Servers", THEY, "female_adult_09", 629, 5))]),
 ]
 MANAGER = dict(type="manager", mode="agent", window="manager", name="Marisol Quarterly", pronouns=SHE, avatar="business_female_01", voice=77, harness="claude-code", state="idle", detail="", choices=[])
 
 WINDOWS = {w["id"]: w for s in S for w in s["windows"]}
 
+REV = itertools.count(1)      # a screen with the number of the one before is not drawn again
+SMALL = {"w-times-tests": (54, 15), "w-tide-log": (54, 15)}      # large letters, where a film looks at the glass
+
 def screen(window, lines, **more):
-    return dict(type="screen", window=window, rev=1, cols=100, rows=30, cursor=[2, max(len(lines) - 3, 0)], content="\n".join(lines[-30:]), **more)
+    cols, rows = SMALL.get(window, (100, 30))
+    return dict(type="screen", window=window, rev=next(REV), cols=cols, rows=rows, cursor=[0, len(lines)] if window in SMALL else [2, max(len(lines) - 3, 0)], content="\n".join(lines[-rows:]), **more)
 
 TIMELINE = [(0.0, dict(type="hello", v=1, bridge="fixture", now=NOW, tuios=dict(connected=True, version="fixture", human=True), voice=dict(tts=True, stt=True, engine="fixture"), demo=True)),
  (0.0, dict(type="world", rev=1, sessions=S)), (0.0, MANAGER)] + [(0.1, screen(w, lines)) for w, lines in SCREENS.items()]
@@ -200,7 +205,7 @@ ACTS = {
  "asleep": [(0.0, dict(window="w-till", change=dict(state="idle", message="", now="", state_since=NOW - HOUR)))],
  "desks": grow("w-times-tests", sh("go test ./..."), ["ok      quay/tables      0.412s", "ok      quay/clock       0.093s", "ok      quay/board       1.204s", "ok      quay/harbour     2.031s", "ok      quay/fog         0.118s", c(GREEN, "PASS  214 tests")], 0.4, 0.5)
   + [(3.6, dict(type="command", window="w-times-tests", line="go test ./...", exit=0, ms=3900, at=NOW)),
-     (4.6, mail(31, "w-tests", None, "All green. Nobody touch anything.", kind="notice"))],
+     (6.6, mail(31, "w-tests", None, "All green. Nobody touch anything.", kind="notice"))],
  "end": [(0.0, says("m9", "Come back soon. They work better when somebody watches."))],
 }
 # What the visitor says, and what comes of it. The visitor has a voice of the same engine: see VISITOR in game/dev/film/film.gd.
@@ -219,14 +224,89 @@ REPLIES = {
 def entry(t, m):
     return dict(t=round(t, 2), **m) if "change" in m else dict(t=round(t, 2), msg=m)
 
+# --- the evening -------------------------------------------------------------------------------------------------------------------
+# The same castle without a film: for the demo in a browser, where people walk about as they like. It plays by itself, and when it
+# has ended the talk goes on from the top. Every line here has a recording, so nobody has to babble.
+
+TALK = [
+ [("w-counter", "w-watch", "Your retry loop works. It has called my ticket office since Tuesday."), ("w-watch", "w-counter", "That is persistence."),
+  ("w-counter", "w-watch", "That is four million calls. Give it a limit."), ("w-watch", "w-counter", "I will start with three.")],
+ [("w-forecast", "w-planner", "High water is at seven. Your ferry leaves at half past seven. It will touch the ground."), ("w-planner", "w-forecast", "How much of the ground?"),
+  ("w-forecast", "w-planner", "Most of it."), ("w-planner", "w-forecast", "Then it leaves at six.")],
+ [("w-scribe", "w-tests", "The manual says that the fog horn has three settings. What are they?"), ("w-tests", "w-scribe", "Off, on, and sorry."), ("w-scribe", "w-tests", "I will write that down.")],
+ [("w-menu", "w-plants", "I need basil for forty people."), ("w-plants", "w-menu", "The basil is also the load balancer."), ("w-menu", "w-plants", "Then for thirty people.")],
+ [("w-reviewer", "w-planner", "I have one comment on your change. It is four pages long."), ("w-planner", "w-reviewer", "Is any of it about the code?"), ("w-reviewer", "w-planner", "Page three.")],
+ [("w-till", "w-mix", "A ticket costs nine point nine nine nine nine. Is that on purpose?"), ("w-mix", "w-till", "It was cheaper than rounding.")],
+ [("w-hailer", "w-moon", "My clock says that it is yesterday. What does yours say?"), ("w-moon", "w-hailer", "Mine says full moon. I would trust neither.")],
+ [("w-proof", "w-scribe", "There is a comma missing on page two hundred."), ("w-scribe", "w-proof", "Nobody reads page two hundred."), ("w-proof", "w-scribe", "I do. Every evening.")],
+ [("w-refund", "w-till", "Somebody wants their money back for a ride that they enjoyed."), ("w-till", "w-refund", "On what grounds?"), ("w-refund", "w-till", "It ended.")],
+ [("w-pager", "w-watch", "I am sorry to wake you. Nothing is wrong. I only wanted to know whether I can wake you."), ("w-watch", "w-pager", "You can.")],
+ [("w-relay", "w-hailer", "The queue is empty. I do not trust it."), ("w-hailer", "w-relay", "Enjoy it. I give it ten minutes.")],
+ [("w-plants", "w-forecast", "Will there be sun on Thursday? I ask for a tomato."), ("w-forecast", "w-plants", "Tell the tomato to plan for rain.")],
+]
+STUCK = ["w-ship", "w-till"]     # who needs a signature now and then
+# What people answer when a visitor says something with these words; the last one is for everything else.
+ANSWERS = [
+ (["hello", "hi ", "good evening", "good morning", "who are you"], "Good evening. Nothing is on fire that I know of."),
+ (["how is", "how are", "status", "progress", "what are you", "going"], "It goes well. Two files are done, and the third one is thinking about it."),
+ (["test"], "I ran the tests. They pass, all but one, and I think that the one is right."),
+ (["thank", "well done", "good job"], "You are welcome. It was four lines, and three of them were comments."),
+ (["why"], "Because the old code tried again at once, and so did everybody else."),
+ ([], "Done. I changed two files, and the tests pass. Have a look before I merge it."),
+]
+PAUSE = 1.6                       # between two letters of one talk; the phone still rings, so all is said in one call
+
+def evening():
+    out, at, i = [], 9.0, 100
+    for talk in TALK:
+        first = i
+        for k, (a, b, text) in enumerate(talk):
+            out.append((at + k * PAUSE, mail(i, a, b, text, reply=0 if k == 0 else first, kind="reply" if k else "message")))
+            i += 1
+        at += 10.0
+    out += [(34.0 + t, m) for t, m in ACTS["approve"]]
+    out += [(72.0 + t, m) for t, m in ACTS["smoke"]] + [(125.0, dict(window="w-relay", change=dict(state="working", message="the fire is out", needs_you=False)))]
+    out += [(88.0 + t, m) for t, m in ACTS["desks"]]
+    return sorted(out, key=lambda x: x[0])
+
+def lines():
+    """Everything that has to be spoken for the evening: (voice, text)."""
+    voice = lambda w: WINDOWS[w]["agent"]["voice"]
+    game = lambda name: open(os.path.join(os.path.dirname(OUT), "..", "..", name), encoding="utf-8").read()
+    # What the game itself says stands in the game.
+    listed = lambda text, key: re.findall(r'"([^"]*)"', re.search(re.escape(key) + r"[^\[]*\[(.*?)\]", text, re.S).group(1))
+    announcer, talk, keeper = game("director/announcer.gd"), game("director/conversation.gd"), game("keeper/keeper.gd")
+    out = [(voice(a), text) for t in TALK for a, _, text in t]
+    out += [(voice(m["from"]["window"]), m["text"]) for t, m in ACTS["desks"] if m.get("type") == "mail"]
+    out += [(-2, text) for text in listed(announcer, "const WELCOME: Array[String] =")]
+    room = lambda w: next(s["label"] for s in S if s["id"] == WINDOWS[w]["session"])
+    for w, state in [(w, "needs_input") for w in STUCK] + [("w-relay", "errored")]:
+        out += [(-2, text % (WINDOWS[w]["agent"]["display_name"], room(w))) for text in listed(announcer, '"%s":' % state)]
+    for w in WINDOWS.values():
+        if w["agent"]:
+            out += [(w["agent"]["voice"], text) for text in listed(talk, '"working":') + listed(talk, '\t"":') + [text for _, text in ANSWERS]]
+    for w in STUCK:
+        thanks = talk[talk.index("const THANKS"):]
+        out += [(voice(w), text) for key in ('"approve":', '"deny":') for text in listed(thanks, key)] + [(voice(w), text) for text in listed(talk, '"needs_input":')]
+    out.append((MANAGER["voice"], re.search(r'"hello": "([^"]*)"', keeper).group(1)))
+    return out
+
+def write(name, tape):
+    with open(os.path.join(os.path.dirname(OUT), name), "w", encoding="utf-8") as f:
+        json.dump(dict(voices="res://dev/film/voices/index.json", replies=REPLIES, audio={}) | tape, f, ensure_ascii=False, indent=1)
+
 def main():
+    if sys.argv[1:2] == ["--lines"]:
+        with open(sys.argv[2], "a", encoding="utf-8") as f:
+            f.writelines(json.dumps(dict(voice=v, text=t), ensure_ascii=False) + "\n" for v, t in lines())
+        return
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
-    tape = dict(still=True, voices="res://dev/film/voices/index.json", timeline=[entry(t, m) for t, m in TIMELINE],
-        acts={k: [entry(t, m) for t, m in sorted(v, key=lambda x: x[0])] for k, v in ACTS.items()}, replies=REPLIES, audio={})
-    with open(OUT, "w") as f:
-        json.dump(tape, f, ensure_ascii=False, indent=1)
+    start = [entry(t, m) for t, m in TIMELINE]
+    write("show.json", dict(still=True, timeline=start, acts={k: [entry(t, m) for t, m in sorted(v, key=lambda x: x[0])] for k, v in ACTS.items()}))
+    write("evening.json", dict(timeline=start + [entry(t, m) for t, m in evening()], stuck=STUCK, answers=[dict(words=words, text=text) for words, text in ANSWERS],
+        talk=[[{"from": a, "to": b, "text": text} for a, b, text in t] for t in TALK]))
     people = [w["agent"] for w in WINDOWS.values() if w["agent"]]
-    print(f"{len(S)} rooms, {len(people)} people, {sum(p['pronouns'] == SHE for p in people)} of them women, {len(ACTS)} acts")
+    print(f"{len(S)} rooms, {len(people)} people, {sum(p['pronouns'] == SHE for p in people)} of them women, {len(ACTS)} acts, {len(TALK)} talks")
 
 if __name__ == "__main__":
     main()

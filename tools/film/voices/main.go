@@ -5,7 +5,9 @@
 // Each line of the input is {"voice": 370, "text": "All tests pass."}; voice -2 is the announcer. A fixture writes such a file
 // itself when the game runs with --missing=FILE. There is one WAV for each line, and index.json maps "voice|text" to the file and
 // the shapes of the mouth. A line that is there already is left as it is. With -check our own ears listen: a line that they
-// get wrong is spoken again, a little slower or faster, and the best one stays.
+// get wrong is spoken again, a little slower or faster, and the best one stays. Files are Ogg Vorbis, a tenth of the size,
+// which needs ffmpeg, except for the voices in -wav: the game cuts the words of the announcer apart, and the microphone of the films
+// needs what the visitor says, sample by sample.
 package main
 
 import (
@@ -21,8 +23,11 @@ import (
 	"io/fs"
 	"log"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -50,13 +55,14 @@ func main() {
 	out := flag.String("out", "game/dev/film/voices", "folder for the sound files, inside of game/")
 	dir := flag.String("models", os.Getenv("QUARTERLIFE_VOICE_DIR"), "folder with the voice models (default: the user cache)")
 	check := flag.Bool("check", false, "listen to each new line, and speak it again when the words are not clear")
+	plain := flag.String("wav", "-2,726", "voices whose files stay WAV")
 	flag.Parse()
-	if err := run(*out, *dir, *check, flag.Args()); err != nil {
+	if err := run(*out, *dir, *check, strings.Split(*plain, ","), flag.Args()); err != nil {
 		log.Fatal(err)
 	}
 }
 
-func run(out, models string, check bool, files []string) error {
+func run(out, models string, check bool, plain, files []string) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
 	res, err := resourcePath(out)
@@ -121,7 +127,14 @@ func run(out, models string, check bool, files []string) error {
 		h := fnv.New64a()
 		h.Write([]byte(l.key()))
 		name := fmt.Sprintf("%016x.wav", h.Sum64())
-		if err := os.WriteFile(filepath.Join(out, name), wav(sp), 0o644); err != nil {
+		if !slices.Contains(plain, strconv.Itoa(l.Voice)) {
+			name = strings.TrimSuffix(name, ".wav") + ".ogg"
+			cmd := exec.CommandContext(ctx, "ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-i", "-", "-c:a", "libvorbis", "-q:a", "2", filepath.Join(out, name))
+			cmd.Stdin, cmd.Stderr = bytes.NewReader(wav(sp)), os.Stderr
+			if err := cmd.Run(); err != nil {
+				return fmt.Errorf("ffmpeg cannot write Ogg Vorbis: %w", err)
+			}
+		} else if err := os.WriteFile(filepath.Join(out, name), wav(sp), 0o644); err != nil {
 			return err
 		}
 		en := entry{File: res + "/" + name, Seconds: sp.Duration().Seconds()}
@@ -129,13 +142,17 @@ func run(out, models string, check bool, files []string) error {
 			en.Visemes = append(en.Visemes, [3]float64{float64(v.MS), float64(v.Shape), v.Weight})
 		}
 		index[l.key()] = en
+		// At once, so that nothing is spoken twice when somebody stops it.
+		b, err := json.MarshalIndent(index, "", " ")
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(indexFile, b, 0o644); err != nil {
+			return err
+		}
 		fmt.Printf("%5.1f s  %4d  %s\n", en.Seconds, l.Voice, l.Text)
 	}
-	b, err := json.MarshalIndent(index, "", " ")
-	if err != nil {
-		return err
-	}
-	return os.WriteFile(indexFile, b, 0o644)
+	return nil
 }
 
 // speak does it as the bridge does: it reads what can be read, and spells the names as they sound.
@@ -152,8 +169,10 @@ func speak(ctx context.Context, e *voice.Engine, l line, check bool) (*voice.Spe
 			return sp, err
 		}
 		heard, err := e.Hear(ctx, sp.PCM, sp.Rate)
-		if err != nil {
-			return nil, err
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		} else if err != nil {
+			heard = "" // too short a word for our ears
 		}
 		if wrong := unlike(words(l.Text), words(heard)); wrong < least {
 			best, least = sp, wrong

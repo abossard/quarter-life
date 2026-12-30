@@ -24,6 +24,7 @@ var call: Plan.Call
 var over := false
 var cut := false               ## end as soon as it looks natural
 var _d: Director
+var _ordered := 0              ## lines of the call for which a voice is on its way
 var _taken := ""               ## the window whose person somebody else needs now
 
 func _init(director: Director, plan_call: Plan.Call) -> void:
@@ -200,12 +201,13 @@ func _notice() -> void:
 func _order(first: int) -> Array[Desk.Line]:
 	var out: Array[Desk.Line] = []
 	var heard := _heard_soon()
+	_ordered = call.lines.size()
 	for text in call.texts(first):
 		out.append(_d.voices.order(str(call.from.get("window", "")), text, "mail", _voice_of(call.from), heard))
 	return out
 
 func _talk(lines: Array[Desk.Line], style: String) -> void:
-	var said := call.lines.size()
+	var said := _ordered       # an answer can be there before the phone is picked up
 	for line in lines:
 		await _say(call.from, call.to, line, style)
 	# More may have come meanwhile, from either side. They stay on the line for it.

@@ -36,7 +36,7 @@ var _phone: Node3D
 var _phone_home := Transform3D.IDENTITY
 var _map_light: OmniLight3D
 var _scope_light: OmniLight3D
-var _red: Array[OmniLight3D] = []
+var _side: Array[OmniLight3D] = []
 var _title: Label3D
 var _title_at: Vector3
 var _title_wide := 0.0
@@ -56,7 +56,7 @@ func shell() -> Dictionary:
 		"ceiling_kind": "flat", "height": 4.5, "windows": 0, "sign": "none", "rule": "Loose lips drop packets."}
 
 func mood() -> Dictionary:
-	return {"ambient": Color("#4C2834"), "ambient_energy": 0.85, "fog": Color("#A05048"), "fog_density": 0.022, "fog_emission": Color("#120304"), "exposure": 1.25}
+	return {"ambient": Color("#46343C"), "ambient_energy": 0.95, "fog": Color("#94605A"), "fog_density": 0.022, "fog_emission": Color("#120304"), "exposure": 1.25}
 
 func idle_spots() -> Array:
 	return [
@@ -602,19 +602,21 @@ func _lights(b: Kit.Build, focal: AABB, strips: Array[AABB]) -> void:
 		for k in 2:
 			var strip := strips[0]
 			var p := Vector3(s * (_half - 1.0), focal.size.y - 0.62, strip.end.z - strip.size.z * (0.2 + 0.56 * k))
-			_red_lamp(b, p, focal.size.y)
-			var l := Kit.omni(self, p + Vector3(-s * 0.15, -0.35, 0), Color("#FF4630"), 5.0, 7.0, k == 0 and s < 0.0)
+			# Red across from red, a work light across from a work light: with four red ones nobody has a face.
+			var red := (k == 0) == (s < 0.0)
+			_side_lamp(b, p, focal.size.y, Color("#FF3018") if red else Color("#FFB060"))
+			var l := Kit.omni(self, p + Vector3(-s * 0.15, -0.35, 0), Color("#FF4630") if red else Color("#FFB878"), 5.0, 7.0, k == 0 and s < 0.0)
 			l.light_volumetric_fog_energy = 1.6
-			_red.append(l)
+			_side.append(l)
 	_air = Kit.light_box(b, self, Transform3D(Basis(Vector3.UP, PI), Vector3(0, 3.3, strips[0].end.z + 1.2)), 1.5, 0.34, "ON AIR", RED)
 	Kit.motes(self, AABB(Vector3(-_half + 1, 0.5, focal.position.z + 1), Vector3(_half * 2 - 2, 3.4, -focal.position.z - 2)), 120, Color(1.0, 0.45, 0.35, 0.35), 0.012, 0.05)
 
-func _red_lamp(b: Kit.Build, p: Vector3, ceiling: float) -> void:
+func _side_lamp(b: Kit.Build, p: Vector3, ceiling: float, color: Color) -> void:
 	b.rod(Kit.iron(), p + Vector3(0, 0.1, 0), Vector3(p.x, ceiling, p.z), 0.014, 8)
 	var t := Transform3D(Basis.IDENTITY, p)
 	b.lathe(Kit.iron(), t, PackedVector2Array([Vector2(0.2, 0.02), Vector2(0.21, 0.035), Vector2(0.1, 0.12), Vector2(0.04, 0.16), Vector2(0, 0.16)]), 20)
 	b.lathe(Kit.iron(), t, PackedVector2Array([Vector2(0.05, 0.11), Vector2(0.1, 0.10), Vector2(0.2, 0.02)]), 20)
-	b.ball(Mats.glow(Color("#FF3018"), 7.0), p + Vector3(0, 0.0, 0), 0.065, 14, 1.25)
+	b.ball(Mats.glow(color, 7.0), p, 0.065, 14, 1.25)
 	for k in 6:
 		var a := TAU * k / 6.0
 		var out := Vector3(cos(a), 0, sin(a))
@@ -641,12 +643,12 @@ func _process(delta: float) -> void:
 		_loops[i].rotation.y = p * 0.35 * (1.0 if i == 0 else -1.0) + 0.5
 	_map_light.light_energy = lerpf(1.4, 8.0, act) * (0.94 + 0.06 * sin(p * 11.0))
 	_scope_light.light_energy = lerpf(0.5, 1.6, act)
-	for i in _red.size():
+	for i in _side.size():
 		# One of the lamps has a bad contact.
 		var flaw := 0.5 if i == 1 and fposmod(_time * 0.37, 1.0) < 0.12 and fposmod(_time * 13.0, 1.0) < 0.5 else 1.0
 		# When everything talks at once, the lamps take turns.
 		var alarm := 1.0 + 0.55 * smoothstep(0.75, 0.95, act) * sin(_time * 7.0 + i * PI)
-		_red[i].light_energy = lerpf(3.6, 6.4, act) * flaw * alarm
+		_side[i].light_energy = lerpf(3.6, 6.4, act) * flaw * alarm
 	_air.modulate = RED * lerpf(0.25, 3.0, smoothstep(0.12, 0.3, act) * (0.8 + 0.2 * sin(p * 5.0)))
 
 

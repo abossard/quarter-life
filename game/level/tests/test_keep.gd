@@ -381,6 +381,23 @@ func test_the_largest_room_is_not_rebuilt_again_and_again() -> String:
 	await _drop(level)
 	return wrong
 
+## The ¼ in the well turns, and people stand all round it.
+func test_nobody_sees_the_numeral_as_mirror_writing() -> String:
+	var core: CoreShaft = (await _common()).core
+	var cam := Camera3D.new()
+	add_child(cam)
+	cam.make_current()
+	var out := ""
+	for from: Vector3 in [Vector3(0, 2, 12), Vector3(9, 8, 9), Vector3(-11, 1, 0), Vector3(3, 14, -8)]:
+		cam.global_position = core.global_position + from
+		for i in 24:
+			core._turn.rotation.y = TAU * i / 24.0 + 0.01
+			core._face_the_eye()
+			if core._numeral.global_basis.z.dot(cam.global_position - core._numeral.global_position) < 0.0:
+				out = "from %s it is seen from behind" % from
+	cam.free()
+	return out
+
 ## Who gives a room a name, a colour or another theme sees it from the corridor as well.
 func test_a_look_shows_outside() -> String:
 	var level: Level = await _alone(3)

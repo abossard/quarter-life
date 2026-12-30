@@ -68,7 +68,7 @@ jobs:
         scene: ${{ fromJSON(needs.ready.outputs.scenes) }}
     name: ${{ matrix.scene }}
     runs-on: ubuntu-latest
-    timeout-minutes: 150
+    timeout-minutes: 300
     env:
       SCENE: ${{ matrix.scene }}
     steps:

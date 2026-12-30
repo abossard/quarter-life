@@ -24,4 +24,4 @@ func _draw() -> void:
 	draw_rect(Rect2(at.x - 26, at.y - 40, 4, 112), Color(Palette.ORANGE, _shown))
 	Glass.text(self, Glass.wide(Glass.RAJ_BOLD, 3), at, Store.name_of(window).to_upper(), 34, Color(Glass.ORANGE, _shown))
 	Glass.text(self, Glass.wide(Glass.RAJ_BOLD, 1), at + Vector2(0, 42), Words.served(agent), 40, Color(1.0, 0.95, 0.87, _shown))
-	Glass.text(self, Glass.wide(Glass.RAJ, 1), at + Vector2(0, 74), Words.age(agent), 26, Color(Glass.DIM, _shown))
+	Glass.text(self, Glass.wide(Glass.RAJ, 1), at + Vector2(0, 78), Words.age(agent), 30, Color(1.0, 0.95, 0.87, _shown * 0.75))

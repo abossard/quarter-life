@@ -374,3 +374,23 @@ func test_leaves_without_the_handset() -> String:
 			bad = "is stuck at %s" % c.global_position
 		await _done([c] if gone else [c, ws])
 	return bad
+
+## The name above a head is whole, or it is not there.
+func test_no_name_is_cut_by_the_edge() -> String:
+	var c := _person("named")
+	await _run(0.2)
+	var cam := Camera3D.new()
+	add_child(cam)
+	cam.fov = 40.0
+	var bad := ""
+	var head := c.head_position()
+	cam.look_at_from_position(head + Vector3(0, 0, 3.0), head)
+	c.tag.fade(cam, 3.0)
+	if not c.tag.visible:
+		bad = "there is room for the name, and it is not shown"
+	cam.look_at_from_position(head + Vector3(0, 0, 1.5), head - Vector3(0, 0.3, 0))
+	c.tag.fade(cam, 1.5)
+	if bad == "" and c.tag.visible:
+		bad = "a name is shown above the edge of the picture"
+	await _done([c, cam])
+	return bad

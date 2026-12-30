@@ -33,7 +33,9 @@ def main():
         for t, s, _, _ in lines:
             for i in range(int(max(t - 0.1, 0) / STEP), min(int((t + s + 0.3) / STEP), len(level))):
                 spoken[i] = True
-        rest = mean([x for x, on in zip(level, spoken) if not on])
+        # The usual moment without words: a bell may be louder than anybody.
+        quiet = sorted(x for x, on in zip(level, spoken) if not on) or [0.0]
+        rest = quiet[len(quiet) // 2]
         print(f"{scene}: {len(level) * STEP:.1f} s, without words {db(rest):.0f} dB, loudest {db(max(level)):.0f} dB")
         for k, (t, s, who, text) in enumerate(lines):
             part = level[int(max(t, 0) / STEP):int((t + s) / STEP)]

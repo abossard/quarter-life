@@ -69,7 +69,7 @@ One agent changed. `{type, window, session, agent}` with the whole agent object,
 {"name":"builder","harness":"claude-code","harness_label":"Claude Code","state":"working","state_since":1798548844284,
  "message":"reading router.go","blocked_by":"","needs_you":false,"unread":0,"queued":0,"finished_unread":false,
  "subagents":[{"id":"a1","name":"explorer","state":"working"}],"model":"opus","context_percent":42,"now":"Bash go test ./...",
- "avatar":"medical_female_02","voice":217,"display_name":"Petra Falsepass","title":"Keeper of Flaky Tests","pronouns":"she/her",
+ "avatar":"medical_female_02","voice":217,"display_name":"Petra Greenlight","title":"Keeper of Flaky Tests","pronouns":"she/her",
  "since":1798530000000,"parent":"","held_by":""}
 ```
 
@@ -207,7 +207,7 @@ Made by `tools/web.sh DIR`. Only static files, no secrets: `index.html`, `page.c
 `pack.json` with the large files in parts. Each part is a gzip stream of `piece` bytes of the file, the last one of the rest:
 
 ```json
-{"version":"4128b32","piece":20971520,"args":["--fixture=res://dev/fixtures/show.json"],
+{"version":"4128b32","piece":20971520,"args":["--fixture=res://dev/fixtures/evening.json"],
  "files":[{"name":"index.wasm","type":"application/wasm","bytes":32012415,"parts":[{"path":"p/index.wasm.0.bin","bytes":9595792}]}]}
 ```
 
@@ -319,5 +319,8 @@ bridge has just looked itself, and `human_nonce` never is. Every other refusal i
 A film needs a tape that follows its scenes, so a fixture may also carry: `acts`, more timelines by name, which `Net.tape().cue("name")` plays from then on;
 `replies`, what comes of a sentence of the person: `{"exact sentence":{"text":"the answer","after":5.0,"message":"","now":"","screens":[{"t":0.8,"msg":{…}}]}}`;
 `voices`, a JSON file with more of `audio`; and `still:true`, which keeps the fixture from going on by itself after its end.
+What goes on after the end can be written, too: `talk`, `[[{"from":"window","to":"window","text":"…"}, …], …]`, talks that come one after another and again
+from the top, and `stuck`, the windows that may ask for an approval then. `answers`, `[{"words":["test"],"text":"…"}, …]`, is what anybody answers to a sentence
+with one of the words in it; no words fit every sentence.
 In a timeline `{"t":…,"window":"id","change":{…}}` changes some keys of an agent. A key of `audio` may be `"voice|text"`, for a line that several people say,
 and its value `{"file":"res://…wav","visemes":[…]}`, with the shapes of the mouth as in a speech frame. How films are made: [tools/film/README.md](../tools/film/README.md).

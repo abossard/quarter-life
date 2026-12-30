@@ -9,7 +9,7 @@ func rooms() -> Array:
 func set_stage() -> void:
 	use_eyes()
 	stand(in_room("s-infra", Vector3(-0.9, 0.05, -5.4)), in_room("s-infra", Vector3(1.5, 1.6, -12)))
-	await wait(3.0)
+	await wait(6.0)     # until the name of the room has left the visor
 
 func play() -> void:
 	tape.cue("approve")
@@ -21,8 +21,10 @@ func play() -> void:
 	await walk([by_desk(A, Vector3(1.0, 0, 2.5))], 0.4)
 	await until(func() -> bool: return hud.target.get("window", "") == A, 4.0)
 	await tap(KEY_Y)
+	look_at(person(A).head_position() - Vector3(0, 0.9, 0))      # so that he looks over the edge of what he asks
 	await wait(2.4)          # read it first
 	await tap(KEY_Y)
+	look_at(person(A).head_position() - Vector3(0, 0.2, 0))
 	tape.cue("shipped")
 	await speaks(A, 4.0)
 	await silence(0.2)

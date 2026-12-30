@@ -267,7 +267,7 @@ func TestNamesInOtherScripts(t *testing.T) {
 
 // A first name of two parts is one name: Min-seo may come while Min-jun is here.
 func TestFirstNamesOfTwoParts(t *testing.T) {
-	for _, n := range [][2]string{{"Min-jun Falsepass", "Min-seo Makefile"}, {"Jean-Luc Falsepass", "Jean-Marie Makefile"}, {"Seo-yeon Falsepass", "Seo Makefile"}} {
+	for _, n := range [][2]string{{"Min-jun Greenlight", "Min-seo Makefile"}, {"Jean-Luc Greenlight", "Jean-Marie Makefile"}, {"Seo-yeon Greenlight", "Seo Makefile"}} {
 		b := newBench(t, builtinConfig)
 		b.must("name", fmt.Sprintf(`{"person":"11111111","display_name":%q}`, n[0]))
 		b.must("name", fmt.Sprintf(`{"person":"22222222","display_name":%q}`, n[1]))

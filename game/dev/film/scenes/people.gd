@@ -43,6 +43,7 @@ func play() -> void:
 		var t := clampf((film.clock - began) / LAPSE, 0.0, 1.0)
 		film.hours = from + (exp(t * log(1.0 + WEEK)) - 1.0)      # the first hours count most
 		# The game looks at the clock now and then, and nobody ages before your eyes. Here they have to keep up with it.
+		person(OLD).age.read()
 		person(OLD).age.show(People.age_of(person(OLD).agent))
 		return t >= 1.0, LAPSE + 2.0)
 	poster()
@@ -51,9 +52,9 @@ func play() -> void:
 	await silence(0.5)
 	await until(func() -> bool: return _nods > 0.0 and film.clock > _nods + CharacterSleep.NOD_OFF - 2.2, 8.0)
 	layer.queue_free()
-	var desk_top := by_desk(TIRED, Vector3(0, 1.06, 0.15))
-	cut(by_desk(TIRED, Vector3(-1.5, 1.5, -1.0)), desk_top, 38.0, person(TIRED))
-	cam.glide(6.0, [by_desk(TIRED, Vector3(-1.2, 1.35, -0.85))], [desk_top, desk_top], 35.0, 0.0, 0.3)
+	var desk_top := by_desk(TIRED, Vector3(0, 1.1, 0.25))
+	cut(by_desk(TIRED, Vector3(-1.5, 1.5, -1.0)), desk_top, 34.0, person(TIRED))
+	cam.glide(6.0, [by_desk(TIRED, Vector3(-1.2, 1.35, -0.85))], [desk_top, desk_top], 29.0, 0.0, 0.3)
 	await until(func() -> bool: return person(TIRED).asleep, 5.0)
 	await wait(1.8)
 

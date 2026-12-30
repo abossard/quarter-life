@@ -3,7 +3,7 @@ extends "res://station/dev/stage.gd"
 ## one whose pane is held, a dev server, a shell.
 
 const Samples := preload("res://station/dev/samples.gd")
-const PEOPLE: Array[Array] = [["Ada Rebound", "working"], ["Petra Falsepass", "needs_input"], ["Otis Nullwell", "idle"], ["vite", ""], ["Ines Mergeby", "done"], ["Ravi Overflow", "errored"], ["Mae Backoff", "limit_reached"], ["me@keep: ~/src", ""]]
+const PEOPLE: Array[Array] = [["Ada Rebound", "working"], ["Petra Greenlight", "needs_input"], ["Otis Nullwell", "idle"], ["vite", ""], ["Ines Mergeby", "done"], ["Ravi Overflow", "errored"], ["Mae Backoff", "limit_reached"], ["me@keep: ~/src", ""]]
 
 func build() -> void:
 	room(8.6, 17.0)

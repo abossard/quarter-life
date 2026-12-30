@@ -138,10 +138,11 @@
   });
 
   const main = async () => {
-    const lack = missing();
-    if (lack) { $('doors').hidden = true; say(lack); return; }
-    try { pack = await (await fetch('pack.json', { cache: 'no-cache' })).json(); } catch { $('doors').hidden = true; say('The castle is not here: pack.json is missing.'); return; }
     live = await askBridge();
+    $('home').hidden = live;   // who runs it has it
+    const lack = missing();
+    if (lack) { $('doors').hidden = $('keys').hidden = true; say(lack); return; }
+    try { pack = await (await fetch('pack.json', { cache: 'no-cache' })).json(); } catch { $('doors').hidden = true; say('The castle is not here: pack.json is missing.'); return; }
     if (live && !await enterBridge()) {
       $('doors').hidden = true;
       say('This address was used already, or it is too old. Press Enter in the terminal where quarterlife runs, and open the new one.');

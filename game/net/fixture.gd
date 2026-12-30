@@ -37,6 +37,10 @@ var _net: Node
 var _timeline: Array = []
 var _audio := {}                     ## "voice|text" or "text" -> a file, or {file, visemes}
 var _acts := {}                      ## name -> a timeline of its own, for cue()
+var _talk: Array = []                ## what people say to each other when the file has ended: [[{from, to, text}, …], …]
+var _talk_next := 0
+var _stuck: Array = []               ## who may need a signature then; anybody when it is empty
+var _said_back: Array = []           ## [{words, text}]: what anybody answers to a sentence with one of the words
 var _replies := {}                   ## what the person says -> what comes of it, for a play with a script
 var _dictation: Array[String] = []   ## what the next recordings say
 var _missing := ""                   ## a file that lists the lines for which there was no recording
@@ -69,6 +73,9 @@ func open(path: String, rooms: Array = []) -> bool:
 	_audio = f.get("audio", {})
 	_acts = f.get("acts", {})
 	_replies = f.get("replies", {})
+	_talk = f.get("talk", [])
+	_stuck = f.get("stuck", [])
+	_said_back = f.get("answers", [])
 	var index := str(f.get("voices", ""))
 	if index != "" and FileAccess.file_exists(index):
 		_audio.merge(JSON.parse_string(FileAccess.get_file_as_string(index)), true)
@@ -103,8 +110,8 @@ func recording(voice: int, text: String) -> Dictionary:
 	if file == "":
 		return {}
 	var stream: AudioStream = null
-	if file.ends_with(".wav") and FileAccess.file_exists(file):
-		stream = AudioStreamWAV.load_from_file(file)   # as it was spoken; perhaps a minute ago, and not imported yet
+	if FileAccess.file_exists(file):                   # as it was spoken; perhaps a minute ago, and not imported yet
+		stream = AudioStreamOggVorbis.load_from_file(file) if file.ends_with(".ogg") else AudioStreamWAV.load_from_file(file)
 	elif ResourceLoader.exists(file):
 		stream = load(file)                            # an exported game has only this
 	if stream == null:
@@ -283,6 +290,9 @@ func _send_answer(window: String, req_id: String) -> void:
 func _reply(window: String, question: String, report: String) -> String:
 	var a := Store.agent(window)
 	var q := question.to_lower()
+	for one: Dictionary in _said_back:
+		if (one["words"] as Array).is_empty() or _has(q, one["words"]):
+			return one["text"]
 	if _has(q, ["hello", "hi ", "good evening", "good morning", "who are you"]):
 		return "Good evening. I am %s, %s. Nothing is on fire that I know of." % [Store.name_of(window), str(a.get("title", "at your service"))]
 	if _has(q, ["how is", "how are", "status", "progress", "what are you", "going"]):
@@ -544,25 +554,40 @@ func _live() -> void:
 	var people := Store.agents()
 	if people.is_empty():
 		return
+	if not _talk.is_empty() and _dice.randf() < 0.6:
+		_talk_on()
+		return
 	var one: Dictionary = people[_dice.randi() % people.size()]
 	var id: String = one["id"]
 	match str(one["agent"].get("state", "")):
 		"working":
-			if _dice.randf() < 0.5 and people.size() > 1:
+			if _dice.randf() < 0.5 and people.size() > 1 and _talk.is_empty():
 				var other: Dictionary = people[_dice.randi() % people.size()]
 				if other["id"] != id:
 					_write(one, other, SMALL_TALK[_dice.randi() % SMALL_TALK.size()])
 			elif _dice.randf() < 0.3 and Store.prompts.is_empty():
-				_get_stuck(id)
+				_get_stuck(id if _stuck.is_empty() else _stuck[_dice.randi() % _stuck.size()])
 			else:
 				_change(id, {"state": "done", "message": RESULTS[_dice.randi() % RESULTS.size()], "finished_unread": true, "now": ""})
 		"needs_input": pass
 		"done": _change(id, {"state": "idle"})
 		_: _change(id, {"state": "working", "message": JOBS[_dice.randi() % JOBS.size()]})
 
-func _write(from: Dictionary, to: Dictionary, text: String) -> void:
+## The next talk of the file, all in one call: the answers come while the phone still rings.
+func _talk_on() -> void:
+	var lines: Array = _talk[_talk_next % _talk.size()]
+	_talk_next += 1
+	var first := _mail_id + 1
+	for i in lines.size():
+		var from := Store.window(lines[i]["from"])
+		var to := Store.window(lines[i]["to"])
+		if from.get("agent") is Dictionary and to.get("agent") is Dictionary:
+			_in(1.6 * i, _write.bind(from, to, lines[i]["text"], first if i > 0 else 0))
+
+func _write(from: Dictionary, to: Dictionary, text: String, reply_to := 0) -> void:
 	_mail_id += 1
-	_send({"type": "mail", "id": _mail_id, "session": from["session"], "thread": _mail_id, "reply_to": 0, "kind": "message", "subject": "", "text": text, "at": Store.now_ms(),
+	_send({"type": "mail", "id": _mail_id, "session": from["session"], "thread": reply_to if reply_to > 0 else _mail_id, "reply_to": reply_to,
+		"kind": "reply" if reply_to > 0 else "message", "subject": "", "text": text, "at": Store.now_ms(),
 		"from": {"kind": "agent", "window": from["id"], "name": from["agent"]["name"]}, "to": {"kind": "agent", "window": to["id"], "name": to["agent"]["name"]}})
 
 func _get_stuck(id: String) -> void:

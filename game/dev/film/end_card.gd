@@ -24,7 +24,7 @@ func _draw() -> void:
 		return
 	var a := smoothstep(0.0, 0.9, _age)
 	var mid := size / 2.0
-	draw_rect(Rect2(Vector2.ZERO, size), Color(0.01, 0.012, 0.02, (0.30 if opening else 0.46) * a))
+	draw_rect(Rect2(Vector2.ZERO, size), Color(0.01, 0.012, 0.02, (0.34 if opening else 0.52) * a))
 	Glass.mark(self, Vector2(mid.x, mid.y - 178), 74.0, Color(Palette.ORANGE, a))
 	var name_font := Glass.wide(Glass.RAJ_BOLD, 12)
 	_line(name_font, "QUARTER-LIFE", mid.y + 6, 104, Color("#FFF1DE"), a)

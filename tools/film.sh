@@ -14,7 +14,7 @@ set -u
 SCENES="arrival hall call talk approve rooms restyle people desks end"
 if [ "${1:-}" = -l ]; then shift; for s in ${*:-$SCENES}; do case " $SCENES " in *" $s "*) echo "$s" ;; *) echo "There is no scene $s." >&2 ;; esac; done; exit; fi
 . "$(dirname "$0")/env.sh"
-size="${SIZE:-1280x720}"; fps="${FPS:-24}"; quality="${QUALITY:-high}"; scale="${SCALE:-1}"; fade=0.4
+size="${SIZE:-1280x720}"; fps="${FPS:-24}"; quality="${QUALITY:-high}"; scale="${SCALE:-1}"; fade=0.4; MOST=9900000
 mkdir -p "${OUT:-$ROOT/films}/raw" && out="$(cd "${OUT:-$ROOT/films}" && pwd)"
 voices="$ROOT/game/dev/film/voices/index.json"
 linux=; [ "$(uname -s)" = Linux ] && linux=1
@@ -82,7 +82,7 @@ shoot() {
   echo "$s: shooting"
   for try in $(seq 1 "${TRIES:-8}"); do
     run=(timeout -k 5 "${LIMIT:-14400}" "$GODOT" --path "${GAME:-$ROOT/game}" ${RENDERER:+--rendering-method "$RENDERER"} --write-movie "$raw" --fixed-fps "$fps" --resolution "$size" res://dev/film/film.tscn --
-      "--scene=$s" "--missing=$out/raw/missing.jsonl" --fixture=res://dev/fixtures/show.json "--size=$size" "--quality=$quality" "--scale=$scale" "--skip=$got" ${ARGS:-})
+      "--scene=$s" --patience=900 "--missing=$out/raw/missing.jsonl" --fixture=res://dev/fixtures/show.json "--size=$size" "--quality=$quality" "--scale=$scale" "--skip=$got" ${ARGS:-})
     [ -n "$linux" ] && [ -z "${DISPLAY:-}" ] && run=(xvfb-run -a -s "-screen 0 ${size}x24" "${run[@]}")
     own_home in_slot "${run[@]}" >"$log" 2>&1
     from=$(mark "$log" start); to=$(mark "$log" end)
@@ -129,24 +129,52 @@ loud() {
   echo "$f,aresample=48000"
 }
 
+size_of() { wc -c <"$1" | tr -d ' '; }
+
 finish() {   # $1: with all pictures and sounds, $2: the name of the film
-  ff -i "$1" -c:v libx264 -preset slow -crf "${CRF:-20}" -profile:v high -pix_fmt yuv420p -af "$(loud "$1")" -c:a aac -b:a 128k -movflags +faststart "$out/$2.mp4"
+  local sound; sound=$(loud "$1")
+  ff -i "$1" -c:v libx264 -preset slow -crf "${CRF:-25}" -profile:v high -pix_fmt yuv420p -af "$sound" -c:a aac -b:a 128k -movflags +faststart "$out/$2.mp4" || return 1
+  rm -f "$out/$2.small.mp4"
+  [ "$(size_of "$out/$2.mp4")" -gt "$MOST" ] || return 0
+  # GitHub shows a film in a page only up to 10 MB. So there is another one that uses these as well as it can, in two passes.
+  local long rate high=""; long=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$1")
+  rate=$(calc "int(($MOST * 0.98 * 8 / $long - 100000) / 1000)"); rate=${rate%.*}
+  [ "$rate" -ge 900 ] || high="scale=-2:540:flags=lanczos,"
+  local as=(-vf "fps=$fps,${high}format=yuv420p" -c:v libx264 -preset slow -b:v "${rate}k" -profile:v high -passlogfile "$out/raw/$2.pass")
+  ff -i "$1" "${as[@]}" -pass 1 -an -f mp4 /dev/null && ff -i "$1" "${as[@]}" -pass 2 -af "$sound" -c:a aac -b:a 96k -movflags +faststart "$out/$2.small.mp4"
+  rm -f "$out/raw/$2.pass"*
 }
 
 pictures() {   # $1: name, $2: second of the poster, $3: second where the animation begins, $4: how long it is
   [ -n "$webp" ] || return 0
   ff -ss "$2" -i "$out/raw/$1.mkv" -frames:v 1 -c:v libwebp -q:v 82 "$out/$1.webp"
-  local q w
-  for try in "640 62" "640 45" "560 45" "480 45" "480 30" "480 18"; do
-    w=${try% *}; q=${try#* }
-    ff -ss "$3" -t "$4" -i "$out/raw/$1.mkv" -an -vf "fps=12,scale=$w:-2:flags=lanczos" -c:v libwebp_anim -loop 0 -q:v "$q" -compression_level 5 "$out/$1.loop.webp"
-    [ "$(wc -c <"$out/$1.loop.webp")" -le 2500000 ] && break
+  loop_of "$1" -ss "$3" -t "$4" -i "$out/raw/$1.mkv"
+}
+
+# A short silent animation. $1: name, then what ffmpeg reads. When it is too large it gets smaller, but never worse: below this
+# quality the format leaves parts of the old picture in dark places. The noise of the picture goes for the same reason.
+loop_of() {
+  local name="$1" w; shift
+  for w in 640 600 560 520 480 440 400; do
+    ff "$@" -an -vf "fps=10,scale=$w:-2:flags=lanczos,hqdn3d=1.5:1.5:4:4" -c:v libwebp_anim -loop 0 -quality 80 -compression_level 4 "$out/$name.loop.webp"
+    [ "$(size_of "$out/$name.loop.webp")" -le 2900000 ] && break
   done
+}
+
+# The animation of the showcase: a second out of every scene.
+teaser() {
+  local inputs=() v="" n=0 s
+  for s in $SCENES; do
+    [ -f "$out/raw/$s.mkv" ] || continue
+    inputs+=(-ss "$(calc "$(value "$s" poster) - 0.3")" -t 1.1 -i "$out/raw/$s.mkv"); v="$v[$n:v]"; n=$((n + 1))
+  done
+  ff "${inputs[@]}" -filter_complex "${v}concat=n=$n:v=1:a=0" -c:v libx264 -preset veryfast -crf 12 "$out/raw/teaser.mkv" && loop_of showcase -i "$out/raw/teaser.mkv"
+  rm -f "$out/raw/teaser.mkv"
 }
 
 cut_scene() {
   finish "$out/raw/$1.mkv" "$1" && pictures "$1" "$(value "$1" poster)" "$(value "$1" loop)" "${LOOP:-5}"
-  echo "$1: $(value "$1" seconds) s, $(wc -c <"$out/$1.mp4" | tr -d ' ') bytes"
+  echo "$1: $(value "$1" seconds) s, $(size_of "$out/$1.mp4") bytes"
 }
 
 # One film of all scenes that there are, in the order of the story.
@@ -167,8 +195,15 @@ join_all() {
   [ $n -gt 1 ] || return 0
   ff "${inputs[@]}" -filter_complex "${graph%;}" -map "[$v]" -map "[$a]" -c:v libx264 -preset veryfast -crf 12 -c:a pcm_s16le "$out/raw/showcase.mkv" || return 1
   finish "$out/raw/showcase.mkv" showcase
+  [ -z "$webp" ] || { ff -ss "$(calc "$at - 1.5")" -i "$out/raw/showcase.mkv" -frames:v 1 -c:v libwebp -q:v 82 "$out/showcase.webp"; teaser; }
   rm -f "$out/raw/showcase.mkv"
-  echo "showcase: $at s, $(wc -c <"$out/showcase.mp4" | tr -d ' ') bytes"
+  echo "showcase: $at s, $(size_of "$out/showcase.mp4") bytes, small $(size_of "$out/showcase.small.mp4" 2>/dev/null)"
+}
+
+# The evening of the demo is no scene. Its lines stand in the script that writes it.
+speak_evening() {
+  rm -f "$out/raw/evening.jsonl"
+  python3 "$ROOT/tools/film/make_show.py" --lines "$out/raw/evening.jsonl" && (cd "$ROOT" && go run ./tools/film/voices -check "$out/raw/evening.jsonl") && echo "Every line has its voice."
 }
 
 # Plays the scenes without pictures. A line without a recording goes to a file, and then somebody speaks it. A spoken line has
@@ -181,7 +216,7 @@ speak_all() {
       own_home timeout 300 "$GODOT" --headless --path "$ROOT/game" --fixed-fps "$fps" res://dev/film/film.tscn -- "--scene=$s" --fixture=res://dev/fixtures/show.json --quality=low "--missing=$list" >"$out/raw/$s.voices.log" 2>&1
       grep -E "SCRIPT ERROR|^FILM .*vain" "$out/raw/$s.voices.log" >&2
     done
-    [ -f "$list" ] || { echo "Every line has its voice."; return 0; }
+    [ -f "$list" ] || { speak_evening; return; }
     (cd "$ROOT" && go run ./tools/film/voices -check "$list") || return 1
   done
   echo "After $round rounds there are still lines without a voice: $list" >&2

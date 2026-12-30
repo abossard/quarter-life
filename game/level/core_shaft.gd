@@ -11,6 +11,7 @@ const MAX_PULSES := 48
 var storeys := 0
 
 var _turn := Node3D.new()      ## the numeral and its ring
+var _numeral: Node3D
 var _gimbal := Node3D.new()
 var _beam := MeshInstance3D.new()
 var _thread := MeshInstance3D.new()
@@ -138,6 +139,9 @@ func _sculpture() -> void:
 	_face = LevelMats.neon(Palette.ORANGE, 2.6)
 	var k := MeshKit.new()
 	KeepSigns.quarter(k, LevelMats.iron(true), 3.5, 0.6, _face)
+	_numeral = k.instance("Numeral")
+	_turn.add_child(_numeral)
+	k = MeshKit.new()
 	# The ring: iron outside, a bright groove, brass studs.
 	k.push(Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3.ZERO))
 	k.lathe(LevelMats.brass(true), PackedVector2Array([Vector2(2.38, -0.2), Vector2(2.56, -0.2), Vector2(2.6, -0.12), Vector2(2.6, 0.12), Vector2(2.56, 0.2), Vector2(2.38, 0.2), Vector2(2.34, 0.12), Vector2(2.34, -0.12), Vector2(2.38, -0.2)]), 72)
@@ -153,7 +157,7 @@ func _sculpture() -> void:
 	for a: float in [0.7, 2.44, 3.84, 5.58]:
 		var d := Vector3(cos(a), sin(a), 0)
 		k.tube(LevelMats.steel(true), PackedVector3Array([d * 1.55, d * 2.36]), 0.035, 6)
-	_turn.add_child(k.instance("Quarter"))
+	_turn.add_child(k.instance("NumeralRing"))
 	add_child(_gimbal)
 	_gimbal.position.y = 5.0
 	var g := MeshKit.new()
@@ -431,9 +435,16 @@ func light_storeys(near: int) -> void:
 		_ring_lights[i].visible = absi(i - near) <= 1
 	_heart.visible = near <= 2
 
+## Nobody sees the numeral from behind, as mirror writing. It turns round in its ring while it stands edge on, where both sides look alike.
+func _face_the_eye() -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam:
+		_numeral.rotation.y = 0.0 if _turn.global_basis.z.dot(cam.global_position - _turn.global_position) >= 0.0 else PI
+
 func _process(delta: float) -> void:
 	_clock += delta
 	_turn.rotation.y += delta * 0.32
+	_face_the_eye()
 	_gimbal.rotation = Vector3(sin(_clock * 0.31) * 0.35, _clock * -0.21, cos(_clock * 0.23) * 0.3)
 	_fan.rotation.y -= delta * 1.15
 	for i in range(1, _rings.size()):

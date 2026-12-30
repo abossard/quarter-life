@@ -186,15 +186,22 @@ type player struct {
 	c *websocket.Conn
 }
 
+// play lets a game in and waits until the hub has heard its hello. Until then the token that it used still counts.
 func (r *rig) play(t *testing.T) player {
 	t.Helper()
-	c, _, err := r.dial(r.hub.Token(), nil)
+	used := r.hub.Token()
+	c, _, err := r.dial(used, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = c.CloseNow() })
 	p := player{t, c}
 	p.send(greeting)
+	for deadline := time.Now().Add(10 * time.Second); r.hub.Token() == used; time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the hub does not hear the hello")
+		}
+	}
 	return p
 }
 

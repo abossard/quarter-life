@@ -33,7 +33,7 @@ const (
 	template     = "web_nothreads_release.zip"
 	templateSum  = "db4f4b1b66353f7e33e0f190dc2e608e50970a1995e8ad9628e8d2852e57105a"
 	partSize     = 20 << 20 // of the packed stream
-	budget       = 200 << 20
+	budget       = 204 << 20
 	exportPreset = `[preset.0]
 name="Web"
 platform="Web"
@@ -85,7 +85,7 @@ func run(ctx context.Context) error {
 	root := flag.String("root", ".", "the checkout")
 	godot := flag.String("godot", "", "Godot 4.8; without it the one that quarterlife uses, which is fetched when there is none")
 	version := flag.String("version", "dev", "what the pack is called")
-	fixture := flag.String("fixture", "res://dev/fixtures/keep.json", "the evening that the demo plays")
+	fixture := flag.String("fixture", "res://dev/fixtures/evening.json", "the evening that the demo plays")
 	programs := flag.String("programs", "", "the programs of the graphics card that tools/web/visit.js wrote down, if there are any")
 	flag.Parse()
 	out := flag.Arg(0)

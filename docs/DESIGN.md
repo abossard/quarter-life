@@ -87,7 +87,7 @@ focal piece, floor, light palette and props.
 | `alchemy_lab` | glass columns with glowing liquid and floating shapes, chemistry benches | acid green, warm lamps |
 | `reactor_crypt` | caged core that pulses with the session's activity, pipes, grates | cyan core, sodium orange |
 | `archive` | two-storey bookcases, ladder, grandfather clock, green reading lamps | amber, deep brown |
-| `signals_room` | wall of radios, teleprinters, a world map with blinking links, payphone | red darkroom, CRT blue |
+| `signals_room` | wall of radios, teleprinters, a world map with blinking links, payphone | red darkroom with work lights, CRT blue |
 | `foundry` | crane, forge, machine tools, sparks | ember orange, cold steel |
 | `observatory` | brass orrery or telescope under a star dome | midnight blue, brass |
 | `glasshouse` | overgrown greenhouse under grow lights, planters, mist | magenta grow light, moon |

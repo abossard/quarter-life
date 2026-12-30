@@ -26,7 +26,7 @@ signal prompt_status(req_id: String, window_id: String, status: String, detail: 
 signal answer_ready(window_id: String, answer: Dictionary)
 signal transcript_ready(req_id: String, text: String, error: String)
 signal request_done(req_id: String, ok: bool, error: Dictionary, data: Dictionary)
-## speech: {req_id, window, purpose, text, spoken, duration, visemes: Array, stream: AudioStreamWAV}
+## speech: {req_id, window, purpose, text, spoken, duration, visemes: Array, stream: AudioStream}
 signal speech_ready(speech: Dictionary)
 signal speech_failed(req_id: String)
 

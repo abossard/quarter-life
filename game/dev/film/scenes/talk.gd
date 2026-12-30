@@ -10,7 +10,7 @@ func rooms() -> Array:
 func set_stage() -> void:
 	use_eyes()
 	stand(in_room("s-times", Vector3(1.9, 0.05, -1.5)), in_room("s-times", Vector3(-0.5, 1.7, -12)))
-	await wait(3.0)
+	await wait(6.0)     # until the name of the room has left the visor
 
 func play() -> void:
 	await wait(0.7)

@@ -63,8 +63,8 @@ func _set_up_game() -> void:
 	Settings.text_scale = 1.0
 	Settings.volume_master = 0.9
 	Settings.volume_voice = 1.0
-	Settings.volume_music = 0.35
-	Settings.volume_ambience = 0.7
+	Settings.volume_music = 0.25
+	Settings.volume_ambience = 0.45
 	Settings.fov = 74.0
 	Settings.welcomed = true        # the manager has said hello, and need not ask whom to hire
 	Settings.consent_asked = true
@@ -99,10 +99,12 @@ func _process(delta: float) -> void:
 	Store.film_ms = NOW + clock * 1000.0 + hours * 3600000.0
 
 func _shoot() -> void:
-	while not main.playing:
-		await get_tree().process_frame
 	var wide := get_viewport()
-	# Not by switching the rendering off as a whole: then what is loaded never reaches the graphics memory, and all waits for ever.
+	# The game shows itself before its time, and that would be hundreds of pictures for nobody. Not by switching the rendering off
+	# as a whole: then what is loaded never reaches the graphics memory, and all waits for ever.
+	while not main.playing:
+		wide.disable_3d = true
+		await get_tree().process_frame
 	wide.disable_3d = true
 	if Net.user_arg("scale") != "":
 		wide.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR

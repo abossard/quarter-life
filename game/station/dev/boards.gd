@@ -24,7 +24,7 @@ func _world(count: int, moved := {}) -> void:
 	for i in 4:
 		var id := "s-%d" % i
 		var windows := []
-		var names: Array[String] = ["Ada Rebound", "Petra Falsepass", "Otis Nullwell", "Ines Mergeby"]
+		var names: Array[String] = ["Ada Rebound", "Petra Greenlight", "Otis Nullwell", "Ines Mergeby"]
 		for k in 2:
 			var w := Samples.window("%s-w%d" % [id, k], "agent", ["working", "needs_input", "done", "errored"][i])
 			w["session"] = id

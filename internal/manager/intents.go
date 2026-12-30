@@ -813,7 +813,7 @@ func (m *Manager) readRename(w phrase, loose bool) (r renaming, ok bool) {
 	last := rest.len()
 	if bare {
 		if _, _, err := m.seek(rest.String(), false); err == nil {
-			return r, false // "Call Petra Falsepass" is about talking to her.
+			return r, false // "Call Petra Greenlight" is about talking to her.
 		}
 		last--
 	}

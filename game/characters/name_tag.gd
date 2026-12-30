@@ -66,11 +66,15 @@ func fade(cam: Camera3D, far: float) -> void:
 		a = (1.0 - smoothstep(FULL, GONE, far)) * smoothstep(FACE_TO_FACE * 0.75, FACE_TO_FACE, far)
 	if _c.state in ["needs_input", "errored"] and cam:
 		a = maxf(a, 1.0 - smoothstep(12.0, 18.0, far))   # these are meant to be seen across the room
+	if a > 0.01:
+		global_position = _c.head_position() + Vector3(0, 0.36, 0)
+		scale = Vector3.ONE * clampf(far / 5.0, 0.42, 2.2)
+		# A name that the upper edge of the picture would cut in two goes away before.
+		var top := cam.to_local(global_position + Vector3(0, 0.23 * scale.y, 0))
+		a *= smoothstep(0.0, 0.05, 1.0 - top.y / maxf(-top.z * tan(deg_to_rad(cam.fov) * 0.5), 0.01))
 	visible = a > 0.01
 	if not visible:
 		return
-	global_position = _c.head_position() + Vector3(0, 0.36, 0)
-	scale = Vector3.ONE * clampf(far / 5.0, 0.42, 2.2)
 	if absf(a - _alpha) > 0.01:
 		_alpha = a
 		_name.modulate.a = a
