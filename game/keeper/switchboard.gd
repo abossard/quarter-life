@@ -130,7 +130,7 @@ static func spot(i: int, count: int) -> Rect2:
 func refresh() -> void:
 	var shape := []
 	for s in _sessions():
-		shape.append([s["id"], str(s.get("label", s.get("name", ""))), (s.get("windows", []) as Array).map(func(w: Dictionary) -> String: return str(w.get("id", "")))])
+		shape.append([s["id"], Looks.name_of(s), (s.get("windows", []) as Array).map(func(w: Dictionary) -> String: return str(w.get("id", "")))])
 	if shape != _shape:
 		_shape = shape
 		_lay_fields()

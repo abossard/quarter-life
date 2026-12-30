@@ -15,7 +15,7 @@ func _ready() -> void:
 func add(mail: Dictionary) -> void:
 	var from: Dictionary = mail.get("from", {})
 	var to: Variant = mail.get("to")
-	var color := Palette.accent_of(Store.session(mail.get("session", "")))
+	var color := Looks.accent_of(Store.session(mail.get("session", "")))
 	_calls.push_front({"from": _party(from), "to": _party(to) if to is Dictionary else ["EVERYONE", ""], "text": str(mail.get("text", "")), "color": color, "age": 0.0, "kind": mail.get("kind", "message")})
 	if _calls.size() > KEEP:
 		_calls.resize(KEEP)

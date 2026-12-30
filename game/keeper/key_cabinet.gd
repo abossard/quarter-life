@@ -57,7 +57,7 @@ static func _hook(j: int, y: float) -> Vector3:
 
 func refresh() -> void:
 	var list := KeepRoll.sessions().slice(0, COLS * 4)
-	var says := list.map(func(s: Dictionary) -> Array: return [s["id"], KeepRoll.label_of(s)])
+	var says := list.map(func(s: Dictionary) -> Array: return [s["id"], KeepRoll.label_of(s), Looks.accent_of(s)])
 	if says == _said:
 		return
 	_said = says
@@ -95,7 +95,7 @@ func _key(session: Dictionary, i: int) -> Node3D:
 		k.box(metal, Vector3(0.012, -0.112 + t * 0.013, 0), Vector3(0.020 - 0.004 * (t % 2), 0.007, 0.005), 0.001)
 	k.pop()
 	# The tag: enamel in the colour of the session, with its name.
-	var c := Palette.accent_of(session)
+	var c := Looks.accent_of(session)
 	k.box(Mats.plain(c.darkened(0.25), 0.3), Vector3(0, -0.170, 0.006), Vector3(0.150, 0.046, 0.005), 0.002)
 	k.tube(metal, PackedVector3Array([Vector3(0.0, -0.028, 0.002), Vector3(0.003, -0.10, 0.009), Vector3(0.0, -0.148, 0.006)]), 0.0011, 5, 0.0)
 	var n := k.instance("Key")

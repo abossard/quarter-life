@@ -69,7 +69,7 @@ func build(plan: FloorPlan = null) -> void:
 	await Breath.take()
 	_collide()
 	refresh()
-	for s: Signal in [Bus.world_changed, Bus.agent_changed, Bus.session_added, Bus.session_removed, Bus.session_changed, Bus.window_added, Bus.window_removed, Bus.window_changed]:
+	for s: Signal in [Bus.world_changed, Bus.agent_changed, Bus.session_added, Bus.session_removed, Bus.session_changed, Bus.window_added, Bus.window_removed, Bus.window_changed, Bus.look_changed]:
 		s.connect(_note_change.unbind(_arguments(s)))
 	Bus.manager_changed.connect(func(_m: Dictionary) -> void: _write_plate())
 	Bus.room_entered.connect(key_cabinet.swing)
@@ -450,6 +450,7 @@ func _collide() -> void:
 	add_child(body)
 	for s: Array in _solids:
 		KeepParts.collide_box(body, s[0], s[1], Basis(Vector3.UP, s[2]))
+	Contact.spread(self, _solids)
 
 ## What stands in the way, in the world, for the navigation of the ground floor: [centre, size, basis].
 func obstacles() -> Array:

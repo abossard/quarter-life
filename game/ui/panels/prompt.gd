@@ -489,7 +489,7 @@ func _set_state(s: String, wait := GUARD) -> void:
 	if s == "armed":
 		_title.text = "ARE YOU SURE?"
 	_title.add_theme_color_override("font_color", Glass.RED if s == "armed" else Glass.ORANGE)
-	var place: String = Store.session(Store.window(window).get("session", "")).get("label", "")
+	var place: String = Words.room(Store.session(Store.window(window).get("session", "")))
 	var since := Glass.ago(float(agent.get("state_since", 0)))
 	_sub.text = "  ·  ".join(PackedStringArray(([Words.real_name(window)] if _short() and Words.real_name(window) != "" else []) + [str(agent.get("harness_label", "")), place] + ([since + " waiting"] if since != "" else [])))
 	var before := _lines.text

@@ -119,6 +119,24 @@ func test_every_place_is_seen_once_while_loading() -> String:
 			return "progress goes back: %s" % [stages]
 	return "" if stages.size() > 10 and stages[-1] == 1.0 else "progress was %s" % [stages]
 
+## A weak machine draws slowly anyway, and a slow shader compiler makes every new thing dear. Neither may make the other look guilty.
+func test_new_things_come_as_fast_as_the_machine_can() -> String:
+	for c: Array in [[650.0, 1.0, 0.5, 40, 3000.0], [16.0, 30.0, 0.0, 600, 420.0], [16.0, 0.2, 0.0, 14, 200.0], [200.0, 20.0, 0.3, 400, 1000.0]]:   # ms of a picture, of a new thing, of each that is there; pictures and ms at most
+		var pacer := Pacer.new()
+		var shown := 0
+		var fresh := 0
+		var pictures := 0
+		var longest := 0.0
+		while shown + fresh < 1000 and pictures < 5000:
+			var took: float = c[0] + fresh * c[1] + shown * c[2]
+			longest = maxf(longest, took)
+			shown += fresh
+			fresh = mini(pacer.next(took), 1000 - shown)
+			pictures += 1
+		if pictures > c[3] or longest > c[4]:
+			return "%s: %d pictures, the longest took %d ms" % [c, pictures, longest]
+	return ""
+
 func test_who_loads_slowly_sees_the_rooms_later() -> String:
 	var level: Level = await _alone(3)
 	await level.warm_up(0.0)
@@ -164,7 +182,7 @@ func test_every_session_has_a_room() -> String:
 			wrong = "%d rooms for %d sessions" % [level.rooms().size(), c[0]]
 		elif level.floors.size() < c[2]:
 			wrong = "%d floors for %d sessions" % [level.floors.size(), c[0]]
-		elif stages[-1] != (0.6 if Moods.plain() else 1.0) or stages.size() < 8:
+		elif stages[-1] != Level.PART_BUILT or stages.size() < 8:
 			wrong = "progress was %s" % [stages]
 		for i in range(1, stages.size()):
 			if stages[i] < stages[i - 1]:

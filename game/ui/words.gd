@@ -23,6 +23,14 @@ static func both_names(window: String) -> String:
 	var real := real_name(window)
 	return Store.name_of(window) + (" (%s)" % real if real != "" else "")
 
+## What the room is called, and its name in TUIOS when it is another: "The Tannery (payments)".
+static func room(session: Dictionary) -> String:
+	if session.is_empty():
+		return ""
+	var given := Looks.name_of(session)
+	var real := Looks.real_name_of(session)
+	return given if given.to_lower() == real.to_lower() else "%s (%s)" % [given, real]
+
 ## "in their late forties", or "" when nobody ages here.
 static func age(agent: Dictionary) -> String:
 	if not Settings.aging or float(agent.get("since", 0)) <= 0.0:

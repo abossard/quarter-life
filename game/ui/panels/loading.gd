@@ -297,7 +297,7 @@ func _plan_room(slot: Array, s: Dictionary) -> void:
 	var door: Vector3 = slot[0]
 	var out: Vector3 = slot[1]
 	var side := Vector3(out.z, 0, -out.x)
-	var accent := Palette.accent_of(s)
+	var accent := Looks.accent_of(s)
 	var up := Vector3.UP * WALL
 	var a := door - side * ROOM_HALF
 	var b := door + side * ROOM_HALF
@@ -327,7 +327,7 @@ func _label(slot: Array, s: Dictionary, from: Vector3, accent: Color) -> void:
 	var end := knee + Vector2(dir * 22.0, 0)
 	_add("line", PackedVector2Array([start, knee, end]), accent, 1.4, -1.0, {"note": true})
 	var at := end + Vector2(dir * 7.0, 2.0)
-	_say(at, Glass.fit(Glass.RAJ_BOLD, str(s.get("label", s.get("name", ""))).to_upper(), 23, 190), 23, accent.lerp(Color.WHITE, 0.35), Glass.RAJ_BOLD, left)
+	_say(at, Glass.fit(Glass.RAJ_BOLD, Looks.name_of(s).to_upper(), 23, 190), 23, accent.lerp(Color.WHITE, 0.35), Glass.RAJ_BOLD, left)
 	var names := PackedStringArray()
 	for w: Dictionary in s.get("windows", []):
 		if w.get("agent") is Dictionary:

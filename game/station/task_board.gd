@@ -69,8 +69,11 @@ func _init() -> void:
 		var mm: MultiMesh = pair[0]
 		mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_custom_data = true
+		mm.use_colors = true        # OpenGL multiplies the colours of the mesh with them, and without any they are black
 		mm.mesh = pair[1]
 		mm.instance_count = MOST * 2
+		for i in MOST * 2:
+			mm.set_instance_color(i, Color.WHITE)
 		mm.visible_instance_count = 0
 		var mi := MultiMeshInstance3D.new()
 		mi.multimesh = mm

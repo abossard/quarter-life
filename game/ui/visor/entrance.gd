@@ -15,7 +15,7 @@ func _ready() -> void:
 	Bus.room_entered.connect(func(id: String) -> void:
 		var s := Store.session(id)
 		if not s.is_empty() and _is_news(id):
-			show_title(str(s.get("label", s.get("name", ""))), _staff_line(s), Palette.accent_of(s)))
+			show_title(Looks.name_of(s), _staff_line(s), Looks.accent_of(s)))
 	Bus.floor_changed.connect(func(index: int, title: String) -> void:
 		if _is_news("floor%d" % index):
 			show_title(title if title != "" else "Floor %d" % index, "THE MULTIPLEX", Glass.ORANGE))

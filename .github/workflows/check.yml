@@ -97,7 +97,7 @@ jobs:
           cat shots/demo.log | tail -40
           cp -R ~/.cache/quarterlife/logs shots/ 2>/dev/null || true
       - name: The tour with Metal
-        run: SIZE=1920x1080 LIMIT=900 tools/shot.sh res://boot/main.tscn shots/metal --shots=tour --fixture=res://dev/fixtures/keep.json 2>&1 | tee shots/metal.log | tail -60
+        run: SIZE=1920x1080 LIMIT=900 tools/shot.sh res://boot/main.tscn shots/metal --shots=tour --warm=1 --fixture=res://dev/fixtures/keep.json 2>&1 | tee shots/metal.log | tail -60
       - name: The tour as in a browser
         if: always()
         run: RENDERER=gl_compatibility SIZE=1920x1080 LIMIT=900 tools/shot.sh res://boot/main.tscn shots/plain --shots=tour --fixture=res://dev/fixtures/keep.json 2>&1 | tee shots/plain.log | tail -60

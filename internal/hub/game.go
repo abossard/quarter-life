@@ -219,6 +219,7 @@ func (g *game) read(ctx context.Context) {
 	reading, leave := context.WithCancel(context.WithoutCancel(ctx))
 	defer leave()
 	defer context.AfterFunc(ctx, func() { time.AfterFunc(goodbye, leave) })()
+	greeted := false
 	for {
 		kind, b, err := g.conn.Read(reading)
 		if err != nil {
@@ -227,9 +228,10 @@ func (g *game) read(ctx context.Context) {
 		if ctx.Err() != nil {
 			continue // They were sent away, or the bridge ends. What they still ask for does not happen.
 		}
-		g.hub.spend()
 		if kind == websocket.MessageBinary {
-			g.hear(b)
+			if greeted {
+				g.hear(b)
+			}
 			continue
 		}
 		var r request
@@ -238,7 +240,12 @@ func (g *game) read(ctx context.Context) {
 			return
 		}
 		r.frame = b
-		g.handle(ctx, r)
+		if r.Type == "hello" {
+			g.hub.spend()
+			greeted = true
+		} else if greeted { // Whoever acts uses up their token. Else nobody would notice that two have the same one.
+			g.handle(ctx, r)
+		}
 	}
 }
 

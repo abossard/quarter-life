@@ -188,8 +188,6 @@ func _run_socket(delta: float) -> void:
 	_socket.poll()
 	match _socket.get_ready_state():
 		WebSocketPeer.STATE_OPEN:
-			if not online:
-				_greet()
 			var until := Time.get_ticks_usec() + FRAME_BUDGET
 			while _socket and _socket.get_available_packet_count() > 0:
 				var packet := _socket.get_packet()
@@ -206,6 +204,8 @@ func _run_socket(delta: float) -> void:
 		WebSocketPeer.STATE_CLOSED:
 			_lost()
 
+## The answer to the bridge's hello, and never before it: it ends the token that opened this line, and only that hello
+## tells which one opens the next.
 func _greet() -> void:
 	online = true
 	_retry = 0
@@ -239,6 +239,8 @@ func receive(msg: Dictionary) -> void:
 			if _text(msg, "token") != "":
 				_token = _text(msg, "token")
 			msg.erase("token")
+			if mode == "bridge":
+				_greet()
 			Store.hello = msg
 			if msg.has("now"):
 				Store.clock_offset = float(msg["now"]) - Time.get_unix_time_from_system() * 1000.0

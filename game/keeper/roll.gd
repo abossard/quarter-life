@@ -20,8 +20,7 @@ static func people() -> Array[String]:
 	return out
 
 static func label_of(session: Dictionary) -> String:
-	var l := str(session.get("label", ""))
-	return KeepSigns.clean(l if l != "" else str(session.get("name", "")))
+	return KeepSigns.clean(Looks.name_of(session))
 
 ## What goes on in a room, the most urgent first: needs_input, errored, working, done, idle, "" for nobody.
 static func state_of(session: Dictionary) -> String:

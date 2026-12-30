@@ -12,6 +12,7 @@ try() {
 }
 memory_pressure 2>/dev/null | tail -1
 try hall 1920x1080 --only=hall
+try hall-warm 1920x1080 --only=hall --warm=1
 try hall-low 1920x1080 --only=hall --quality=0
 try hall-small 960x540 --only=hall
 try no-hall 1920x1080 --only=bridge,room_castle-api,desk_w-builder,room_docs

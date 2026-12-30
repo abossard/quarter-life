@@ -412,6 +412,7 @@ func TestDemo(t *testing.T) {
 	if h := v.until("hello", func(m message) bool { return m.Type == "hello" }); !h.Tuios.Connected || !h.Tuios.Human || !h.Demo || time.Since(time.UnixMilli(h.Now)).Abs() > time.Minute {
 		t.Fatalf("hello %+v", h)
 	}
+	v.send(map[string]any{"type": "hello", "v": 1, "client": "test"})
 	w := v.until("the whole crew", func(m message) bool {
 		agents := 0
 		for _, s := range m.Sessions {

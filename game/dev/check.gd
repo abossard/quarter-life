@@ -1,6 +1,6 @@
 extends SceneTree
 ## Loads every script and scene, then runs every res://**/tests/test_*.gd: a RefCounted or Node with test_* methods
-## that return "" when good, or what is wrong. Methods may be coroutines.
+## that return "" when good, or what is wrong. Methods may be coroutines. A script error while a test runs is a fault too.
 ## After --: --only=ui,level runs the tests of these folders alone and loads nothing else, --only=none only loads.
 ## --plain=1 tests what is built for the renderer of browsers.
 ## --test=sleep runs only tests with "sleep" in the name of the file or the method.
@@ -11,6 +11,8 @@ func _initialize() -> void:
 func _go() -> void:
 	var bad := 0
 	var count := 0
+	var faults := (load("res://dev/script_faults.gd") as GDScript).new() as Logger
+	OS.add_logger(faults)
 	var only := PackedStringArray()
 	var part := ""
 	for a in OS.get_cmdline_user_args():
@@ -34,7 +36,12 @@ func _go() -> void:
 	var ran := 0
 	for f in _files("res://"):
 		if "/tests/test_" in f and f.ends_with(".gd") and (only.is_empty() or f.get_slice("/", 2) in only):
-			var t: Object = (load(f) as GDScript).new()
+			var script := load(f) as GDScript
+			if script == null or not script.can_instantiate():
+				bad += 1
+				printerr("FAIL ", f, ": it does not load")
+				continue
+			var t: Object = script.new()
 			if t is Node:
 				root.add_child(t)
 			for m in t.get_method_list():
@@ -45,11 +52,13 @@ func _go() -> void:
 					var res: Variant = await t.call(m["name"])
 					if Time.get_ticks_msec() - began > 20000:
 						print("slow: ", m["name"], " took ", (Time.get_ticks_msec() - began) / 1000, " s")
-					if res is String and res != "":
+					var heard: PackedStringArray = faults.call("take")
+					if res is String and res != "" or not heard.is_empty():
 						bad += 1
-						printerr("FAIL ", f, " ", m["name"], ": ", res)
+						printerr("FAIL ", f, " ", m["name"], ": ", res if res is String and res != "" else heard[0])
 			if t is Node:
 				t.queue_free()
+	OS.remove_logger(faults)
 	print("ran ", ran, " tests, ", bad, " bad in all" if only.is_empty() else " bad in " + ",".join(only))
 	quit(1 if bad > 0 else 0)
 

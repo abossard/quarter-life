@@ -122,9 +122,10 @@ Godot 4.8, GDScript with static types, Forward+. Go 1.27 for the bridge.
 | `game/station` | workstation, terminal renderer, phone, beacon, PA speaker, drones |
 | `game/characters` | cast, animation, state behaviour, speech, lip sync |
 | `game/player`, `game/ui` | controller, interaction, HUD, dialogue, menus, crowbar |
+| `game/keeper` | the manager's office behind the hall, with the switchboard, the keys and the cat; the guide drone; how the manager is spoken with |
 | `game/studio` | build mode: changing rooms in the game |
 | `game/audio` | sounds, ambience, buses, music, announcer processing |
-| `game/dev` | fixtures and the screenshot harness |
+| `game/dev` | fixtures, films, the screenshot harness and the test runner. A script error while a test runs is a fault, whatever the test answers |
 
 Modules talk through `Bus` signals, `Store` reads and the public methods in the class stubs. Do not reach into
 another module's children. Do not rename or remove a public method or signal; adding is fine.
@@ -134,6 +135,9 @@ another module's children. Do not rename or remove a public method or signal; ad
 Target 60 fps at 1080p on an Apple M1 or a GTX 1060 at the default preset. Only the player's floor and rooms
 with an open door in view are drawn. Per room at most 3 shadow-casting lights and about 10 lights in all.
 Share materials and meshes. No per-frame allocation in hot paths. `Settings.quality` is 0 low, 1 medium, 2 high.
+
+Behind the loading screen every place is seen once, in a tiny picture (`Level.warm_up()`): what is made at first sight, shadows, mirror pictures and shaders, is then done.
+Without it the first look into the hall is so much work at once that macOS took the graphics card away from the game on GitHub's virtual Mac.
 
 Two things can hang Godot 4.8 for good. `game/boot/tests/test_engine_traps.gd` looks for both:
 
@@ -151,9 +155,12 @@ one function; ask nothing else, and ask it before anything that only browsers ne
   `to_screen()` around what goes to ALBEDO and EMISSION. With `blend_add` it writes `added(light, FRAGCOORD.xy)`. A material with
   `emission_energy_multiplier` gets `Mats.energy(times)`. With the other renderers all of these change nothing.
 - **Misty light.** There is no fog that light can hang in. `Haze` draws a thin cone or ball for each lamp with
-  `light_volumetric_fog_energy`. Nobody has to do anything for it.
+  `light_volumetric_fog_energy`. Nobody has to do anything for it, except where many lamps shine into each other's mist: there it
+  adds up to milk, and the mood takes a smaller `fog_density` when `Moods.plain()`.
+- **Light from the walls.** Nothing comes back from them either. A mood with `"stone": 0.4` gets some warm light all round instead, as
+  the keep does.
 - **Shadows.** Every lamp with a shadow draws the room once more, and burns what it falls on. Only the moon outside has one. Say `Shades.wish(lamp)` and never `shadow_enabled = true`.
-  `Contact.under()` puts a soft dark spot under things that would seem to float.
+  `Contact.under()` puts a soft dark spot under a thing that would seem to float, `Contact.spread()` under much furniture at once.
 - **Draw calls.** Each lamp, letter and small thing costs one for each of its materials. `Thrift` leaves out what is too small to
   be made out. `Props.make()` and `KitTech.Build` weld what stands still into one mesh. Look at the table before and after:
   `RENDERER=gl_compatibility tools/shot.sh res://boot/main.tscn OUT --cost=1 --shots=tour --only=hall --fixture=…`, or in seconds and

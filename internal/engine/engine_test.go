@@ -245,6 +245,7 @@ func TestAGameThatLeaves(t *testing.T) {
 		"echo " + leaving + "; kill -ABRT $$":                       false,
 		"echo " + leaving + "; exit 1":                              false,
 		"kill -9 $$":                                                false,
+		"kill -INT $$":                                              true, // Ctrl+C
 		"echo He said " + leaving + "; kill -9 $$":                  false,
 		"echo " + leaving + " now; kill -9 $$":                      false,
 	} {

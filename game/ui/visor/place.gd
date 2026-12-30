@@ -18,6 +18,7 @@ func _ready() -> void:
 		if room.get("id", "") == id:
 			room = {}
 		queue_redraw())
+	Bus.look_changed.connect(func(_id: String, _look: Dictionary, _by: String) -> void: queue_redraw())
 	Bus.connected.connect(func(_h: Dictionary) -> void:
 		link = true
 		queue_redraw())
@@ -39,8 +40,8 @@ func _draw() -> void:
 		most = 210.0
 	else:
 		Glass.mark(self, at + Vector2(27, 27), 26, Glass.ORANGE)
-	var title: String = str(room.get("label", room.get("name", ""))) if not room.is_empty() else "GALLERY"
-	var accent := Palette.accent_of(room) if not room.is_empty() else Glass.ORANGE
+	var title: String = Looks.name_of(room) if not room.is_empty() else "GALLERY"
+	var accent := Looks.accent_of(room) if not room.is_empty() else Glass.ORANGE
 	Glass.text(self, Glass.wide(Glass.RAJ_BOLD, 1), Vector2(x, at.y + 26), Glass.fit(Glass.RAJ_BOLD, title.to_upper(), 32, most), 32, Glass.ORANGE)
 	draw_rect(Rect2(x, at.y + 34, 46, 3), accent)
 	draw_rect(Rect2(x + 50, at.y + 34, 170, 1), Glass.FAINT)

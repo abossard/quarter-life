@@ -15,6 +15,13 @@ func killed(s *os.ProcessState) bool {
 	return ok && w.Signaled() && w.Signal() == syscall.SIGKILL
 }
 
+// interrupted says whether somebody pressed Ctrl+C. The terminal sends that to the game too, which may be gone before this
+// program has heard of it itself.
+func interrupted(s *os.ProcessState) bool {
+	w, ok := s.Sys().(syscall.WaitStatus)
+	return ok && w.Signaled() && w.Signal() == syscall.SIGINT
+}
+
 // handOver returns a stdin that holds the token and then ends. It is a pair of sockets, because on Linux every program
 // of the same user can open the pipe of another one through /proc and read it first. Nobody can open a socket there.
 func handOver(token string) (*os.File, error) {

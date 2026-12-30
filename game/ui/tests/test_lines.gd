@@ -1,6 +1,8 @@
 extends "res://ui/tests/rig.gd"
 ## Small things on the glass: commands that ended, a held pane, the first steps.
 
+const Words := preload("res://ui/words.gd")
+
 func _pane() -> void:
 	Store.window("bob").merge({"kind": "shell", "command": {"line": "make test", "exit": 2}}, true)
 
@@ -125,3 +127,23 @@ func test_old_calls_give_way_to_who_speaks() -> String:
 	var short: float = hud.calls._aside
 	tear_down()
 	return "" if before == 1.0 and during == 0.0 and short == 1.0 else "%s without a word, %s with many, %s with one" % [before, during, short]
+
+## A room has the name that somebody gave it, everywhere at once, and TUIOS's own name stays in sight.
+func test_a_room_that_got_a_name() -> String:
+	set_up()
+	var id: String = Store.sessions.keys()[0]
+	var real := Looks.real_name_of(Store.session(id))
+	var out := ""
+	if Words.room(Store.session(id)) != real: out = "without a name of its own: " + Words.room(Store.session(id))
+	hud.directory.open()
+	Store.apply_look(id, {"name": "The Tannery"}, "person")
+	var rows: Array = hud.directory._rows.filter(func(r: Dictionary) -> bool: return r["kind"] == "room" and r["session"] == id)
+	if Words.room(Store.session(id)) != "The Tannery (%s)" % real: out = Words.room(Store.session(id))
+	elif rows.is_empty() or rows[0]["title"] != "The Tannery": out = "the open directory says %s" % [rows]
+	for words: String in ["tannery", real]:
+		hud.directory._filter.text = words
+		hud.directory._rebuild()
+		if out == "" and not hud.directory._rows.any(func(r: Dictionary) -> bool: return r["session"] == id): out = "nobody finds it by '%s'" % words
+	Store.apply_look(id, {}, "person")
+	tear_down()
+	return out

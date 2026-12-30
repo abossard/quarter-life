@@ -7,8 +7,10 @@ import "strings"
 // First names are names that people really have, from many languages and regions. They are written the way
 // their owners write them in plain letters, so that a voice can say them and speech recognition can hear them.
 // Surnames and titles make a joke about software, never about a person: nothing here may play on
-// gender, origin, faith, age or body, alone or next to any first name. A word that has another meaning about people
-// somewhere, or that sounds like a remark behind a name, does not go in. TestTables keeps a list.
+// gender, origin, faith, age or body, alone or next to any first name and any pronouns. "Maybeso" or "Provisional"
+// is a joke about research until it stands behind they/them, and "Falsepass" one about tests until it stands
+// behind somebody who is trans. A word that has another meaning about people somewhere, or that sounds like a
+// remark behind a name, does not go in. TestTables keeps a list.
 
 // peoples are the first names by where they are at home, so that anybody can see who is missing. Many are at home in
 // more than one place. Those under they are used by people of any gender.
@@ -124,7 +126,7 @@ var jobs = []job{
 	{"tests",
 		[]string{"test", "tests", "tester", "testing", "qa", "e2e", "flaky", "coverage", "unittest", "pytest", "jest", "playwright", "vitest", "smoke"},
 		[]string{"spec", "specs", "assert", "regression", "fixture", "fixtures", "mock", "mocks", "fuzz", "fuzzing", "verify", "suite"},
-		[]string{"Falsepass", "Greenbar", "Flakewell", "Redgreen", "Assertwood", "Stubbs", "Fixture", "Coverdale", "Edgecase", "Passmore", "Oncemore", "Snapshot", "Quickcheck", "Onlylocal", "Skipley"},
+		[]string{"Greenlight", "Greenbar", "Flakewell", "Redgreen", "Assertwood", "Stubbs", "Fixture", "Coverdale", "Edgecase", "Rerunwell", "Oncemore", "Snapshot", "Quickcheck", "Onlylocal", "Skipley"},
 		[]string{"Keeper of Flaky Tests", "Warden of the Green Bar", "Registrar of Regressions", "Curator of Edge Cases", "Director of Trying It Again", "Inspector of Things That Passed Locally", "Coverage Cartographer", "Chief Doubter, Assertions Desk", "Custodian of the Fixtures", "Second Run, Same Result"}},
 	{"review",
 		[]string{"review", "reviewer", "reviewing", "reviews", "critic", "judge", "codereview"},
@@ -194,12 +196,12 @@ var jobs = []job{
 	{"refactor",
 		[]string{"refactor", "refactoring", "cleanup", "rewrite", "simplify", "tidy", "modernize", "modernise", "restructure"},
 		[]string{"clean", "rename", "split", "extract", "debt", "dead", "port", "convert"},
-		[]string{"Renamewell", "Deadcode", "Drywell", "Extractor", "Simplify", "Splitfile", "Onepass", "Abstract", "Lessismore", "Cleanslate", "Todoless", "Untangle", "Inlineby", "Movefile", "Nodiff"},
+		[]string{"Tidycommit", "Deadcode", "Drywell", "Extractor", "Simplify", "Splitfile", "Onepass", "Abstract", "Lessismore", "Cleanslate", "Todoless", "Untangle", "Inlineby", "Movefile", "Nodiff"},
 		[]string{"Remover of Dead Code", "Mover of Files, Meaning Unchanged", "Keeper of the To-Do List, Shrinking", "Untangler of Imports", "Namer of Things, Second Attempt", "Creditor of Technical Debt", "Curator of Smaller Functions", "Clerk of No Functional Change"}},
 	{"research",
 		[]string{"research", "researcher", "explore", "explorer", "investigate", "scout", "study", "survey", "paper", "papers", "spike"},
 		[]string{"find", "search", "compare", "analysis", "analyse", "analyze", "learn", "read", "question", "prototype", "experiment"},
-		[]string{"Citewell", "Hypothesis", "Rabbithole", "Priorart", "Maybeso", "Furtherwork", "Tabhoard", "Sourceworth", "Openquestion", "Literature", "Etalia", "Footpath", "Caveat", "Appendix", "Provisional"},
+		[]string{"Citewell", "Hypothesis", "Rabbithole", "Priorart", "Crossref", "Furtherwork", "Tabhoard", "Sourceworth", "Marginalia", "Literature", "Etalia", "Footpath", "Caveat", "Appendix", "Fieldnotes"},
 		[]string{"Reader of Everything, Citer of Some", "Keeper of Forty Open Tabs", "Surveyor of Prior Art", "Fellow, Department of It Depends", "Curator of Further Work", "Cartographer of Rabbit Holes", "Holder of the Open Question", "Collector of Primary Sources", "Clerk of Promising Leads", "Lecturer in Caveats"}},
 	{"lead",
 		[]string{"lead", "planner", "plan", "planning", "coordinator", "orchestrator", "manager", "pm", "architect", "boss", "supervisor", "roadmap"},

@@ -63,6 +63,7 @@ func TestPlay(t *testing.T) {
 	if token := first.until("hello")["token"]; token != "one" {
 		t.Errorf("hello has the token %v", token)
 	}
+	first.send(greeting)
 	if code := closed(dial("bad")); code != 4003 {
 		t.Errorf("somebody who is not welcome: %d", code)
 	}
@@ -109,6 +110,7 @@ func TestSentAwayMeansNow(t *testing.T) {
 	defer func() { _ = c.CloseNow() }()
 	p := player{t, c}
 	p.until("hello")
+	p.send(greeting)
 	typed := func() string { b.mu.Lock(); defer b.mu.Unlock(); return b.typed }
 	p.send(`{"type":"term","window":"w","data":"before "}`)
 	for deadline := time.Now().Add(10 * time.Second); typed() == "" && time.Now().Before(deadline); {

@@ -78,10 +78,13 @@ func _ready() -> void:
 	_keys.add_child(KeyButton.create(Settings.key_label(KEY_ENTER), "WALK THERE", _go))
 	_keys.add_child(KeyButton.create("UP / DOWN", "CHOOSE", Callable(), Glass.DIM))
 	_keys.add_child(KeyButton.create("ESC", "CLOSE", close, Glass.DIM))
-	Bus.world_changed.connect(func(_w: Dictionary) -> void:
-		if visible:
-			_rebuild(_rows[_at] if _at < _rows.size() else {}))
+	Bus.world_changed.connect(func(_w: Dictionary) -> void: _again())
+	Bus.look_changed.connect(func(_id: String, _look: Dictionary, _by: String) -> void: _again())
 	visible = false
+
+func _again() -> void:
+	if visible:
+		_rebuild(_rows[_at] if _at < _rows.size() else {})
 
 ## Large text on a small glass: the list stays, the drawing and the sheet beside it go.
 func _lay_out() -> void:
@@ -146,8 +149,8 @@ func _rebuild(stay := {}) -> void:
 			var s := Store.session(id)
 			if s.is_empty():
 				continue
-			var label := str(s.get("label", s.get("name", "")))
-			var whole := _match(needle, [label, s.get("name", ""), s.get("space", ""), s.get("dir", "")])
+			var label := Looks.name_of(s)
+			var whole := _match(needle, [label, s.get("label", ""), s.get("name", ""), s.get("space", ""), s.get("dir", "")])
 			var desks: Array = s.get("windows", []).filter(func(w: Dictionary) -> bool: return whole or _match(needle, _words(w)))
 			if desks.is_empty() and not whole:
 				continue
@@ -335,7 +338,7 @@ func _draw_list() -> void:
 
 func _draw_room(r: Dictionary, y: float, w: float) -> void:
 	var s := Store.session(r["session"])
-	_list.draw_rect(Rect2(12, y + 10, 6, 26), Palette.accent_of(s))
+	_list.draw_rect(Rect2(12, y + 10, 6, 26), Looks.accent_of(s))
 	Glass.text(_list, Glass.RAJ_BOLD, Vector2(30, y + 34), Glass.fit(Glass.RAJ_BOLD, str(r["title"]).to_upper(), 30, w * 0.55), 30, Glass.ORANGE)
 	if r["session"] == here:
 		var x := 40 + Glass.measure(Glass.RAJ_BOLD, Glass.fit(Glass.RAJ_BOLD, str(r["title"]).to_upper(), 30, w * 0.55), 30)
@@ -433,7 +436,7 @@ func _draw_section() -> void:
 
 func _draw_cell(r: Rect2, id: String, chosen_one: bool) -> void:
 	var s := Store.session(id)
-	var accent := Palette.accent_of(s)
+	var accent := Looks.accent_of(s)
 	_section.draw_rect(r, Glass.fade(accent, 0.55 if chosen_one else 0.17))
 	_section.draw_rect(r, accent.lerp(Color.WHITE, 0.6) if chosen_one else Glass.fade(accent, 0.8), false, 2.5 if chosen_one else 1.0)
 	var people: Array = s.get("windows", []).filter(func(w: Dictionary) -> bool: return w.get("agent") is Dictionary)
@@ -463,10 +466,10 @@ func _draw_detail() -> void:
 	var lines: Array = []
 	if r["kind"] == "room":
 		Glass.text(_detail, Glass.RAJ, Vector2(x, y), "Room on floor %d" % r["floor"], 23, Glass.DIM)
-		_detail.draw_rect(Rect2(x, y + 14, 60, 4), Palette.accent_of(s))
+		_detail.draw_rect(Rect2(x, y + 14, 60, 4), Looks.accent_of(s))
 		var desks: Array = s.get("windows", [])
 		var people := desks.filter(func(d: Dictionary) -> bool: return d.get("agent") is Dictionary).size()
-		lines = [["DESKS", str(desks.size())], ["PEOPLE", str(people)], ["FOLDER", str(s.get("dir", ""))],
+		lines = [["IN TUIOS", Looks.real_name_of(s) if Looks.real_name_of(s) != str(r["title"]) else ""], ["DESKS", str(desks.size())], ["PEOPLE", str(people)], ["FOLDER", str(s.get("dir", ""))],
 			["SPACE", str(s.get("space", ""))], ["HOST", str(s.get("host", ""))],
 			["YOU ARE", "attached" if s.get("attached", false) else "not attached in TUIOS"]]
 	elif not a.is_empty():
@@ -478,7 +481,7 @@ func _draw_detail() -> void:
 		var ctx := int(a.get("context_percent", -1))
 		var unread := int(a.get("unread", 0))
 		var life := "  ·  ".join(Array([str(a.get("pronouns", "")), Words.age(a)]).filter(func(p: String) -> bool: return p != ""))
-		lines = [["TITLE", Words.title_of(r["window"])], ["IN TUIOS", str(a.get("name", ""))], ["ABOUT", life], ["WITH", ("%s  %s" % [a.get("harness_label", ""), a.get("model", "")]).strip_edges()], ["ROOM", str(s.get("label", ""))],
+		lines = [["TITLE", Words.title_of(r["window"])], ["IN TUIOS", str(a.get("name", ""))], ["ABOUT", life], ["WITH", ("%s  %s" % [a.get("harness_label", ""), a.get("model", "")]).strip_edges()], ["ROOM", Words.room(s)],
 			["NOW", str(a.get("now", ""))], ["SAYS", str(a.get("message", ""))], ["CONTEXT", "%d%%" % ctx if ctx >= 0 else ""],
 			["HELD", Words.hold_of(r["window"])],
 			["QUEUE", str(int(a.get("queued", 0)))], ["MAIL", "%d unread" % unread if unread > 0 else ""]]
@@ -486,7 +489,7 @@ func _draw_detail() -> void:
 			lines.append(["ASKS", str(Store.prompts[r["window"]].get("summary", ""))])
 	else:
 		Glass.text(_detail, Glass.RAJ, Vector2(x, y), "A machine that runs" if win.get("kind", "") == "process" else "An empty desk, shell at its prompt", 23, Glass.DIM)
-		lines = [["RUNS", str(_running(win).get("cmdline", "")) if win.get("kind", "") == "process" else ""], ["ROOM", str(s.get("label", ""))], ["FOLDER", str(win.get("cwd", ""))]]
+		lines = [["RUNS", str(_running(win).get("cmdline", "")) if win.get("kind", "") == "process" else ""], ["ROOM", Words.room(s)], ["FOLDER", str(win.get("cwd", ""))]]
 	y += 54
 	for l: Array in lines:
 		if str(l[1]).strip_edges() == "" or y > _detail.size.y - 40.0:

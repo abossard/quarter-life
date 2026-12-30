@@ -106,7 +106,8 @@
       const ask = window.fetch;
       window.fetch = (what, ...rest) => String(what).endsWith('index.wasm')
         ? Promise.resolve(new Response(files['index.wasm'], { headers: { 'Content-Type': 'application/wasm' } })) : ask.call(window, what, ...rest);
-      const engine = new Engine({ canvas: $('canvas'), executable: 'index', canvasResizePolicy: 2, focusCanvas: true, fileSizes: {}, args, onExit: left });
+      const engine = new Engine({ canvas: $('canvas'), executable: 'index', canvasResizePolicy: 2, focusCanvas: true, fileSizes: {}, args, onExit: left,
+        onPrint: text => { console.log(text); if (text.startsWith('QUARTERLIFE OPEN')) Programs.open(); } });
       await engine.preloadFile(files['index.pck'].buffer, 'index.pck');
       files['index.pck'] = null;
       await engine.init('index');

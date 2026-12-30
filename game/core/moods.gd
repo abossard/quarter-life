@@ -4,6 +4,7 @@ extends RefCounted
 ## Dev scenes use make() too, so that a module looks the same alone as in the keep.
 
 const KEEP := {"ambient": Color("#33425E"), "ambient_energy": 0.55, "fog": Color("#6F86A8"), "fog_density": 0.018, "fog_emission": Color("#0B1220"), "exposure": 1.0}
+const STONE := Color("#6B5A48")      ## the light that walls of stone give back
 
 ## Browsers, and machines that are old, draw with OpenGL. That renderer has no mist with light in it, and no light that comes
 ## back from the walls. There the ambient light does the work of the walls, plain fog gives depth, and Haze shines round the lamps.
@@ -68,7 +69,7 @@ static func make(mood: Dictionary = KEEP) -> Environment:
 	e.fog_sun_scatter = 0.0
 	e.adjustment_enabled = true
 	e.adjustment_contrast = 1.06
-	e.adjustment_saturation = 1.08
+	e.adjustment_saturation = 1.0 if plain() else 1.08     # without mist in the way brick and red wood glare
 	set_mood(e, mood)
 	Haze.begin()
 	Thrift.begin()
@@ -88,9 +89,10 @@ static func set_mood(e: Environment, mood: Dictionary, seconds := 0.0, owner: No
 	mist = mist.lerp(Color.WHITE * mist.get_luminance(), 0.5) * float(m["fog_density"]) * 0.4
 	if plain():
 		var fog: Color = m["fog"]
-		values["ambient_light_color"] = (m["ambient"] as Color).lerp(fog, 0.2)
+		var stone: float = m.get("stone", 0.0)       # how much of what one sees are bare walls in the light of lamps
+		values["ambient_light_color"] = (m["ambient"] as Color).lerp(fog, 0.2).lerp(STONE, stone)
 		values["ambient_light_energy"] = m["ambient_energy"] * 1.25
-		values["tonemap_exposure"] = m["exposure"] * 1.08
+		values["tonemap_exposure"] = m["exposure"] * lerpf(1.08, 0.88, stone)
 		values["fog_light_color"] = fog
 		values["fog_light_energy"] = 0.12
 		values["fog_density"] = m["fog_density"] * 0.45

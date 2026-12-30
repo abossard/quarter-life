@@ -203,7 +203,7 @@ func _draw() -> void:
 	if w.is_empty() and window != "manager":
 		return
 	var name := Words.both_names(window).to_upper()
-	var place: String = Store.session(w.get("session", "")).get("label", "") if window != "manager" else "The office"
+	var place: String = Words.room(Store.session(w.get("session", ""))) if window != "manager" else "The office"
 	var narrow := size.x < 1100.0
 	var title := Glass.fit(Glass.RAJ_BOLD, name if narrow else ("AT THE DESK OF " if is_book() else "AT THE TERMINAL OF ") + name, 26, size.x * 0.55)
 	var tw := Glass.measure(Glass.RAJ_BOLD, title, 26)

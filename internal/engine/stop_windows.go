@@ -8,6 +8,9 @@ func interrupt(p *os.Process) error { return p.Kill() }
 // Godot that is 0.
 func killed(*os.ProcessState) bool { return false }
 
+// interrupted says whether somebody pressed Ctrl+C: STATUS_CONTROL_C_EXIT.
+func interrupted(s *os.ProcessState) bool { return uint32(s.ExitCode()) == 0xC000013A }
+
 // handOver returns a stdin that holds the token and then ends.
 func handOver(token string) (*os.File, error) {
 	r, w, err := os.Pipe()

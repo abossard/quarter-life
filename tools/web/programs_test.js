@@ -50,12 +50,28 @@ const engine = () => {
   };
   const faults = [], same = (what, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) faults.push(`${what}: ${JSON.stringify(a)} and not ${JSON.stringify(b)}`); };
   const plain = await visit(() => run(true));
-  const written = await visit(() => { Programs.record(); Programs.watch(c); run(false); return Programs.write(); });
+  const written = await visit(() => { Programs.record(); Programs.watch(c); run(false); Programs.open(); return Programs.write(); });
   same('programs written down', JSON.parse(written).programs.length, 7);
   const ahead = await visit(async text => { Programs.watch(c); await Programs.make(c, JSON.parse(text)); return { ...run(true), count: Programs.count }; }, written);
   const many = await visit(() => !!c.getContext('webgl2').getExtension('KHR_parallel_shader_compile'));
   if (!many) console.log('SKIP this browser makes one program after the other');
   else same('programs that were there', ahead.count, { asked: 11, found: 7 });
+  // The castle opens after three of them. The rest comes then, but not what the engine has made itself meanwhile.
+  const parts = await visit(async text => {
+    const from = JSON.parse(text); from.first = 3;
+    Programs.watch(c); await Programs.make(c, from);
+    const before = run(false), found = Programs.count.found; Programs.open(); await new Promise(done => setTimeout(done, 1200));
+    return { ...before, found, count: Programs.count };
+  }, written);
+  if (many) same('programs that were there at the opening', parts.found, 3);
+  same('what is drawn at the opening', parts.drawn, plain.drawn);
+  const later = await visit(async text => {
+    const from = JSON.parse(text); from.first = 0;
+    Programs.watch(c); await Programs.make(c, from); Programs.open(); await new Promise(done => setTimeout(done, 1500));
+    return { ...run(true), count: Programs.count };
+  }, written);
+  if (many) same('programs that were there after it', later.count, { asked: 11, found: 7 });
+  same('what is drawn after it', [later.drawn, later.error], [plain.drawn, plain.error]);
   for (const what of ['said', 'drawn', 'names', 'error']) same(what, ahead[what], plain[what]);
   same('faults that the engine hears of', plain.said.length, 2);
   await browser.close();

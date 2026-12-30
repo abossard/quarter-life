@@ -97,7 +97,7 @@
          "model": "opus",
          "context_percent": 42,
          "now": "Bash go test ./internal/http/...",
-         "avatar": "medical_male_01",
+         "avatar": "medical_female_03",
          "voice": 217
         }
        },
@@ -274,7 +274,7 @@
          "model": "",
          "context_percent": 55,
          "now": "Edit src/settings.tsx",
-         "avatar": "construction_male_03",
+         "avatar": "chef_female_01",
          "voice": 118
         }
        },
@@ -451,8 +451,8 @@
          "harness_label": "opencode",
          "state": "working",
          "state_since": 1798549980000,
-         "display_name": "Kwame Landfill",
-         "title": "Mover of Earth",
+         "display_name": "Kwame Groundplan",
+         "title": "Surveyor of Subnets",
          "pronouns": "he/him",
          "since": 1798499600000,
          "parent": "",
@@ -560,7 +560,7 @@
          "model": "",
          "context_percent": -1,
          "now": "",
-         "avatar": "business_female_02",
+         "avatar": "female_adult_06",
          "voice": 45
         }
        },
@@ -602,7 +602,7 @@
          "model": "",
          "context_percent": 30,
          "now": "",
-         "avatar": "construction_female_01",
+         "avatar": "construction_male_03",
          "voice": 88
         }
        },
@@ -1040,7 +1040,7 @@
      "model": "opus",
      "context_percent": 42,
      "now": "Bash go test ./internal/http/...",
-     "avatar": "medical_male_01",
+     "avatar": "medical_female_03",
      "voice": 217
     }
    }

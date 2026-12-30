@@ -156,6 +156,26 @@ func test_long_work_rests() -> String:
 	var frames := Engine.get_process_frames() - from
 	return "" if frames >= 4 and frames <= 12 else "12 pieces took %d frames" % frames
 
+## Where a picture of the loading screen takes long, more is built between two of them. Who walks has the frames as ever.
+func test_a_slow_picture_gives_the_work_more_time() -> String:
+	var tree := Engine.get_main_loop() as SceneTree
+	var slow := Timer.new()          # any node that is asked in every frame
+	slow.set_script(preload("res://core/tests/slow.gd"))
+	tree.root.add_child(slow)
+	var budget := Breath.budget
+	var frames: Array[int] = []
+	for b: float in [Breath.LOADING, Breath.WALKING]:
+		Breath.budget = b
+		await tree.process_frame
+		var from := Engine.get_process_frames()
+		for i in 24:
+			OS.delay_msec(15)
+			await Breath.take()
+		frames.append(Engine.get_process_frames() - from)
+	Breath.budget = budget
+	slow.free()
+	return "" if frames[0] <= 7 and frames[1] >= 20 else "%s frames while loading and while walking" % [frames]
+
 ## Several rooms can be built at the same time, and still the frame belongs to the person who walks.
 func test_two_who_build_share_a_frame() -> String:
 	var tree := Engine.get_main_loop() as SceneTree
@@ -286,3 +306,26 @@ func test_one_sees_through_a_door_what_is_behind_it() -> String:
 		if door.shows(eye, AABB(c[1], Vector3.ONE)) != c[2]:
 			return "%s: %s" % [c[0], not c[2]]
 	return "" if door.shows(Vector3(10, 8.6, -4.8), AABB(Vector3(20, 7, -12), Vector3.ONE)) else "who stands in the door sees everything"
+
+## Between two looks nothing may be missing that the eye has come to see.
+func test_who_walks_to_a_door_sees_all_that_is_behind_it() -> String:
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 7
+	var door := Peephole.new(Transform3D.IDENTITY, 1.2, 3.0)
+	for i in 40000:
+		var eye := Vector3(dice.randf_range(-6, 6), dice.randf_range(1.2, 2.2), dice.randf_range(0.6, 14))
+		var to := eye + Vector3(dice.randf_range(-1, 1), dice.randf_range(-0.2, 0.2), dice.randf_range(-1, 1)).normalized() * door.step(eye) * dice.randf()
+		var through := Vector3(dice.randf_range(-1.2, 1.2), dice.randf_range(0, 3), 0)
+		var thing := to + (through - to) * (1.0 + dice.randf_range(0.05, 25.0) / to.z)
+		if not door.shows(eye, AABB(thing - Vector3.ONE * 0.01, Vector3.ONE * 0.02)):
+			return "from %s to %s: %s is missing" % [eye, to, thing]
+	return ""
+
+func test_furniture_gets_a_dark_spot_and_what_hangs_does_not() -> String:
+	if not Moods.plain():
+		return ""
+	var room := Node3D.new()
+	Contact.spread(room, [[Vector3(1, 0.5, 2), Vector3(1, 1, 0.6), 0.4], [Vector3(0, 1.4, 0), Vector3(0.5, 0.8, 0.3), Basis.IDENTITY], [Vector3(3, 0.02, 0), Vector3(2, 0.04, 2), 0.0]])
+	var count := (room.get_child(0) as MultiMeshInstance3D).multimesh.instance_count
+	room.free()
+	return "" if count == 1 else "%d spots" % count

@@ -6,7 +6,7 @@ WebSocket on `127.0.0.1`. The game never opens the TUIOS socket.
 `ws://127.0.0.1:PORT/ws?token=TOKEN`. The bridge refuses a wrong token, any `Origin` header and any non-loopback peer.
 Whoever has a token acts as the person, and every program of the same user can read the environment and the open pipes of another one. So the token
 goes to the game only through a pair of sockets on its stdin (on Windows a pipe), as one line, and it opens **one** connection. The token for the next one, if this line breaks, is in
-`hello`. The old one counts until the game has sent its first frame. A connection that is refused uses nothing up. A bridge that starts again
+`hello`. The old one counts until the game has answered that with its own `hello`. A connection that is refused uses nothing up. A bridge that starts again
 has new tokens, so a game that was left behind by the one before does not get in: start it again too. The game in a browser comes in by another way, see [below](#in-a-browser).
 
 Text frames are one JSON object with a `type`. Times are Unix milliseconds unless the name says otherwise.
@@ -17,7 +17,7 @@ speak it, never interpret it.
 
 `quarterlife` runs the game as `godot --path game --fullscreen -- --token-on-stdin`, with the address in the environment variable `QUARTERLIFE_URL`.
 When the person quits, the game prints the line `QUARTERLIFE LEAVES` and ends. If work in the background keeps it for more than 5 seconds it kills itself, and after 20
-the bridge does. From that line on, being killed is no error, and a crash still is.
+the bridge does. From that line on, being killed is no error, and a crash still is. Ctrl+C in the terminal, which reaches the game too, is never one.
 
 The bridge also reads what the engine prints about the graphics card. Ten pictures that did not come within 30 seconds (Metal), or a lost device (Vulkan), mean that the
 window is black for good. Then it ends the game and starts it again with `--rendering-method gl_compatibility`, the renderer of browsers, and a new token. It keeps to that on this
@@ -106,8 +106,10 @@ A command finished in a pane, sent after the `window` that carries it. `{type, w
 Only a shell with the marks of TUIOS tells about its commands. `line` is empty when it did not say which, and `exit` is left out when it did not say how.
 
 ### `manager`
-The manager, sent after `hello` and on every change. `{type, mode:"ask"|"agent"|"builtin"|"off", window, name, pronouns, avatar, voice, harness, state, detail, choices:[{id,label,installed,signed_in}]}`.
+The manager, sent after `hello` and on every change. `{type, mode:"ask"|"agent"|"builtin"|"off", window, name, pronouns, avatar, voice, harness, state, detail, choices:[{id,label,installed,signed_in}],
+settings:{model, effort, personality, language, speaks_up, instructions, may_restyle}}`.
 `window` is `manager` in every request about them, whatever pane they are in, and in `prompt` and `screen` too. `choices` is there while `mode` is `ask`.
+`settings` is the rest of what the settings page shows; `manager_set` takes the same keys. Without `may_restyle` the manager changes a room only when the person asks for it.
 `detail` says in words why the hired agent is not there: one bridge hires for a daemon, and a bridge that runs inside a pane hires nobody. The built-in manager answers all the same.
 
 ### `manager_says`
@@ -175,7 +177,7 @@ When speech is off the bridge answers `result` with `ok:false`, code `no_voice`.
 
 | type | fields | effect |
 | --- | --- | --- |
-| `hello` | `v, client` | first frame |
+| `hello` | `v, client` | the answer to the bridge's `hello`, never before it: it ends the token that opened this connection. Whatever comes earlier is ignored |
 | `watch` | `windows:[id…]` | replaces the set of panes whose `screen` is sent. At most 24. The first in the list are refreshed fastest |
 | `say` | `req_id, window, text` | queues the text as a prompt from the person. Then `prompt_status`, then `answer` |
 | `voice_begin` | `req_id, window, rate:16000` | then binary frames `QLM1` + s16le mono |
@@ -213,9 +215,10 @@ The page loads the parts, shows how much has arrived, puts them together and sta
 nobody gives it a bridge.
 
 `"programs":{"path":"p/programs.….bin","bytes":…}` is there when a visit before this one wrote down which programs the graphics card has to make (gzip, one JSON):
-`{"context":{…},"lines":["…"],"texts":[[0,1,…]],"programs":[[0,1],[0,2,"35980 out_xform …"]]}`. A text is a list of lines, a program its vertex and fragment text and what it sends
-back. `programs.js` has the browser make them side by side while the parts still arrive, and `engine.js`, mended for it, gets the finished one when it asks for these texts. What is not in the
-list, or wrong for this graphics card, is made when it is needed, as ever. So an old list is no harm, only slower.
+`{"context":{…},"first":800,"lines":["…"],"texts":[[0,1,…]],"programs":[[0,1],[0,2,"35980 out_xform …"]]}`. A text is a list of lines, a program its vertex and fragment text and what it sends
+back. `programs.js` has the browser make them side by side: the `first` ones while the parts still arrive, the others, one now and then, after the game has printed
+`QUARTERLIFE OPEN`. `engine.js`, mended for it, gets the finished one when it asks for these texts. What is not in the list, or wrong for this graphics card, is made
+when it is needed, as ever. So an old list is no harm, only slower.
 `PROGRAMS=FILE node tools/web/visit.js PACK OUT` writes the list, `PROGRAMS=FILE tools/web.sh DIR` packs it.
 
 ### The bridge as a web server

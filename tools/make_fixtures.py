@@ -25,12 +25,12 @@ SCREENS = {
  "w-gemini": [c("4796E4", " ███ GEMINI", True), "", c("888888", "> audit colour contrast in both themes"), "", "✦ I checked 214 pairs. 3 fail WCAG AA in the light theme.", "", c("E05561", "✕ Error: quota exceeded, retry in 41s")],
  "w-htop": ["  " + "".join(c(x, "▮") for x in ["3BE07A"] * 22 + ["FFB01E"] * 9 + ["FF3B30"] * 4) + c("666666", "▯" * 13) + " 72%", "  Mem " + "".join(c("4FA3FF", "▮") for _ in range(18)) + " 9.1G/16G", "", c("FFFFFF", "  PID USER   CPU%  MEM%  COMMAND", True)] + [f" {p} me    {u:5.1f}  {m:4.1f}  {n}" for p, u, m, n in [(4121, 98.2, 3.1, "cc1plus"), (3920, 61.0, 1.4, "tuios daemon"), (5012, 22.4, 6.6, "node"), (5104, 7.5, 2.0, "gopls"), (412, 0.3, 0.1, "sshd")]],
 }
-AV = [("medical_male_01", 217), ("medical_female_02", 31), ("medical_male_03", 402), ("construction_male_03", 118), ("pilot_female_01", 77), ("medical_female_01", 12), ("male_adult_12", 300), ("business_female_02", 45), ("construction_female_01", 88), ("security_male_01", 150), ("female_adult_05", 60), ("business_male_04", 211)]
+AV = [("medical_female_03", 217), ("medical_female_02", 31), ("medical_male_03", 402), ("chef_female_01", 118), ("pilot_female_01", 77), ("medical_female_01", 12), ("male_adult_12", 300), ("female_adult_06", 45), ("construction_male_03", 88), ("security_male_01", 150), ("female_adult_05", 60), ("business_male_04", 211)]
 LABEL = {"claude-code": "Claude Code", "codex": "Codex", "gemini-cli": "Gemini CLI", "opencode": "opencode", "crush": "Crush", "cursor": "Cursor Agent"}
 NOW = 1798550000000   # the fixture's clock; `now` in its hello
 PEOPLE = {"builder": ("Ada Rebound", "Retry Engineer", "she/her", 5.5), "reviewer": ("Ximena Nitz", "Keeper of Second Opinions", "she/her", 30),
  "deploy": ("Bao Shipley", "Harbour Pilot", "he/him", 1), "settings page": ("Ingrid Formwerk", "Joiner of Forms", "she/her", 9),
- "contrast": ("Noor Hellgrau", "Inspector of Greys", "she/her", 0.4), "writer": ("Odile Margin", "Scribe", "she/her", 75), "terraform": ("Kwame Landfill", "Mover of Earth", "he/him", 14),
+ "contrast": ("Noor Hellgrau", "Inspector of Greys", "she/her", 0.4), "writer": ("Odile Margin", "Scribe", "she/her", 75), "terraform": ("Kwame Groundplan", "Surveyor of Subnets", "he/him", 14),
  "paper": ("Footnote Farida", "Reader in Residence", "she/her", 200), "bench": ("Tomasz Stopwatch", "Timekeeper", "he/him", 3), "notes": ("Sam Marginalia", "Note Taker", "they/them", 0.1)}
 n = 0
 def agent(name, harness, state, msg="", **k):
@@ -82,7 +82,7 @@ def mail(t, i, a, b, text, subj="", kind="message", reply=0):
 mail(6, 1, "w-builder", "w-reviewer", "The retry branch is ready. Can you look at the backoff in client.go before I merge it?", "retry branch")
 mail(18, 2, "w-reviewer", "w-builder", "Looked at it. Add jitter, and cap the wait at thirty seconds. The rest is good.", reply=1, kind="reply")
 state(30, "w-deploy", "s-api", "needs_input", "approve Bash: make deploy ENV=staging", blocked_by="approval")
-T.append((30.1, dict(type="prompt", window="w-deploy", open=True, kind="approval", summary="Bash: make deploy ENV=staging", lines=["Bash(make deploy ENV=staging)", "", "Do you want to proceed?", "❯ 1. Yes", "  2. Yes, and don't ask again for make deploy", "  3. No, and tell Claude what to do differently (esc)"], options=[dict(n=1, label="Yes"), dict(n=2, label="Yes, and don't ask again for make deploy"), dict(n=3, label="No, and tell Claude what to do differently")], actions=["approve", "approve_always", "deny"], prompt_id="p1", request_id="", risk=[], can_answer=True, why_not="")))
+T.append((30.1, dict(type="prompt", window="w-deploy", open=True, kind="approval", summary="Bash: make deploy ENV=staging", lines=["Bash(make deploy ENV=staging)", "", "Do you want to proceed?", "❯ 1. Yes", "  2. Yes, and don't ask again for make deploy", "  3. No, and tell Claude what to do differently (esc)"], options=[dict(n=1, label="Yes"), dict(n=2, label="Yes, and don't ask again for make deploy", lasting=True), dict(n=3, label="No, and tell Claude what to do differently")], actions=["approve", "approve_always", "deny"], always=["Yes, and don't ask again for make deploy"], prompt_id="p1", request_id="", risk=[], can_answer=True, why_not="")))
 mail(42, 3, dict(kind="agent", window="w-codex", name="settings page"), "w-builder", "Does the settings endpoint still return snake case? My form breaks on camel case.")
 state(52, "w-builder", "s-api", "done", "retry with jitter is in, tests pass", finished_unread=True)
 mail(56, 4, "w-builder", None, "Merging the retry branch in five minutes. Rebase if you touch the client.", kind="notice")

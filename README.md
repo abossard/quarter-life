@@ -80,7 +80,7 @@ bin/quarterlife demo --browser  # or without demo, for your own TUIOS
 The castle then opens as a page in your browser, and nobody needs Godot who has a finished pack (`--pack FOLDER`, or a folder `web` beside the program).
 Leave the terminal open: `Ctrl+C` there ends it, closing the tab does not, and `Enter` gives a new address when you closed the tab or want another browser.
 The newest tab plays, an older one steps back. The address works once and only on this computer, so there is no use in sending it to anybody.
-Tried in Chromium on Linux only. Whether Safari and Firefox can do it, and whether macOS opens the page by itself, nobody has seen yet.
+Tried in Chromium on Linux, and the recorded evening also in Chrome on a virtual Mac. Whether Safari and Firefox can do it, and whether macOS opens the page by itself, nobody has seen yet.
 
 Linux works the same way with a C compiler in place of Apple's tools. Windows is prepared but was never tried.
 

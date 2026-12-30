@@ -107,7 +107,7 @@ func _build() -> void:
 ## The first frames of a scene are slow, because shaders are made. They happen behind the loading screen.
 func _reveal() -> void:
 	get_viewport().disable_3d = false
-	if Moods.plain() and not _is_photo():
+	if not _is_photo() or Net.user_arg("warm") != "":
 		var patience := Net.user_arg("patience")
 		await level.warm_up(float(patience) if patience.is_valid_float() else Level.PATIENCE)
 	Breath.budget = Breath.WALKING
@@ -115,7 +115,7 @@ func _reveal() -> void:
 		await get_tree().process_frame
 	hud.set_loading(false)
 	if OS.has_feature("web"):
-		print("QUARTERLIFE OPEN")   # for tools/web/visit.js
+		print("QUARTERLIFE OPEN")   # for web/play.js and tools/web/visit.js
 	if hud.has_signal("entered") and not _is_photo():
 		var state := {"in": false}
 		hud.connect("entered", func() -> void: state["in"] = true, CONNECT_ONE_SHOT)

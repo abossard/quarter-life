@@ -2,8 +2,8 @@ extends RefCounted
 ## Two things of Godot 4.8 that can hang the whole game, and that a single line anywhere brings back. See docs/DESIGN.md.
 
 ## Each of these switches a second group of shaders on while the game runs.
-const LATE_SHADERS: Array[String] = ["SSS_STRENGTH", "SSS_TRANSMITTANCE", "subsurf_scatter", "FEATURE_SUBSURFACE", "use_taa", "sdfgi_enabled = true", "VoxelGI", "LightmapGI",
-	"MODE_FSR2", "METALFX_TEMPORAL", "CompositorEffect", "DEBUG_DRAW_MOTION_VECTORS"]
+const LATE_SHADERS: Array[String] = ["SSS_STRENGTH", "SSS_TRANSMITTANCE", "subsurf_scatter", "FEATURE_SUBSURFACE", "use_taa", "sdfgi_enabled", "VoxelGI", "LightmapGI",
+	"MODE_FSR2", "scaling_3d/mode=2", "scaling_3d/mode=4", "scaling_3d_mode = 2", "scaling_3d_mode = 4", "METALFX_TEMPORAL", "CompositorEffect", "DEBUG_DRAW_MOTION_VECTORS"]
 
 ## The lines of the game's own files that hold one of these words, as "file:line word".
 func _find(words: Array[String], kinds: Array[String], spare: Callable) -> PackedStringArray:
@@ -32,4 +32,4 @@ func test_no_shaders_are_switched_on_late() -> String:
 
 func test_there_is_one_way_out() -> String:
 	# Tools without a window of their own end as they like.
-	return ", ".join(_find(["get_tree().quit("], ["gd"], func(f: String) -> bool: return "/dev/" in f and f != "res://dev/shot.gd"))
+	return ", ".join(_find([".quit("], ["gd"], func(f: String) -> bool: return "/dev/" in f and f != "res://dev/shot.gd" or f == "res://core/leave.gd"))

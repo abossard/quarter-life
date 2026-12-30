@@ -65,7 +65,7 @@ type Hub struct {
 	mu   sync.Mutex
 	game *game
 	// A token opens one connection. The next one is told to the game in its hello, and the old one counts until the game
-	// has said something: a line that breaks before that must not lock the game out.
+	// has answered that: a line that breaks before must not lock the game out.
 	token, next string
 	met         chan struct{} // closed when the first token is used up
 }

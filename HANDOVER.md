@@ -17,7 +17,10 @@ How to build, test and take pictures is in [CLAUDE.md](CLAUDE.md).
 ## First hour on the Mac
 
 Nobody has seen this on a real Mac or a real graphics card yet. It was built on a Linux server that draws in software, and GitHub runs the tests, the demo and
-a tour on a virtual Mac for every change (run "Check", artifact `mac`). That one draws the castle rightly with Metal, slowly. So do this first, in this order, and write down what you see:
+a tour on a virtual Mac for every change (run "Check", artifact `mac`). That one draws the castle rightly with Metal, slowly, and at times its graphics card gives up in the hall ("timeout waiting for fence"):
+every picture after that is black. Whether a real Mac does that is not known. If it does, the bridge starts the game again with the plainer renderer and says so in the terminal
+(`internal/engine/graphics.go`); then please keep `~/.cache/quarterlife/logs/game.log`. `tools/metal.sh` measures it. The likely cause was that the first look into the hall made all its shadows, mirror pictures and shaders at once; now every place is seen once in a tiny picture while
+loading. Whether that is enough for the virtual Mac is not known yet. So do this first, in this order, and write down what you see:
 
 1. `go build -o bin/quarterlife ./cmd/quarterlife && bin/quarterlife doctor`
 2. `bin/quarterlife demo --windowed` and walk around: bridge, hall, lift, a room of every kind. This also downloads Godot.
@@ -40,7 +43,8 @@ people at their desks with a live terminal; phone calls, loudspeaker and announc
 the answer read out; approving and denying; the manager in the bridge with names, looks and plain requests. More than 300 tests of the game and all Go tests pass.
 
 **In the browser** the same game runs with Godot's plainer renderer. As a demo on any web server: `tools/web.sh` makes it, and
-`.github/workflows/pages.yml` puts it on the project's page. The castle itself was seen running in Chromium on a processor only, so its speed on a real GPU is open.
+`.github/workflows/pages.yml` puts it on the project's page, after a visit with Chrome on GitHub's virtual Mac: the castle opens there, people are at their desks, talk and answer. That Mac is slow
+(1 to 6 pictures a second), so the speed on a real one is open.
 Live with your own TUIOS: `quarterlife --browser`, also with `demo` or `--fixture NAME`, serves the web pack and opens it. The code is in `internal/web` and `cmd/quarterlife/browser.go`, the contract in
 [docs/PROTOCOL.md](docs/PROTOCOL.md#in-a-browser). Proven on Linux: 33 checks in a real Chromium with a stand-in page, attacks of foreign pages included (`go test -run Chromium ./internal/web`, needs Playwright);
 a real other user of the machine who has read the key; and a tiny Godot game with the real `net.gd` against the demo (reload, a second tab, the end of the bridge, sound made, a pretend microphone heard).
@@ -49,6 +53,8 @@ The whole game stopped there after a while. The cause is found: Godot tells the 
 page was busy, until the browser gave up. `tools/webpack` mends that (`mends` in `main.go`); the memory of the page then stayed the same for six minutes.
 On Macs, and probably on most graphics cards, the people were invisible in the browser, all but their glasses and chairs: their material had two pictures too many
 (docs/DESIGN.md, Pictures). That is mended.
+The opening took 215 seconds there, and for 118 of them the page waited for the graphics card to make its programs, one after the other. Now they are written down once for each version of the
+game and made side by side during the download (`web/programs.js`, docs/PROTOCOL.md, "The web pack").
 
 **Not proven**, please look at it on the Mac:
 
@@ -58,8 +64,7 @@ On Macs, and probably on most graphics cards, the people were invisible in the b
 - That settings and the permission for the microphone survive a new start of the bridge. The port stays the same for that, and the test sees it do so.
 - On macOS the bridge cannot ask the system who knocks, as it does on Linux. There only the key keeps other users out. That is enough as long as it is on no command line.
 
-**Still being worked on** in the cloud session that wrote this, so please do not start on it: the look and the speed in the browser, small things in the manager's
-office and in build mode, films for the README.
+**Still being worked on** in the cloud session that wrote this, so please do not start on it: the look and the speed in the browser, films for the README.
 
 **With TUIOS 0.13.3 (Homebrew)** instead of a newer build these are missing: who asked the others to wait, a desk on another branch than its room, own words as an
 answer to a question of Claude Code (pick "Type something else" and type into the terminal), a page of its own for approving a change to a file, and the exact moment
@@ -71,8 +76,8 @@ when a program in a plain shell starts.
   from the game: that holds for one that is higher than its pane, and for agents other than Claude Code, Codex and those that draw a frame around it.
 - Two ways in which the game could hang, at its end and before its first picture, are found and out of the way (docs/DESIGN.md, Performance). If it hangs on the
   Mac, `sample Godot` in a terminal shows where.
-- Some people in the recorded world (`--fixture keep`) do not fit their pronouns. The live game does not have this.
 - A room without a look of its own takes its kind and its colour from the name of the session, so both change when the session is renamed.
+- A prompt or an answer with some 10,000 different rare characters stops the game for some seconds, once. An agent could do that on purpose.
 - A door's sound is longer than its movement. The hair of the people looks blocky from very near.
 - TUIOS lets any pane type into any other, also into the pane of a hired manager. `mode = "strict"` under `[agents.permissions]` in TUIOS's config should stop that; this was not tried.
 - Sessions of linked TUIOS hosts are not shown.

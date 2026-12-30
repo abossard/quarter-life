@@ -193,8 +193,12 @@ func (r *rig) play(t *testing.T) player {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = c.CloseNow() })
-	return player{t, c}
+	p := player{t, c}
+	p.send(greeting)
+	return p
 }
+
+const greeting = `{"type":"hello","v":1,"client":"test"}`
 
 func (p player) send(frame string) {
 	p.t.Helper()
@@ -295,10 +299,21 @@ func TestATokenOpensOneConnection(t *testing.T) {
 		return player{t, c}
 	}
 
-	// A line that breaks before the game said anything: it cannot know the next token, so the first one still counts.
+	// A line that breaks before the game answered the hello: it may not know the next token, so the first one still counts.
 	p := with(stolen)
 	unheard, _ := p.until("hello")["token"].(string)
+	p.send(`{"type":"term","window":"a","data":"early"}`)
+	p.send(`{"type":"tts","req_id":"v","window":"a","text":"Early","purpose":"mail"}`)
+	p.send("no frame") // The hub hangs up when it gets there.
+	for ctx := t.Context(); ; {
+		if _, _, err := p.c.Read(ctx); err != nil {
+			break
+		}
+	}
 	p.leave(r)
+	if r.backend.typed != "" || r.speaker.said != "" {
+		t.Error("somebody who did not say hello can act")
+	}
 	select {
 	case <-r.hub.Met():
 		t.Error("the token counts as used, but nobody said hello")
@@ -310,7 +325,7 @@ func TestATokenOpensOneConnection(t *testing.T) {
 	if next == "" || next == stolen || next == unheard {
 		t.Fatalf("the next token is %q after %q and %q", next, stolen, unheard)
 	}
-	p.send(`{"type":"hello","v":1,"client":"test"}`)
+	p.send(greeting)
 	select {
 	case <-r.hub.Met():
 	case <-time.After(10 * time.Second):

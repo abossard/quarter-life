@@ -47,10 +47,12 @@ func _grow(skin: MeshInstance3D, n: int) -> MultiMeshInstance3D:
 	var many := MultiMesh.new()
 	many.transform_format = MultiMesh.TRANSFORM_3D
 	many.use_custom_data = true
+	many.use_colors = true        # OpenGL multiplies the colours of the skin with them, and without any they are black
 	many.mesh = skin.mesh
 	many.instance_count = n
 	for i in n:
 		many.set_instance_transform(i, Transform3D.IDENTITY)
+		many.set_instance_color(i, Color.WHITE)
 		many.set_instance_custom_data(i, Color(i / float(n - 1), 0, 0, 0))
 	var coat := MultiMeshInstance3D.new()
 	coat.multimesh = many

@@ -31,7 +31,7 @@ const (
 	leaving = "QUARTERLIFE LEAVES"
 )
 
-// leaveGrace is how long the game may take to end after that. It gives up on its own much sooner, see game/boot/exit.gd.
+// leaveGrace is how long the game may take to end after that. It gives up on its own much sooner, see game/core/leave.gd.
 var leaveGrace = 20 * time.Second
 
 // FindGame returns the folder of the Godot project. It looks at explicit, $QUARTERLIFE_GAME, next to the
@@ -188,7 +188,7 @@ type Launch struct {
 var Qualities = []string{"low", "medium", "high"}
 
 // Run starts the game and waits until it has ended. When the person quits and the game hangs on the way out, that is no
-// error: there is nothing left to lose.
+// error: there is nothing left to lose. Ctrl+C is none either.
 func (l Launch) Run(ctx context.Context) error {
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
@@ -213,7 +213,10 @@ func (l Launch) Run(ctx context.Context) error {
 		}
 		err = cmd.Wait()
 	}
-	if left.Load() && cmd.ProcessState != nil && (killed(cmd.ProcessState) || ctx.Err() != nil) {
+	switch end := cmd.ProcessState; {
+	case end == nil:
+		return err
+	case interrupted(end), left.Load() && (killed(end) || ctx.Err() != nil):
 		return nil
 	}
 	return err

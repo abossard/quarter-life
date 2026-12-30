@@ -91,11 +91,13 @@ func test_bridge_line() -> String:
 
 func _drive_bridge(bridge: Bridge, net: Node) -> String:
 	net.connect_to_bridge("ws://127.0.0.1:47391/ws", "a token")
-	if not _until(net, bridge, func() -> bool: return bridge.ready() and not bridge.last("hello").is_empty()):
-		return "no hello from the game"
+	if not _until(net, bridge, bridge.ready):
+		return "no connection"
 	if not "token=a%20token" in bridge.peer.get_requested_url():
 		return "the token is not in " + bridge.peer.get_requested_url()
 	bridge.send({"type": "hello", "v": 1, "tuios": {"connected": true}, "voice": {"tts": false}, "token": "the next"})
+	if not _until(net, bridge, func() -> bool: return not bridge.last("hello").is_empty()):
+		return "no hello from the game"
 	bridge.send({"type": "from the future", "x": null})
 	bridge.send({"type": "notice", "level": "info", "text": "The voices are ready.", "voice": {"tts": true, "stt": true}})
 	if not _until(net, bridge, func() -> bool: return _got("notice").size() == 1):
@@ -151,8 +153,12 @@ func _drive_bridge(bridge: Bridge, net: Node) -> String:
 	if not _got("request_done").any(func(h: Array) -> bool: return h[1] == lost and not h[2] and h[3]["code"] == "offline"):
 		return "a request hangs: %s" % [_got("request_done")]
 	bridge.texts.clear()
-	if not _until(net, bridge, func() -> bool: return not bridge.last("watch").is_empty()):
+	bridge.peer = null
+	if not _until(net, bridge, bridge.ready):
 		return "no second call"
+	bridge.send({"type": "hello", "v": 1})
+	if not _until(net, bridge, func() -> bool: return not bridge.last("watch").is_empty()):
+		return "the second call has nothing to say"
 	if bridge.last("watch")["windows"] != ["a", "b"]:
 		return "watches %s" % [bridge.last("watch")["windows"]]
 	if not "token=the%20next" in bridge.peer.get_requested_url():
@@ -160,6 +166,36 @@ func _drive_bridge(bridge: Bridge, net: Node) -> String:
 	if Store.hello.has("token") or _got("connected").any(func(h: Array) -> bool: return (h[1] as Dictionary).has("token")):
 		return "the whole game gets to see the token"
 	return ""
+
+## Its hello ends the token that opened the line. Without the bridge's own hello the game knows no other, so it keeps quiet
+## and calls again with the one that it has.
+func test_a_line_that_breaks_before_the_hello() -> String:
+	var bridge := Bridge.new(47392)
+	var net: Node = NetScript.new()
+	add_child(net)
+	net.set_process(false)
+	net.watch(["a"])
+	net.connect_to_bridge("ws://127.0.0.1:47392/ws", "first")
+	var wrong := ""
+	if not _until(net, bridge, bridge.ready):
+		wrong = "no connection"
+	for i in 20:
+		bridge.poll()
+		net._process(0.01)
+		OS.delay_msec(2)
+	net.term("a", "early")
+	bridge.poll()
+	if not bridge.texts.is_empty():
+		wrong = "it says too much: %s" % [bridge.texts]
+	bridge.peer.close(1011, "something broke")
+	bridge.peer = null
+	if not _until(net, bridge, bridge.ready):
+		wrong = "no second call"
+	elif not "token=first" in bridge.peer.get_requested_url():
+		wrong = "it calls with " + bridge.peer.get_requested_url()
+	net.stop()
+	net.queue_free()
+	return wrong
 
 ## Whoever was told to go does not call again: another program may listen there by then.
 func test_told_to_go() -> String:

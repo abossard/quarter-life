@@ -40,6 +40,7 @@ func build() -> void:
 	add_child(office)
 	await office.build()
 	_furnish()
+	Contact.spread(self, _solids)
 	await Breath.take()
 	for n in get_children():
 		if n is Node3D and n.name != "Hall" and (n as Node3D).position.z < DOOR_Z - 0.6:

@@ -462,6 +462,7 @@ func _furnish() -> void:
 	var body := get_node("Stone") as StaticBody3D
 	for f: Array in _solids:
 		KeepParts.collide_box(body, f[0], f[1], f[2])
+	Contact.spread(near, _solids)
 
 ## Opposite the lift: the directory, a clock, a big number.
 func _west_wall() -> void:
@@ -749,9 +750,9 @@ func show_as(here: bool, seen: bool, eye := Vector3.INF, hole: Peephole = null) 
 
 ## Walls and doors behind the edge of a floor that is above the eye, and what one does not see through the door.
 func _leave_out(here: bool, eye: Vector3, hole: Peephole) -> void:
-	if not _looked.is_empty() and _looked[0] == here and _looked[2] == hole and (_looked[1] as Vector3).distance_to(eye) < 0.2:
+	if not _looked.is_empty() and _looked[0] == here and _looked[2] == hole and (_looked[1] as Vector3).distance_to(eye) < float(_looked[3]):
 		return
-	_looked = [here, eye, hole]
+	_looked = [here, eye, hole, hole.step(eye) if hole else 0.2]
 	if _pieces.is_empty():
 		for n in get_children() + near.get_children():
 			# A reflection would be painted again each time it comes back. Signs are made new now and then.

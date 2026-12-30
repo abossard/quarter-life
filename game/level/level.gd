@@ -13,13 +13,13 @@ const FLOOR_HEIGHT := 7.0
 const SLOTS: Array[String] = ["N1", "N2", "E1", "E2", "S1", "S2", "W1", "W2"]
 const NOWHERE := -1
 const VEIL := 15.0       ## metres; from there on one sees only light in an open door, with the renderer of browsers
-const MOOD := {"ambient": Color("#4C5F85"), "ambient_energy": 0.75, "fog_density": 0.014, "exposure": 1.12}
+const MOOD := {"ambient": Color("#4C5F85"), "ambient_energy": 0.75, "fog_density": 0.014, "exposure": 1.12, "stone": 0.4}
 
 const PATIENCE := 40.0    ## seconds that warm_up() may take before the rooms that are left stay for later
+const PART_BUILT := 0.6   ## of the bar while loading; the rest is for warm_up()
 const LATER := 1 << 16    ## the layer of what warm_up() has not shown yet
 
 var plan := FloorPlan.new()
-var _part_built := 0.6 if Moods.plain() else 1.0    ## of the bar while loading; the rest is for warm_up()
 var _places := 0
 var _seen_paints := {}    ## ids of the materials and shaders that were drawn once
 var _cold := {}           ## rooms that nobody has seen yet, because loading took too long already
@@ -104,12 +104,14 @@ func build() -> void:
 	refresh_signs()
 	_update_view(true)
 	await _stage("Lighting the torches", 0.99, "mind the quarter")
-	Bus.build_progress.emit("The keep stands", _part_built, "")
+	Bus.build_progress.emit("The keep stands", PART_BUILT, "")
 	Bus.level_ready.emit()
 	_reconcile()
 
-## OpenGL makes the program of a material when it is first seen, and that takes long enough to stumble over it. So each place is
-## looked at once behind the loading screen, in a picture too small to cost anything. Call it after build().
+## What a place needs is made when it is first seen: the programs of its materials with OpenGL, and everywhere the shadows and mirror
+## pictures of all its lamps at once. That takes long enough to stumble over it, and too long for a weak graphics card on a Mac: macOS
+## stops the work and the game draws black from then on. So each place is looked at once behind the loading screen, in a picture too
+## small to cost anything. Call it after build().
 ## Nobody should wait for rooms that they may never enter: when the patience is over, the rest waits for its door to open.
 func warm_up(patience := PATIENCE) -> void:
 	var until := Time.get_ticks_msec() + int(patience * 1000.0)
@@ -169,16 +171,14 @@ func _glance(cam: Camera3D, what: String, from: Vector3, to: Vector3) -> void:
 			thing.layers = LATER
 	rest.reverse()
 	var all := maxi(rest.size(), 1)
-	var many := 4
+	var pacer := Pacer.new()
 	while true:
-		Bus.build_progress.emit("Lighting every room once", _part_built + (1.0 - _part_built) * (_places - rest.size() / float(all)) / (_rooms.size() + 4.0), what)
+		Bus.build_progress.emit("Lighting every room once", PART_BUILT + (1.0 - PART_BUILT) * (_places - rest.size() / float(all)) / (_rooms.size() + 4.0), what)
 		var since := Time.get_ticks_usec()
 		await get_tree().process_frame
 		if rest.is_empty():
 			break
-		var took := (Time.get_ticks_usec() - since) / 1000.0
-		many = maxi(1, many >> 1) if took > 100.0 else mini(many * 2, 400) if took < 40.0 else many
-		for i in mini(many, rest.size()):
+		for i in mini(pacer.next((Time.get_ticks_usec() - since) / 1000.0), rest.size()):
 			var next: Array = rest.pop_back()
 			if is_instance_valid(next[0]):
 				(next[0] as GeometryInstance3D).layers = next[1]
@@ -190,14 +190,11 @@ func _light(room: Room) -> void:
 		if _is_new(thing):
 			rest.append(thing)
 			RenderingServer.instance_set_visible(thing.get_instance(), false)
-	var many := 1
-	var usual := INF         # milliseconds of a frame with nothing new
+	var pacer := Pacer.new(1, 60)
 	while not rest.is_empty():
 		var since := Time.get_ticks_usec()
 		await get_tree().process_frame
-		var took := (Time.get_ticks_usec() - since) / 1000.0
-		usual = minf(usual, took)
-		many = maxi(1, many >> 1) if took - usual > 60.0 else mini(many * 2, 60)
+		var many := pacer.next((Time.get_ticks_usec() - since) / 1000.0)
 		var cam := get_viewport().get_camera_3d()
 		var left := many
 		var later: Array[GeometryInstance3D] = []
@@ -235,7 +232,7 @@ func _is_new(thing: GeometryInstance3D) -> bool:
 	return out
 
 func _stage(stage: String, fraction: float, detail: String) -> void:
-	Bus.build_progress.emit(stage, fraction * _part_built, detail)
+	Bus.build_progress.emit(stage, fraction * PART_BUILT, detail)
 	await get_tree().process_frame
 
 func _name_of(s: Dictionary) -> String:
@@ -425,12 +422,15 @@ func _update_view(all := false) -> void:
 	var hole := _hole(here_id, pos) if Moods.plain() else null
 	core.visible = inside
 	lift.visible = inside
+	# Through the slits of a stair turret one sees less far up and down the well.
+	var stairs := Moods.plain() and absf(pos.x - KeepParts.TURRET * signf(pos.x)) < KeepParts.TURRET_R and absf(pos.z + KeepParts.TURRET * signf(pos.x)) < KeepParts.TURRET_R
+	var span := 1 if stairs else 2 if at > 0 else 3
 	for f in floors:
 		var dy := absf(pos.y - 1.6 - f.index * FLOOR_HEIGHT)
 		var near := inside and (f.index == at or (here == null and dy < 4.6))
 		if outside or hall:
 			near = inside and f.index == 0
-		f.show_as(near, inside and not deep and absi(f.index - at) <= (2 if at > 0 else 3), pos, hole)
+		f.show_as(near, inside and not deep and absi(f.index - at) <= span, pos, hole)
 	if inside:
 		core.light_storeys(at)
 	_show_rooms(eye, here_id, inside, all)

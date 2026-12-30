@@ -116,7 +116,7 @@ func should_walk_over(call: Plan.Call, a: Character, b: Character) -> bool:
 
 func subtitle(speaker: String, line: VoiceDesk.Line, session_id: String, color := Color.TRANSPARENT) -> void:
 	if color == Color.TRANSPARENT:
-		color = Palette.accent_of(Store.session(session_id))
+		color = Looks.accent_of(Store.session(session_id))
 	heard_until = maxf(heard_until, clock + line.seconds)
 	Bus.subtitle.emit(speaker, line.spoken, line.seconds, color)
 

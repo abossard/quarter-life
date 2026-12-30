@@ -277,7 +277,7 @@ func _oak_leaf(k: MeshKit, side: float) -> void:
 	k.pop()
 	k.box(LevelMats.brass(true), Vector3(side * 0.61, 2.05, 0.2), Vector3(0.34, 0.34, 0.02), 0.01)
 
-## 0: one sees into the room, 1: only that there is light in it. The level draws no room behind that.
+## 0: one sees into the room, 1: a picture of any room, in the colours of this one. The level draws no room behind that.
 func veil(thick: float, shine := Color.BLACK) -> void:
 	if thick <= 0.0:
 		if _veil:
@@ -299,6 +299,7 @@ func veil(thick: float, shine := Color.BLACK) -> void:
 	var cloth := _veil.material_override as ShaderMaterial
 	cloth.set_shader_parameter("thick", thick)
 	cloth.set_shader_parameter("shine", shine)
+	cloth.set_shader_parameter("accent", accent)
 
 func _place_leaves() -> void:
 	var e := open_amount * open_amount * (3.0 - 2.0 * open_amount)

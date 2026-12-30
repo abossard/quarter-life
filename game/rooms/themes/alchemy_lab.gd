@@ -31,7 +31,9 @@ func shell() -> Dictionary:
 	}
 
 func mood() -> Dictionary:
-	return {"ambient": Color("#47605E"), "ambient_energy": 1.15, "fog": Color("#86B890"), "fog_density": 0.022, "fog_emission": Color("#06120C"), "exposure": 1.0}
+	# Its many lamps shine into each other's mist. In a browser that adds up to milk, see Haze.
+	var clear := Moods.plain()
+	return {"ambient": Color("#47605E"), "ambient_energy": 0.82 if clear else 1.15, "fog": Color("#86B890"), "fog_density": 0.013 if clear else 0.022, "fog_emission": Color("#06120C"), "exposure": 1.0}
 
 func dress(focal: AABB, strips: Array[AABB]) -> void:
 	_rng.seed = Palette.hash_of(str(room.session.get("name", "")))
