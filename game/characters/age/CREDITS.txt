@@ -1,6 +1,6 @@
 Growing old. Own work, no outside sources.
 
-lines_fine.webp, lines_deep.webp, shape.webp, grain.webp
+lines.webp, shape.webp, grain.webp
     Drawn by tools/characters/age/lines.py from curves and noise.
 masks/, hands/, index.json
     Computed by tools/characters/age/dump.gd and masks.py from the textures and meshes of the avatars, which are

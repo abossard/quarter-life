@@ -4,9 +4,10 @@
     python3 -I lines.py --out GAME/characters/age
 
 Everything is drawn from curves and noise (own work, nothing scanned):
-  lines_fine.webp   RG slope of the skin, B shade in the furrow: crow's feet, under the eyes, first lines of the forehead
-  lines_deep.webp   the same for later years: folds beside nose and mouth, furrows, bags, neck
-                    Both cover the square RECT of the head texture.
+  lines.webp        RG slope of the skin, B shade in the furrow. Two squares, each covers RECT of the head texture:
+                    above the fine lines: crow's feet, under the eyes, first lines of the forehead
+                    below those of later years: folds beside nose and mouth, furrows, bags, neck
+                    One picture, because a browser gives a material only few of them (docs/DESIGN.md, Pictures).
   shape.webp        whole head texture. R where hair greys first, G how far skin sinks, B how far it swells (0.5 = not)
   grain.webp        tiles. R spots, darker ones come first, G strands, B mottling, A creases of thin skin
 Heights are in millimetres, so that the slopes are those of real furrows. Needs pillow and numpy.
@@ -279,7 +280,7 @@ def deep():
     h += 0.08 * blur(noise(N, 130, 2), 1.2) * patch(0.5, 0.462, 0.040, 0.026)
     return bent(h, 0.45) * clear()
 
-def pack(h, path, shade):
+def pack(h, shade):
     """Slopes and the shade that collects in a furrow."""
     h = blur(h, 0.45)
     rim = np.minimum(np.arange(N), N - 1 - np.arange(N))
@@ -287,7 +288,7 @@ def pack(h, path, shade):
     gy, gx = np.gradient(h, STEP)
     dark = np.clip((blur(h, 2.5 / STEP) - h) / shade, 0, 1)
     # Green points up the face and rows run down it.
-    save(np.dstack([-gx / SLOPE * 0.5 + 0.5, gy / SLOPE * 0.5 + 0.5, dark]), path, 2)
+    return np.dstack([-gx / SLOPE * 0.5 + 0.5, gy / SLOPE * 0.5 + 0.5, dark])
 
 def save(rgb, path, mode, quality=93):
     im = Image.fromarray((np.clip(rgb, 0, 1) * 255 + 0.5).astype(np.uint8))
@@ -338,7 +339,6 @@ if __name__ == "__main__":
     ap.add_argument("--out", required=True)
     a = ap.parse_args()
     os.makedirs(a.out, exist_ok=True)
-    pack(fine(), os.path.join(a.out, "lines_fine.webp"), 0.22)
-    pack(deep(), os.path.join(a.out, "lines_deep.webp"), 0.65)
+    save(np.vstack([pack(fine(), 0.22), pack(deep(), 0.65)]), os.path.join(a.out, "lines.webp"), 2)
     shape(os.path.join(a.out, "shape.webp"))
     grain(os.path.join(a.out, "grain.webp"))

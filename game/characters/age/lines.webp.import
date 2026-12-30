@@ -2,8 +2,8 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://cmth50onaxixo"
-path.bptc="res://.godot/imported/lines_deep.webp-e55ded55de23a91d78ec69613afefb79.bptc.ctex"
+uid="uid://0pf2vv7wgo4c"
+path.bptc="res://.godot/imported/lines.webp-90bc161ca599a5dd7f22403c2326d005.bptc.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc"],
 "vram_texture": true
@@ -11,8 +11,8 @@ metadata={
 
 [deps]
 
-source_file="res://characters/age/lines_deep.webp"
-dest_files=["res://.godot/imported/lines_deep.webp-e55ded55de23a91d78ec69613afefb79.bptc.ctex"]
+source_file="res://characters/age/lines.webp"
+dest_files=["res://.godot/imported/lines.webp-90bc161ca599a5dd7f22403c2326d005.bptc.ctex"]
 
 [params]
 

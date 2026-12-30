@@ -7,7 +7,9 @@ render_mode diffuse_burley, specular_schlick_ggx;
 uniform sampler2D col : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D nor : hint_normal, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D srm : hint_default_white, filter_linear_mipmap, repeat_disable;
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
 uniform sampler2D pores : hint_normal, filter_linear_mipmap, repeat_enable;
+#endif
 uniform vec4 eye_uv = vec4(-1.0);          // centre, radius of the eyeball in the head texture; x < 0: no eyes here
 uniform float hard = 0.0;                  // 1 for helmets and tools: no rim, a clean gloss
 uniform vec3 tint : source_color = vec3(1.0);
@@ -16,8 +18,7 @@ uniform vec3 tint : source_color = vec3(1.0);
 instance uniform vec4 life = vec4(0.0);
 uniform int ages = 0;                      // 0 does not, 1 a head, 2 a body with bare hands
 uniform sampler2D mask : hint_default_black, filter_linear_mipmap, repeat_disable;      // R hair, G skin, B brightness of the hair (root)
-uniform sampler2D lines_fine : hint_default_black, filter_linear_mipmap_anisotropic, repeat_disable;
-uniform sampler2D lines_deep : hint_default_black, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D lines : hint_default_black, filter_linear_mipmap_anisotropic, repeat_disable;     // above the fine ones, below the deep ones
 uniform sampler2D shape : hint_default_black, filter_linear, repeat_disable;            // R greys first, G sinks, B swells
 uniform sampler2D grain : hint_default_black, filter_linear_mipmap_anisotropic, repeat_enable;   // R spots, G strands, B mottling, A creases
 uniform vec4 hands = vec4(0.0, 0.0, 1.0, 1.0);     // place of the right hand in the body texture; the left one mirrors it
@@ -52,7 +53,12 @@ void fragment() {
 
 	vec2 relief = texture(nor, UV).rg * 2.0 - 1.0;
 	relief /= sqrt(max(1.0 - dot(relief, relief), 0.05));
+#if CURRENT_RENDERER != RENDERER_COMPATIBILITY
 	relief += (texture(pores, UV * 9.0).rg - 0.5) * 0.5 * skin * near;
+#else
+	// No place for one more picture (docs/DESIGN.md, Pictures): the creases of the hand do for pores.
+	relief += (ages > 0 ? texture(grain, UV * 9.0).ab - 0.5 : vec2(0.0)) * 0.35 * skin * near;
+#endif
 	float worn = 0.0;                      // how much of the roughness of old skin
 
 	if (ages > 0) {
@@ -76,8 +82,10 @@ void fragment() {
 			// Half of the people have the lines the other way round, or two old faces would show the same ones.
 			side = life.w < 0.5 ? 1.0 : -1.0;
 			vec2 at = (vec2(side > 0.0 ? UV.x : 1.0 - UV.x, UV.y) - RECT.xy) / RECT.z;
-			fold_a = texture(lines_fine, at).rgb;
-			fold_b = texture(lines_deep, at).rgb;
+			// The rims of both squares are flat, so nothing of one runs into the other.
+			vec2 in_square = vec2(at.x, clamp(at.y, 0.004, 0.996) * 0.5);
+			fold_a = texture(lines, in_square).rgb;
+			fold_b = texture(lines, in_square + vec2(0.0, 0.5)).rgb;
 			freckled = 0.25 + 0.75 * smoothstep(0.05, 0.13, abs(UV.x - 0.5));
 			// A face that is older than its owner: the furrows of the avatar fill up and the picture calms down.
 			float youth = max(-life.y, 0.0) * flesh;

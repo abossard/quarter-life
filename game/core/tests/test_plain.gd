@@ -129,3 +129,34 @@ func test_small_things_go_out_in_the_distance() -> String:
 	for n in all:
 		n.free()
 	return "" if got == [true, false, 13.0, 3.0, 10.0, 0.0] else str(got)
+
+## A graphics card in a browser gives a material 16 places for pictures, and the engine takes those from the seventh on for the two
+## reflections of a room, for shadows and the rest. With one more of its own the browser leaves the whole thing out, without a word
+## in the game: on a Mac the people were gone and their glasses stayed.
+func test_no_material_has_too_many_pictures() -> String:
+	var wrong := ""
+	var looked := 0
+	var skip := RegEx.create_from_string("(?s)#if CURRENT_RENDERER != RENDERER_COMPATIBILITY\n.*?(#else|#endif)")
+	var sampler := RegEx.create_from_string("(?m)^\\s*(instance )?uniform .*sampler")
+	for path in _files("res://", ["gdshader", "gd"]):
+		for code in FileAccess.get_file_as_string(path).split("shader_type "):
+			if not code.begins_with("spatial"):
+				continue
+			for include in RegEx.create_from_string("#include \"(.+?)\"").search_all(code):
+				var from := include.get_string(1)
+				code += FileAccess.get_file_as_string(from if from.begins_with("res://") else path.get_base_dir().path_join(from))
+			looked += 1
+			var n := sampler.search_all(skip.sub(code, "", true)).size()
+			if n > 7:
+				wrong += "%s has %d pictures. " % [path, n]
+	return wrong if looked > 20 else "only %d shaders found" % looked
+
+func _files(dir: String, kinds: Array[String]) -> Array[String]:
+	var out: Array[String] = []
+	for f in DirAccess.get_files_at(dir):
+		if f.get_extension() in kinds:
+			out.append(dir.path_join(f))
+	for d in DirAccess.get_directories_at(dir):
+		if not d.begins_with(".") and d != "tests":
+			out.append_array(_files(dir.path_join(d), kinds))
+	return out

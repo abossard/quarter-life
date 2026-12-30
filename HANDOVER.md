@@ -47,8 +47,8 @@ a real other user of the machine who has read the key; and a tiny Godot game wit
 All that was Chromium without a window. The page of the tiny game had a `play.js` that asks `/enter` on every load, as the contract says.
 The whole game stopped there after a while. The cause is found: Godot tells the page the position of every sound 344 times a second, and those letters piled up while the
 page was busy, until the browser gave up. `tools/webpack` mends that (`mends` in `main.go`); the memory of the page then stayed the same for six minutes.
-**Look at this first:** on GitHub's virtual Mac the plainer renderer (`RENDERER=gl_compatibility tools/shot.sh …`) loses the bodies of the people after the first room; chairs, headsets and glasses stay.
-Whether Chrome and Safari on a real Mac do that too, nobody has seen yet. On Linux they stay.
+On Macs, and probably on most graphics cards, the people were invisible in the browser, all but their glasses and chairs: their material had two pictures too many
+(docs/DESIGN.md, Pictures). That is mended.
 
 **Not proven**, please look at it on the Mac:
 

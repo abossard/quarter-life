@@ -161,6 +161,12 @@ one function; ask nothing else. What everybody who adds something has to know:
 - **Classes.** The engine for browsers is smaller. `RenderingDevice` and all that belongs to it are not there, and one script that says
   such a name keeps every script that needs it from loading. Use `ClassDB` and `call()`. `tools/web/visit.js` opens the finished page in a
   browser and fails then; GitHub puts nothing online that did not pass it.
+- **Pictures.** A material can read 16 pictures at once, and the engine takes some of them: the two reflections of a room lie on places 7 and 8,
+  depth on 9, the screen on 10, shadows on 13, the sky on 14. So a material may have **7 of its own**. With one more the browser leaves out the
+  whole thing and says so only in its console ("Two textures of different types use the same sampler location"). A machine that draws
+  with its processor has 32 places and shows nothing of this. `core/tests/test_plain.gd` counts them, and the visit counts like a graphics card.
+- **Sounds.** `tools/webpack` mends two things in the engine's own sound code (`mends`). If a new Godot changes that code, the pack is not made: look
+  whether it still needs mending.
 - **Building.** One thread does everything, so whatever builds the castle calls `await Breath.take()` between two pieces.
 - **Quality.** `Pace` picks it by the time that frames take, from sharp with shadows down to 0.4 megapixels, and the settings say
   what it picked.

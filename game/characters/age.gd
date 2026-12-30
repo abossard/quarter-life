@@ -158,8 +158,7 @@ static func _give_maps(m: ShaderMaterial, part: String) -> void:
 	m.set_shader_parameter("mask", load(file))
 	m.set_shader_parameter("grain", load(DIR + "grain.webp"))
 	if part == "head":
-		m.set_shader_parameter("lines_fine", load(DIR + "lines_fine.webp"))
-		m.set_shader_parameter("lines_deep", load(DIR + "lines_deep.webp"))
+		m.set_shader_parameter("lines", load(DIR + "lines.webp"))
 		m.set_shader_parameter("shape", load(DIR + "shape.webp"))
 	elif part == "body":
 		var r: Array = _index[id]["hands"]

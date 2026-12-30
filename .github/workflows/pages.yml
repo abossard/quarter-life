@@ -13,7 +13,7 @@ permissions:
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false   # a run that has a Mac ends in peace, and only the latest push waits behind it
 
 jobs:
   build:

@@ -10,7 +10,7 @@ const { execSync } = require('child_process');
 const [folder, out, minutes = '10'] = process.argv.slice(2);
 const kinds = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.webp': 'image/webp', '.ttf': 'font/ttf' };
 // Faults of the game or of the page. That the mouse can only be caught after a click is none.
-const isFault = text => /SCRIPT ERROR|Failed to load script|Can't open|could not be loaded|RuntimeError/.test(text);
+const isFault = text => /SCRIPT ERROR|Failed to load script|Can't open|could not be loaded|RuntimeError|same sampler location/.test(text);
 
 const wait = ms => new Promise(done => setTimeout(done, ms));   // the page's own clock stops with the page
 
@@ -46,6 +46,9 @@ server.listen(0, '127.0.0.1', async () => {
   await page.addInitScript(() => {
     window.drawn = 0; const next = window.requestAnimationFrame;
     window.requestAnimationFrame = f => next.call(window, t => { window.drawn++; f(t); });
+    // A graphics card gives a material 16 places for pictures. A machine that draws with its processor gives 32 and hides what is too much.
+    const gl = WebGL2RenderingContext.prototype, ask = gl.getParameter;
+    gl.getParameter = function (what) { const n = ask.call(this, what); return what === gl.MAX_TEXTURE_IMAGE_UNITS ? Math.min(n, 16) : n; };
   });
   // The memory of the page's own process, in MB.
   const memory = () => {

@@ -264,6 +264,8 @@ func limitFor(path string) int {
 		return 512
 	case strings.HasPrefix(path, "assets/hdri/"):
 		return 1024
+	case path == "characters/age/lines.webp": // two squares, one above the other
+		return 512
 	case strings.HasPrefix(path, "characters/age/"): // wrinkles and grey hair, drawn over the pictures of the people
 		return 256
 	case fine:
