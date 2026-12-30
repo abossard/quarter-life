@@ -5,6 +5,7 @@ extends Node3D
 ## User arguments (after --):
 ##   --fixture=res://…json     play a recorded evening instead of the bridge
 ##   --quality=low|medium|high for this run only
+##   --patience=SECONDS        in a browser: how long the keep may look into its rooms before it opens
 ##   --autoplay=tour           a camera walks through the keep and shows it, again and again; a movie ends with it
 ##   --shots=tour|rooms|desks  which pictures tools/shot.sh takes of this scene
 
@@ -107,7 +108,8 @@ func _build() -> void:
 func _reveal() -> void:
 	get_viewport().disable_3d = false
 	if Moods.plain() and not _is_photo():
-		await level.warm_up()
+		var patience := Net.user_arg("patience")
+		await level.warm_up(float(patience) if patience.is_valid_float() else Level.PATIENCE)
 	Breath.budget = Breath.WALKING
 	for i in 4:
 		await get_tree().process_frame

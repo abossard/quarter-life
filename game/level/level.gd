@@ -699,13 +699,13 @@ func _rebuild(id: String) -> void:
 	if not await _clear_out(old, p, too_small):
 		_settle(id)        # somebody inside, and meanwhile a window closed
 		return
+	while old.is_restyling():
+		await old.settled
 	if not Store.sessions.has(id):
 		_busy.erase(id)
 		_reconcile()
 		return
 	var at := plan.place_of(id)
-	while old.is_restyling():
-		await old.settled
 	var r := RoomFactory.create(Store.session(id), old.own_theme)
 	add_child(r)
 	_follow_mood(r)

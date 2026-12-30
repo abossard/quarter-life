@@ -45,6 +45,20 @@ func top() -> float:
 		y -= _height(l) + 6.0
 	return y
 
+## The lower right corner of what is said. Far to the left when nobody speaks.
+func corner() -> Vector2:
+	var most := -INF
+	for l in _lines:
+		most = maxf(most, (size.x + _widest(l)) / 2.0 + 18.0)
+	return Vector2(most, size.y - low() - lift)
+
+func _widest(l: Dictionary) -> float:
+	var rows: PackedStringArray = l["rows"]
+	var widest := _name_width(l["speaker"], l["real"]) + Glass.measure(Glass.RAJ, rows[0], SIZE)
+	for k in range(1, rows.size()):
+		widest = maxf(widest, Glass.measure(Glass.RAJ, rows[k], SIZE))
+	return widest
+
 func _height(line: Dictionary) -> float:
 	return line["rows"].size() * 32.0 + 14.0
 
@@ -89,9 +103,7 @@ func _draw() -> void:
 		var rows: PackedStringArray = l["rows"]
 		var name: String = str(l["speaker"]) + ":  "
 		var name_w := _name_width(l["speaker"], l["real"])
-		var widest := name_w + Glass.measure(Glass.RAJ, rows[0], SIZE)
-		for k in range(1, rows.size()):
-			widest = maxf(widest, Glass.measure(Glass.RAJ, rows[k], SIZE))
+		var widest := _widest(l)
 		var h := _height(l)
 		var x := (size.x - widest) / 2.0
 		draw_rect(Rect2(x - 18, y - h, widest + 36, h), Color(0.0, 0.0, 0.0, 0.55 * a))

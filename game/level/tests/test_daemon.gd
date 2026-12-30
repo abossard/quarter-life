@@ -352,6 +352,24 @@ func test_a_window_moves_to_another_room() -> String:
 	await _end()
 	return wrong
 
+## A room gets a new look and too many windows at once, and while it waits for the look the session ends.
+func test_a_session_ends_while_its_room_changes() -> String:
+	_start()
+	var s := d.open_session(1)
+	d.open_session(1)
+	d.tell_world()
+	await _build()
+	level.room(s["id"]).restyle({"theme": "foundry" if level.room(s["id"]).theme != "foundry" else "glasshouse"})
+	for i in 14:
+		d.open_window(s, "agent")
+	d.tell_world()
+	var waits := await _until(func() -> bool: return level._busy.has(s["id"]) and level.room(s["id"]).is_restyling(), 5.0)
+	await _pass(0.1)
+	d.sessions.erase(s)
+	var wrong := await _tell_and_look() if waits else "the room does not wait for its new look"
+	await _end()
+	return wrong
+
 ## The session ends while the person stands at the open door, and they walk on.
 func test_nobody_is_walled_in() -> String:
 	var wrong := ""

@@ -68,6 +68,8 @@ type pack struct {
 	Piece   int      `json:"piece"`
 	Args    []string `json:"args"`
 	Files   []file   `json:"files"`
+	// The programs of the graphics card, if a visit wrote them down.
+	Programs *part `json:"programs,omitempty"`
 }
 
 func main() {
@@ -84,6 +86,7 @@ func run(ctx context.Context) error {
 	godot := flag.String("godot", "", "Godot 4.8; without it the one that quarterlife uses, which is fetched when there is none")
 	version := flag.String("version", "dev", "what the pack is called")
 	fixture := flag.String("fixture", "res://dev/fixtures/keep.json", "the evening that the demo plays")
+	programs := flag.String("programs", "", "the programs of the graphics card that tools/web/visit.js wrote down, if there are any")
 	flag.Parse()
 	out := flag.Arg(0)
 	// Godot works in the folder of the game, so what it gets must not depend on ours.
@@ -139,7 +142,7 @@ func run(ctx context.Context) error {
 	if err := export(ctx, program, work, filepath.Join(raw, "index.html")); err != nil {
 		return err
 	}
-	return write(*root, raw, out, *version, *fixture)
+	return write(*root, raw, out, *version, *fixture, *programs)
 }
 
 // --- Godot's template -------------------------------------------------------------------------------------------------------
@@ -362,7 +365,7 @@ func export(ctx context.Context, godot, game, to string) error {
 
 // --- the pack ---------------------------------------------------------------------------------------------------------------
 
-func write(root, raw, out, version, fixture string) error {
+func write(root, raw, out, version, fixture, programs string) error {
 	fmt.Println("Packing")
 	if err := os.RemoveAll(filepath.Join(out, "p")); err != nil {
 		return err
@@ -375,6 +378,7 @@ func write(root, raw, out, version, fixture string) error {
 		filepath.Join(root, "web", "index.html"):              "index.html",
 		filepath.Join(root, "web", "page.css"):                "page.css",
 		filepath.Join(root, "web", "play.js"):                 "play.js",
+		filepath.Join(root, "web", "programs.js"):             "programs.js",
 		filepath.Join(root, "docs", "images", "castle.webp"):  "castle.webp",
 		filepath.Join(fonts, "Cinzel.ttf"):                    "Cinzel.ttf",
 		filepath.Join(fonts, "Rajdhani-Medium.ttf"):           "Rajdhani-Medium.ttf",
@@ -405,6 +409,14 @@ func write(root, raw, out, version, fixture string) error {
 		}
 		p.Files = append(p.Files, f)
 	}
+	if programs != "" {
+		one, err := packPrograms(programs, out)
+		if err != nil {
+			return err
+		}
+		p.Programs = one
+		total += one.Bytes
+	}
 	b, err := json.MarshalIndent(p, "", " ")
 	if err != nil {
 		return err
@@ -419,7 +431,7 @@ func write(root, raw, out, version, fixture string) error {
 	return nil
 }
 
-// What Godot 4.8.0 does with sound in a browser, and what it does here instead.
+// What Godot 4.8.0 does in a browser, and what it does here instead.
 var mends = map[string][]struct{ old, new string }{
 	"engine.js": {
 		// It sent a view of its whole buffer, and the browser copies all that is behind a view: 32 KB for every 128 samples.
@@ -427,6 +439,9 @@ var mends = map[string][]struct{ old, new string }{
 			`{const piece=wbuf.slice(0,tot_sent);port.postMessage({cmd:"chunk",data:piece},[piece.buffer])}`},
 		{`worklet.port.onmessage=event=>{const[id,data]=event.data;`,
 			`worklet.port.onmessage=event=>{event.target.postMessage(0);const[id,data]=event.data;`},
+		// A program of the graphics card that is there already takes the place of the one that was to be made. See web/programs.js.
+		{`_emscripten_glLinkProgram=program=>{program=GL.programs[program];GLctx.linkProgram(program);`,
+			`_emscripten_glLinkProgram=id=>{const program=GL.programs[id]=GLctx.linkProgram(GL.programs[id])||GL.programs[id];`},
 	},
 	// Every sound that plays told its position 344 times a second, whether anybody listened or not. While the page was busy, those
 	// letters piled up, 2 KB each, until the browser gave up. Now each waits for an answer to the one before.
@@ -470,6 +485,31 @@ func mend(name string, js []byte) ([]byte, error) {
 		js = bytes.Replace(js, []byte(m.old), []byte(m.new), 1)
 	}
 	return js, nil
+}
+
+// packPrograms puts what a visit wrote down into the pack.
+func packPrograms(from, out string) (*part, error) {
+	b, err := os.ReadFile(from)
+	if err != nil {
+		return nil, err
+	}
+	var list struct {
+		Texts    []json.RawMessage `json:"texts"`
+		Programs []json.RawMessage `json:"programs"`
+	}
+	if err := json.Unmarshal(b, &list); err != nil {
+		return nil, fmt.Errorf("%s: %w", from, err)
+	}
+	if len(list.Programs) == 0 {
+		return nil, fmt.Errorf("%s names no programs", from)
+	}
+	var packed bytes.Buffer
+	z, _ := gzip.NewWriterLevel(&packed, gzip.BestCompression)
+	_, _ = z.Write(b)
+	_ = z.Close()
+	p := &part{"p/programs." + sum(packed.Bytes())[:12] + ".bin", packed.Len()}
+	fmt.Printf("%d programs of the graphics card, %d KB\n", len(list.Programs), packed.Len()>>10)
+	return p, os.WriteFile(filepath.Join(out, p.Path), packed.Bytes(), 0o644)
 }
 
 // split packs pieces of equal length, each for itself, so that the page can load and unpack them side by side.

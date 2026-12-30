@@ -6,6 +6,7 @@ const KEEP := 4
 const LIFE := 75.0
 
 var _room := 1.0           ## 0 while the key hints need the space of the older lines
+var _aside := 1.0          ## 0 for the lines that somebody speaks across
 var _calls: Array[Dictionary] = []   ## {from, to, text, color, age, kind}
 
 func _ready() -> void:
@@ -30,16 +31,24 @@ func _process(delta: float) -> void:
 	if _calls.is_empty():
 		return
 	_room = move_toward(_room, 0.0 if hud.shows_hints() and hud.target["kind"] != "" else 1.0, delta * 5.0)
+	_aside = move_toward(_aside, 0.0 if _spoken_across() else 1.0, delta * 5.0)
 	for c in _calls:
 		c["age"] += delta
 	if _calls[-1]["age"] > LIFE:
 		_calls.pop_back()
 	queue_redraw()
 
+func _wide() -> float:
+	return minf(WIDTH, size.x - (400.0 if tight() else 470.0))
+
+func _spoken_across() -> bool:
+	return hud.subtitles.visible and hud.subtitles.corner().x > size.x - 40.0 - _wide()
+
 func _draw() -> void:
 	var right := size.x - 40
 	var y := size.y - 22.0
-	var wide := minf(WIDTH, size.x - (400.0 if tight() else 470.0))
+	var wide := _wide()
+	var free: float = hud.subtitles.corner().y + 6.0      # above this somebody speaks
 	draw_line(Vector2(right - 200, y), Vector2(right, y), Glass.FAINT, 1.5, true)
 	draw_line(Vector2(right - 46, y), Vector2(right, y), Glass.ORANGE, 3.0, true)
 	if _calls.is_empty():
@@ -49,6 +58,8 @@ func _draw() -> void:
 	for i in (1 if tight() else _calls.size()):
 		var c := _calls[i]
 		var a := (1.0 if i == 0 else (0.86 - i * 0.12) * _room) * clampf(LIFE - c["age"], 0.0, 1.0)
+		if y - 46.0 < free:
+			a *= _aside
 		var slide := (1.0 - smoothstep(0.0, 0.35, c["age"])) * 60.0
 		var x := right - wide + slide
 		var fresh: float = clampf(1.0 - c["age"] / 6.0, 0.0, 1.0)

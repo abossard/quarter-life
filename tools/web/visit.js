@@ -1,7 +1,8 @@
 // Visits the castle in a browser and looks whether it opens: visit.js FOLDER OUT [MINUTES]
 // FOLDER is a web pack (tools/web.sh). Pictures and what the browser says go to OUT. It fails when a script of the game does not load, when
 // the page has a fault, and when nobody has come in after MINUTES (10). It needs Playwright; BROWSER names an installed one, like chrome.
-// GAME_ARGS are more arguments for the game. LOADS=1 is for machines without a graphics card: there it is enough when no fault shows in MINUTES.
+// GAME_ARGS are more arguments for the game. PROGRAMS=FILE writes down what the graphics card had to make, for the next pack (tools/web.sh);
+// --patience=900 among the arguments lets the castle look into every room for it before it opens. LOADS=1 is for machines without a graphics card: there it is enough when no fault shows in MINUTES.
 const fs = require('fs'), http = require('http'), path = require('path');
 let chromium;
 try { ({ chromium } = require('playwright')); } catch { ({ chromium } = require('playwright-core')); }
@@ -36,6 +37,7 @@ server.listen(0, '127.0.0.1', async () => {
   const browser = await chromium.launch({ headless: false, channel: process.env.BROWSER || undefined,
     args: ['--ignore-gpu-blocklist', '--use-gl=angle', process.platform === 'darwin' ? '--use-angle=metal' : '--use-angle=gl'] });
   const page = await browser.newPage({ viewport: { width: 960, height: 540 } });
+  if (process.env.PROGRAMS) await page.addInitScript(() => { addEventListener('DOMContentLoaded', () => Programs.record()); });
   page.on('console', m => {
     const text = m.text(); say(`${m.type()} ${text}`);
     if (text.includes('QUARTERLIFE OPEN')) open = true;
@@ -49,14 +51,12 @@ server.listen(0, '127.0.0.1', async () => {
     // A graphics card gives a material 16 places for pictures. A machine that draws with its processor gives 32 and hides what is too much.
     const gl = WebGL2RenderingContext.prototype, ask = gl.getParameter;
     gl.getParameter = function (what) { const n = ask.call(this, what); return what === gl.MAX_TEXTURE_IMAGE_UNITS ? Math.min(n, 16) : n; };
-    // What the page waits for: calls that need an answer from the graphics card, in milliseconds, and how many programs it has made.
-    window.waits = { programs: 0 };
+    // What the page waits for: calls that need an answer from the graphics card, in milliseconds.
+    window.waits = {};
     for (const name of ['getShaderParameter', 'getProgramParameter', 'getUniformLocation', 'getUniformBlockIndex', 'readPixels', 'getError', 'finish', 'clientWaitSync', 'getBufferSubData', 'texImage2D', 'compressedTexImage2D', 'bufferData', 'drawElements', 'drawElementsInstanced']) {
       const call = gl[name];
       gl[name] = function (...a) { const t = performance.now(), r = call.apply(this, a); window.waits[name] = (window.waits[name] || 0) + performance.now() - t; return r; };
     }
-    const link = gl.linkProgram;
-    gl.linkProgram = function (p) { window.waits.programs++; return link.call(this, p); };
   });
   // The memory of the page's own process, in MB.
   const memory = () => {
@@ -76,8 +76,14 @@ server.listen(0, '127.0.0.1', async () => {
   // A busy page answers late or never, and nothing here may wait for it for good.
   const picture = name => Promise.race([page.screenshot({ path: path.join(out, name), timeout: 50000 }).catch(e => say(`no picture: ${e.message}`)), wait(60000)]);
   const drawn = () => Promise.race([page.evaluate(() => window.drawn).catch(() => NaN), wait(60000).then(() => NaN)]);
-  const waits = async () => say('waited for: ' + await Promise.race([page.evaluate(() => Object.entries(window.waits).filter(w => w[1] > 50 || w[0] === 'programs')
-    .sort((a, b) => b[1] - a[1]).map(w => w[0] + ' ' + (w[0] === 'programs' ? w[1] : (w[1] / 1000).toFixed(1) + ' s')).join(', ')).catch(() => '?'), wait(60000).then(() => '?')]));
+  const programs = () => Promise.race([page.evaluate(() => `${Programs.count.asked} programs, ${Programs.count.found} of them made ahead`).catch(() => '?'), wait(60000).then(() => '?')]);
+  const writeDown = async () => {
+    if (!process.env.PROGRAMS) return;
+    const text = await Promise.race([page.evaluate(() => Programs.write()).catch(e => say(`programs: ${e.message}`)), wait(120000)]);
+    if (text) { fs.writeFileSync(process.env.PROGRAMS, text); say(`${JSON.parse(text).programs.length} programs written down, ${text.length >> 10} KB`); }
+  };
+  const waits = async () => say(await programs() + ', waited for: ' + await Promise.race([page.evaluate(() => Object.entries(window.waits).filter(w => w[1] > 50)
+    .sort((a, b) => b[1] - a[1]).map(w => `${w[0]} ${(w[1] / 1000).toFixed(1)} s`).join(', ')).catch(() => '?'), wait(60000).then(() => '?')]));
   let minute = 0;
   for (const end = from + minutes * 60000; !open && !faults.length && Date.now() < end;) {
     await wait(5000); say(`memory ${memory()} MB`);
@@ -90,7 +96,7 @@ server.listen(0, '127.0.0.1', async () => {
   if (!open && !faults.length && !loads) faults.push(`nobody came in after ${minutes} minutes`);
   if (open && !faults.length) {
     result = `The castle opened after ${Math.round((Date.now() - from) / 1000)} s.`;
-    await waits();
+    await waits(); await writeDown();
     // The first people come after a minute and a half. With GAME_ARGS=--from=people the tour begins with them.
     const until = Date.now() + 6 * 60000;
     for (let i = 0; i < 12 && !faults.length && Date.now() < until; i++) {
@@ -98,6 +104,7 @@ server.listen(0, '127.0.0.1', async () => {
       result += `\n${((await drawn() - before) / (Date.now() - then) * 1000).toFixed(1)} pictures a second, ${memory()} MB`;
       await picture(`inside${String(i).padStart(2, '0')}.png`);
     }
+    await waits(); await writeDown();
   }
   console.log(faults.length ? `FAIL\n${faults.slice(0, 12).join('\n').slice(0, 3000)}` : result);
   say(result);

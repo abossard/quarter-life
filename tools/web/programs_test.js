@@ -1,0 +1,64 @@
+// Does a program that was made ahead behave like one that the engine made? programs_test.js draws the same with and without web/programs.js.
+// It needs Playwright and a browser that can make programs side by side; without either it says so and is content.
+const fs = require('fs'), path = require('path');
+let chromium;
+try { ({ chromium } = require('playwright')); } catch { try { ({ chromium } = require('playwright-core')); } catch { console.log('SKIP no Playwright'); process.exit(0); } }
+
+const lib = fs.readFileSync(path.join(__dirname, '../../web/programs.js'), 'utf8');
+// What engine.js does, with the line that tools/webpack mends.
+const engine = () => {
+  const head = '#version 300 es\n', V = n => `${head}layout(location=0) in vec2 a;\nout vec2 u;\nuniform float size;\nvoid main(){u=a*float(${n});gl_Position=vec4(a*size,0.,1.);}`;
+  const F = n => `${head}precision highp float;\nin vec2 u;\nout vec4 c;\nuniform vec4 paint;\nuniform Block { vec4 more; };\nvoid main(){c=paint+more+vec4(0.,0.,0.,float(${n}));}`;
+  const P = `${head}layout(location=0) in vec2 a;\nout vec2 moved;\nvoid main(){moved=a;gl_Position=vec4(0.);}`, N = `${head}precision highp float;\nout vec4 c;\nvoid main(){c=vec4(1.);}`;
+  window.run = extra => {
+    const gl = document.getElementById('c').getContext('webgl2', { alpha: false, antialias: false }), programs = [], said = [];
+    const build = (v, f, sent) => {
+      const id = programs.length; programs[id] = gl.createProgram(); programs[id].name = id;
+      const shaders = [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]].map(([kind, text]) => {
+        const s = gl.createShader(kind); gl.shaderSource(s, text); gl.compileShader(s);
+        if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) said.push('compile ' + gl.getShaderInfoLog(s));
+        gl.attachShader(programs[id], s); return s;
+      });
+      if (sent) gl.transformFeedbackVaryings(programs[id], sent, gl.INTERLEAVED_ATTRIBS);
+      const p = programs[id] = gl.linkProgram(programs[id]) || programs[id];
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) said.push('link ' + gl.getProgramInfoLog(p));
+      shaders.forEach(s => { gl.detachShader(p, s); gl.deleteShader(s); });
+      return p;
+    };
+    for (let i = 0; i < 6; i++) build(V(i % 3), F(i));
+    build(V(0), F(0));               // the same once more
+    build(P, N, ['moved']);
+    if (extra) { build(V(0), F(77)); build(V(99), F(1)); build(`${head}nonsense`, F(1)); }
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, gl.createBuffer()); gl.bufferData(gl.UNIFORM_BUFFER, new Float32Array([0, 0.25, 0, 0]), gl.STATIC_DRAW);
+    const drawn = programs.slice(0, 7).map(p => {
+      gl.useProgram(p); gl.uniformBlockBinding(p, gl.getUniformBlockIndex(p, 'Block'), 0);
+      gl.uniform1f(gl.getUniformLocation(p, 'size'), 1); gl.uniform4f(gl.getUniformLocation(p, 'paint'), 1, 0, 0.5, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT); gl.drawArrays(gl.TRIANGLES, 0, 3);
+      const one = new Uint8Array(4); gl.readPixels(5, 5, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, one); return one.join(' ');
+    });
+    return { said, drawn, names: programs.map(p => p.name), error: gl.getError() };
+  };
+};
+
+(async () => {
+  const browser = await chromium.launch({ headless: false, channel: process.env.BROWSER || undefined, args: ['--ignore-gpu-blocklist', '--use-gl=angle', process.platform === 'darwin' ? '--use-angle=metal' : '--use-angle=gl'] });
+  const visit = async (what, arg) => {
+    const page = await browser.newPage(); await page.setContent('<canvas id=c></canvas>');
+    await page.addScriptTag({ content: lib }); await page.evaluate(engine); const answer = await page.evaluate(what, arg); await page.close(); return answer;
+  };
+  const faults = [], same = (what, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) faults.push(`${what}: ${JSON.stringify(a)} and not ${JSON.stringify(b)}`); };
+  const plain = await visit(() => run(true));
+  const written = await visit(() => { Programs.record(); Programs.watch(c); run(false); return Programs.write(); });
+  same('programs written down', JSON.parse(written).programs.length, 7);
+  const ahead = await visit(async text => { Programs.watch(c); await Programs.make(c, JSON.parse(text)); return { ...run(true), count: Programs.count }; }, written);
+  const many = await visit(() => !!c.getContext('webgl2').getExtension('KHR_parallel_shader_compile'));
+  if (!many) console.log('SKIP this browser makes one program after the other');
+  else same('programs that were there', ahead.count, { asked: 11, found: 7 });
+  for (const what of ['said', 'drawn', 'names', 'error']) same(what, ahead[what], plain[what]);
+  same('faults that the engine hears of', plain.said.length, 2);
+  await browser.close();
+  console.log(faults.length ? `FAIL\n${faults.join('\n')}` : `ok, ${ahead.count.found} of ${ahead.count.asked} were there`);
+  process.exit(faults.length ? 1 : 0);
+})();

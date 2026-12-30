@@ -143,6 +143,19 @@ func test_the_capture_of_a_key_on_its_page() -> String:
 	tear_down()
 	return out
 
+func test_a_name_on_the_card_is_never_cut_for_the_state() -> String:
+	var card := preload("res://ui/visor/card.gd")
+	for inner: float in [256.0, 296.0, 396.0]:
+		for title: String in ["Bo", "Ada Rebound", "Ingrid Formwerk", "Tomasz Stopwatch"]:
+			for label: String in ["WORKING", "NEEDS YOU"]:
+				var h: Dictionary = card.name_beside(title, label, "12 min", inner)
+				var wide := Glass.measure(Glass.RAJ_BOLD, h["title"], h["px"]) + (0.0 if h["below"] else card._chip_width(h["tag"]) + 12.0)
+				if h["title"] != title.to_upper() or not (h["tag"] as String).begins_with(label):
+					return "%s, %s at %d: %s" % [title, label, inner, h]
+				if wide > inner:
+					return "%s runs into %s at %d" % [title, label, inner]
+	return ""
+
 func test_each_state_has_its_own_word() -> String:
 	var words := {}
 	for s: String in ["working", "needs_input", "idle", "done", "errored", "asleep", "unknown"]:

@@ -201,7 +201,7 @@ The same game, exported for the web, in a page. There are two uses, and both ser
 - **Live**: `quarterlife --browser` serves the pack on `127.0.0.1` and opens it. No Godot is needed on the machine.
 
 ### The web pack
-Made by `tools/web.sh DIR`. Only static files, no secrets: `index.html`, `page.css`, `play.js` (ours), `engine.js` (Godot's), and
+Made by `tools/web.sh DIR`. Only static files, no secrets: `index.html`, `page.css`, `play.js`, `programs.js` (ours), `engine.js` (Godot's), and
 `pack.json` with the large files in parts. Each part is a gzip stream of `piece` bytes of the file, the last one of the rest:
 
 ```json
@@ -211,6 +211,12 @@ Made by `tools/web.sh DIR`. Only static files, no secrets: `index.html`, `page.c
 
 The page loads the parts, shows how much has arrived, puts them together and starts the engine. `args` are the arguments of the game when
 nobody gives it a bridge.
+
+`"programs":{"path":"p/programs.….bin","bytes":…}` is there when a visit before this one wrote down which programs the graphics card has to make (gzip, one JSON):
+`{"context":{…},"lines":["…"],"texts":[[0,1,…]],"programs":[[0,1],[0,2,"35980 out_xform …"]]}`. A text is a list of lines, a program its vertex and fragment text and what it sends
+back. `programs.js` has the browser make them side by side while the parts still arrive, and `engine.js`, mended for it, gets the finished one when it asks for these texts. What is not in the
+list, or wrong for this graphics card, is made when it is needed, as ever. So an old list is no harm, only slower.
+`PROGRAMS=FILE node tools/web/visit.js PACK OUT` writes the list, `PROGRAMS=FILE tools/web.sh DIR` packs it.
 
 ### The bridge as a web server
 Only with `--browser`. It listens on `127.0.0.1` alone, and every answer except `/bridge.json`, `/enter` and `/ws` is a file of the pack.

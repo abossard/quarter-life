@@ -108,3 +108,20 @@ func test_a_pane_that_moves_closes_no_panel() -> String:
 	if not hud.ticker.watched.is_empty(): out = "a pane that is gone is still watched"
 	tear_down()
 	return out
+
+## What somebody says is read, not the calls of a minute ago that would shine through it.
+func test_old_calls_give_way_to_who_speaks() -> String:
+	set_up()
+	for i in 3:
+		Bus.mail_received.emit({"from": {"name": "ada", "window": "ada"}, "to": {"name": "bob", "window": "bob"}, "text": "The retry branch is ready. Can you look at the jitter once more?", "session": "s"})
+	pass_time(hud.calls, 1.0)
+	var before: float = hud.calls._aside
+	Bus.subtitle.emit("Ada", "It goes well. I was at this: porting settings.tsx. I have used 55 percent of my context. I will tell you when it is done.", 3.0, Color.ORANGE)
+	pass_time(hud.calls, 1.0)
+	var during: float = hud.calls._aside
+	pass_time(hud.subtitles, 4.0)
+	Bus.subtitle.emit("Ada", "Yes.", 3.0, Color.ORANGE)
+	pass_time(hud.calls, 1.0)
+	var short: float = hud.calls._aside
+	tear_down()
+	return "" if before == 1.0 and during == 0.0 and short == 1.0 else "%s without a word, %s with many, %s with one" % [before, during, short]

@@ -137,7 +137,11 @@ static func _row(rank: int, h: float, draw_it: Callable) -> Dictionary:
 ## The rows of a person. The rank says which ones stay when there is little room; nine and more always do.
 func _person(window: String, agent: Dictionary, state: String) -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
-	out.append(_row(10, 38, _name_row.bind(state, agent)))
+	var since := Glass.ago(float(agent.get("state_since", 0)))
+	var head := name_beside(_target["title"], Glass.state_label(state), since, width() - 44.0)
+	out.append(_row(10, 38, _name_row.bind(head, state)))
+	if head["below"]:
+		out.append(_row(10, 34, _state_row.bind(head["tag"], state)))
 	out.append(_row(10, 27, _real_row.bind(window)))
 	var life := PackedStringArray([str(agent.get("pronouns", "")), Words.age(agent), Words.served(agent)])
 	var said := "  ·  ".join(Array(life).filter(func(s: String) -> bool: return s != ""))
@@ -169,14 +173,36 @@ func _person(window: String, agent: Dictionary, state: String) -> Array[Dictiona
 		out.append(_row(2, 32, _counts_row.bind(agent)))
 	return out
 
-func _name_row(at: Vector2, inner: float, a: float, state: String, agent: Dictionary) -> void:
+## A name is never cut to make room for the state. It gets a little smaller, then the state says no time, and then the
+## state goes into a row of its own.
+static func name_beside(title: String, label: String, since: String, inner: float) -> Dictionary:
+	title = title.to_upper()
+	var full := 38 if inner > 360.0 else 31
+	var least := 30 if inner > 360.0 else 24
+	var tags := [label + "  " + since, label] if since != "" else [label]
+	for tag: String in tags:
+		for px in range(full, least - 1, -1):
+			if Glass.measure(Glass.RAJ_BOLD, title, px) <= inner - _chip_width(tag) - 12:
+				return {"title": title, "px": px, "tag": tag, "below": false}
+	var alone := full
+	while alone > least and Glass.measure(Glass.RAJ_BOLD, title, alone) > inner:
+		alone -= 1
+	return {"title": Glass.fit(Glass.RAJ_BOLD, title, alone, inner), "px": alone, "tag": tags[0], "below": true}
+
+static func _chip_width(tag: String) -> float:
+	return Glass.measure(Glass.RAJ_BOLD, tag, 22) + 48
+
+func _name_row(at: Vector2, inner: float, a: float, head: Dictionary, state: String) -> void:
+	Glass.text(self, Glass.RAJ_BOLD, at + Vector2(0, 30), head["title"], head["px"], Glass.fade(Glass.ORANGE, a))
+	if not head["below"]:
+		_chip(at + Vector2(inner - _chip_width(head["tag"]), 5), a, head["tag"], state)
+
+func _state_row(at: Vector2, _inner: float, a: float, tag: String, state: String) -> void:
+	_chip(at + Vector2(0, 2), a, tag, state)
+
+func _chip(at: Vector2, a: float, tag: String, state: String) -> void:
 	var color := Glass.state_color(state)
-	var since := Glass.ago(float(agent.get("state_since", 0)))
-	var tag := Glass.state_label(state) + ("  " + since if since != "" else "")
-	var tag_w := Glass.measure(Glass.RAJ_BOLD, tag, 22) + 48
-	var size_of_name := 38 if inner > 360.0 else 31
-	Glass.text(self, Glass.RAJ_BOLD, at + Vector2(0, 30), Glass.fit(Glass.RAJ_BOLD, _target["title"].to_upper(), size_of_name, inner - tag_w - 12), size_of_name, Glass.fade(Glass.ORANGE, a))
-	var chip := Rect2(at.x + inner - tag_w, at.y + 5, tag_w, 28)
+	var chip := Rect2(at, Vector2(_chip_width(tag), 28))
 	Glass.plate(self, chip, 7, Glass.fade(color, 0.20 * a), Glass.fade(color, 0.9 * a), 1.4)
 	var light := color.lerp(Color.WHITE, 0.25)
 	Glass.state_mark(self, chip.position + Vector2(18, 14), 8.5, state, Glass.fade(light, a))
@@ -218,7 +244,7 @@ func _message_row(at: Vector2, inner: float, a: float, s: String) -> void:
 func _work(w: Dictionary) -> Dictionary:
 	if w["kind"] != "held":
 		return _row(5, 29, _work_row.bind(w, 1))
-	var lines := Glass.rows(Glass.RAJ, w["text"], 21, width() - 44.0 - WORD_WIDE, 2).size()
+	var lines := Glass.rows(Glass.RAJ, w["text"], 21, width() - 44.0 - WORD_WIDE, 3 if tight() else 2).size()
 	return _row(9, 5 + 24 * lines, _work_row.bind(w, lines))
 
 ## A task, a port, a branch, a finished command, or a hand that says stop. Each has its sign and its word.

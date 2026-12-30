@@ -18,7 +18,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
@@ -32,15 +32,38 @@ jobs:
             build/web-src
           key: castle-${{ hashFiles('game/**', 'tools/webpack/**', 'internal/engine/godot.go') }}
           restore-keys: castle-
-      - run: tools/web.sh build/web
-      - run: du -sh build/web && ls -la build/web
+      # What the graphics card had to make on an earlier visit. An old list still helps, see docs/PROTOCOL.md, "The web pack".
+      - id: programs
+        uses: actions/cache@v4
+        with:
+          path: programs
+          key: programs-${{ hashFiles('game/**', 'web/programs.js', 'tools/web/visit.js') }}
+          restore-keys: programs-
+      - run: |
+          test ! -s programs/list.json || export PROGRAMS="$PWD/programs/list.json"
+          tools/web.sh build/web
+          du -sh build/web && ls -la build/web
       # Does every script load? There is no graphics card here, so nobody waits until the castle is open.
       - name: A quick look with Chrome
         run: |
           sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends xvfb libgl1-mesa-dri libglx-mesa0
           npm install --silent --no-save --prefix "$RUNNER_TEMP/visit" playwright-core@1.63.0
-          export NODE_PATH="$RUNNER_TEMP/visit/node_modules" BROWSER=chrome LOADS=1 GAME_ARGS=--quality=0
-          xvfb-run -a -s "-screen 0 1280x800x24" node tools/web/visit.js build/web visit 2
+          export NODE_PATH="$RUNNER_TEMP/visit/node_modules" BROWSER=chrome
+          xvfb-run -a -s "-screen 0 800x600x24" node tools/web/programs_test.js
+          LOADS=1 GAME_ARGS=--quality=0 xvfb-run -a -s "-screen 0 1280x800x24" node tools/web/visit.js build/web visit 2
+      # It takes long without a graphics card, and only a new game needs it. The page is as good without, only slower.
+      - name: Write down the programs of the graphics card
+        if: steps.programs.outputs.cache-hit != 'true'
+        continue-on-error: true
+        timeout-minutes: 32
+        run: |
+          mkdir -p programs
+          export NODE_PATH="$RUNNER_TEMP/visit/node_modules" BROWSER=chrome GAME_ARGS=--patience=1200 PROGRAMS="$PWD/programs/new.json"
+          xvfb-run -a -s "-screen 0 1280x800x24" node tools/web/visit.js build/web visit/programs 25 || true
+          test -s programs/new.json
+          mv programs/new.json programs/list.json
+          cp programs/list.json visit/programs/
+          PROGRAMS="$PWD/programs/list.json" tools/web.sh build/web
       - if: always()
         uses: actions/upload-artifact@v4
         with:

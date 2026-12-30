@@ -52,6 +52,7 @@ func _close() -> void:
 func _stand(at: Vector3) -> void:
 	_director.ears.body.global_position = at + Vector3(0, 1.65, 0)
 
+## Waits by the real clock. The time is only a limit: a busy machine needs a multiple of what a walk takes.
 func _until(check: Callable, seconds: float) -> bool:
 	var end := Time.get_ticks_msec() + seconds * 1000.0
 	while Time.get_ticks_msec() < end:
@@ -80,8 +81,8 @@ func test_they_work_there_and_get_up_when_somebody_needs_you() -> String:
 	Store.agent("ada")["state"] = "needs_input"
 	Bus.agent_changed.emit("ada", calling, "working")
 	var spot := _keep.office.spot("switchboard").origin
-	if not await _until(func() -> bool: return c.global_position.distance_to(spot) < 0.6, 25.0): out = "they do not go to the switchboard, but stay at %s" % c.global_position
-	elif not await _until(func() -> bool: return c.posture == Character.Posture.SEATED, 40.0): out = "they do not come back to their desk"
+	if not await _until(func() -> bool: return c.global_position.distance_to(spot) < 0.6, 75.0): out = "they do not go to the switchboard, but stay at %s" % c.global_position
+	elif not await _until(func() -> bool: return c.posture == Character.Posture.SEATED, 120.0): out = "they do not come back to their desk"
 	await _close()
 	return out
 

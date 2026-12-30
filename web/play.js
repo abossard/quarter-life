@@ -36,7 +36,7 @@
 
   // --- loading ---
 
-  const total = () => pack.files.reduce((n, f) => n + f.parts.reduce((m, p) => m + p.bytes, 0), 0);
+  const total = () => pack.files.reduce((n, f) => n + f.parts.reduce((m, p) => m + p.bytes, 0), pack.programs?.bytes || 0);
   const mb = n => Math.round(n / 1e6);
 
   const loadPart = async (part, into, at, arrived) => {
@@ -60,6 +60,18 @@
     }
   };
 
+  // It only saves time, so nothing that goes wrong here may keep the castle shut.
+  let programs = Promise.resolve();
+  const loadPrograms = async (part, arrived) => {
+    try {
+      const r = await fetch(part.path);
+      if (!r.ok) throw new Error(`${part.path}: ${r.status}`);
+      const from = await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).json();
+      programs = Programs.make($('canvas'), from).catch(e => console.warn('programs:', e));
+    } catch (e) { console.warn('programs:', e); }
+    arrived(part.bytes);
+  };
+
   const loadAll = async () => {
     const whole = total(); let have = 0;
     const arrived = n => {
@@ -67,6 +79,7 @@
       $('doing').textContent = have < whole ? `Loading the castle: ${mb(have)} of ${mb(whole)} MB` : 'Opening the gate';
     };
     const files = {}, jobs = [];
+    if (pack.programs) jobs.push(() => loadPrograms(pack.programs, arrived));
     for (const f of pack.files) {
       files[f.name] = new Uint8Array(f.bytes);
       f.parts.forEach((p, i) => jobs.push(() => loadPart(p, files[f.name], i * pack.piece, arrived)));
@@ -82,8 +95,10 @@
 
   const start = async more => {
     $('doors').hidden = true; $('work').hidden = false;
+    Programs.watch($('canvas'));
     try {
       const files = await loadAll();
+      await programs;
       const args = ['--main-pack', 'index.pck', '--', ...(live ? [`--bridge=ws://${location.host}/ws`, `--token=${token}`] : pack.args), ...more];
       const keys = await layout();
       if (keys) args.push(`--keys=${keys}`);

@@ -32,6 +32,7 @@ TUIOS stays in charge. The castle shows only what TUIOS says, and everything you
 | ![Four more rooms](docs/images/rooms_b.webp) Rooms look different, so that you find them again. | ![The keep at night](docs/images/castle.webp) The keep at night. |
 | ![Looking at a desk](docs/images/desk.webp) Look at a desk, and the visor says who works there on what. | ![Speaking to somebody](docs/images/speak.webp) Hold `V` and speak. What you say becomes their prompt. |
 | ![At a terminal](docs/images/terminal.webp) `E` sits you down at their terminal. It is the real pane. | ![The directory](docs/images/directory.webp) `Tab` finds everybody and walks you there. |
+| ![The manager in their office](docs/images/office.webp) The manager, their switchboard with a lamp for every room, and the cat. | ![Putting a chest into a room](docs/images/build.webp) `B` changes the room you are in, while everybody works on. |
 
 All pictures and films are from the game itself, with made-up sessions.
 
