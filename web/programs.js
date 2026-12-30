@@ -25,6 +25,9 @@ const Programs = (() => {
   // Puts itself between the engine and the graphics card, for all that has to do with making programs.
   const between = gl => {
     const real = Object.getPrototypeOf(gl);
+    // For headsets, which the castle does not know. Where it is missing, as on a Mac, the engine writes one more line into every text, and
+    // the list of another machine would be of no use. So nobody has it.
+    gl.getSupportedExtensions = () => (real.getSupportedExtensions.call(gl) || []).filter(name => name !== 'OVR_multiview2');
     const make = shader => {
       if (!shader.waits) return;
       shader.waits = false;

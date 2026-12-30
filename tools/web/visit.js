@@ -99,6 +99,9 @@ server.listen(0, '127.0.0.1', async () => {
   if (open && !faults.length) {
     result = `The castle opened after ${Math.round((Date.now() - from) / 1000)} s.`;
     await waits(); await writeDown();
+    // A slow machine has made only some of the list when the castle begins, but the engine must have use for those.
+    const [asked, found, list] = await Promise.race([page.evaluate(async () => [Programs.count.asked, Programs.count.found, !!(await (await fetch('pack.json')).json()).programs]).catch(() => [0, 0, false]), wait(60000).then(() => [0, 0, false])]);
+    if (list && asked > 50 && found < asked / 20) faults.push(`the list of programs does not fit this machine: ${found} of ${asked} were in it`);
     // The first people come after a minute and a half. With GAME_ARGS=--from=people the tour begins with them.
     const until = Date.now() + 6 * 60000; empty = 0;
     for (let i = 0; i < 12 && !faults.length && Date.now() < until; i++) {

@@ -55,6 +55,7 @@ const engine = () => {
   };
   const faults = [], same = (what, a, b) => { if (JSON.stringify(a) !== JSON.stringify(b)) faults.push(`${what}: ${JSON.stringify(a)} and not ${JSON.stringify(b)}`); };
   const plain = await visit(() => run(true));
+  same('headsets', await visit(() => { Programs.watch(c); return c.getContext('webgl2').getSupportedExtensions().includes('OVR_multiview2'); }), false);
   const written = await visit(() => { Programs.record(); Programs.watch(c); run(false); Programs.open(); return Programs.write(); });
   same('programs written down', JSON.parse(written).programs.length, 7);
   const ahead = await visit(async text => { Programs.watch(c); await Programs.make(c, JSON.parse(text)); return { ...run(true), count: Programs.count }; }, written);

@@ -221,6 +221,7 @@ back. `programs.js` has the browser make them side by side: the `first` ones whi
 answer for long. A minute after the last part has arrived the castle opens in any case. When the graphics card gives up all the same (`webglcontextlost`), the page says so,
 and the next visit in that tab goes without this and with `--quality=low`. `engine.js`, mended for it, gets the finished one when it asks for these texts. What is not in the list, or wrong for this graphics card, is made
 when it is needed, as ever. So an old list is no harm, only slower.
+One list has to do for all machines, so all have to ask for the same: `programs.js` hides the extension for headsets (`OVR_multiview2`) from the engine, which writes other texts where it is missing, as on a Mac.
 `PROGRAMS=FILE node tools/web/visit.js PACK OUT` writes the list, `PROGRAMS=FILE tools/web.sh DIR` packs it.
 
 ### The bridge as a web server
