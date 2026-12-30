@@ -12,7 +12,7 @@ size="${SIZE:-1280x720}"
 run=("$GODOT" --path "$ROOT/game" ${RENDERER:+--rendering-method "$RENDERER"} --fixed-fps 30 --audio-driver Dummy --resolution "$size" res://dev/shot.tscn -- "--scene=$scene" "--out=$out" "$@")
 if [ "$(uname -s)" = Darwin ]; then
   # A Mac has a screen and a GPU: a window opens, and there is no need to queue.
-  timeout -k 5 "${LIMIT:-170}" "${run[@]}" 2>&1 | grep -vE "^$|Godot Engine|^Metal|^Vulkan|^OpenGL|leaked at exit|at: cleanup"
+  timeout -k 5 "${LIMIT:-170}" "${run[@]}" 2>&1 | grep --line-buffered -vE "^$|Godot Engine|^Metal|^Vulkan|^OpenGL|leaked at exit|at: cleanup"
   exit "${PIPESTATUS[0]}"
 fi
 [ -n "${DISPLAY:-}" ] || run=(xvfb-run -a -s "-screen 0 ${size}x24" "${run[@]}")
