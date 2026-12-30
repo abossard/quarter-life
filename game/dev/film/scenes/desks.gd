@@ -19,7 +19,7 @@ func play() -> void:
 	await wait(4.5)
 	# Disks, a tape that runs, and a rope: somebody measures and wants quiet.
 	cut(by_desk(BUSY, Vector3(-1.0, 1.35, -0.2)), by_desk(BUSY, Vector3(-0.4, 0.9, -0.5)), 38.0)
-	cam.glide(3.6, [by_desk(BUSY, Vector3(-0.35, 1.32, 0.35)), by_desk(BUSY, Vector3(0.5, 1.3, 0.35))], [by_desk(BUSY, Vector3(-0.45, 0.85, -0.45)), by_desk(BUSY, Vector3(0.0, 0.82, -0.05)), by_desk(BUSY, Vector3(0.52, 0.9, -0.6))], 38.0, 0.1, 0.2)
+	cam.glide(3.6, [by_desk(BUSY, Vector3(-0.35, 1.6, 0.3)), by_desk(BUSY, Vector3(0.5, 1.45, 0.32))], [by_desk(BUSY, Vector3(-0.45, 0.85, -0.45)), by_desk(BUSY, Vector3(0.0, 0.82, -0.05)), by_desk(BUSY, Vector3(0.52, 0.9, -0.6))], 38.0, 0.1, 0.2)
 	await wait(1.6)
 	poster()
 	await wait(2.0)

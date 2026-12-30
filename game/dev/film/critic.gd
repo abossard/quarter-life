@@ -3,6 +3,7 @@ extends Node
 ## lens is inside of something, whom one sees, where in the picture their face is, how large, and what stands in the way.
 
 const EVERY := 0.5
+const NEAR := 0.3      ## metres: hair, glasses and what they wear are in the picture then
 
 var film: Node
 var _wait := 0.0
@@ -12,7 +13,13 @@ var _was := Vector3.INF
 func _process(delta: float) -> void:
 	_wait -= delta
 	var cam := get_viewport().get_camera_3d()
-	if _wait > 0.0 or cam == null or film.main.level == null:
+	if cam == null or film.main.level == null:
+		return
+	# In every picture, because one flies through a head in a few of them.
+	for c: Character in film.main.director.characters.values():
+		if is_instance_valid(c) and c.is_visible_in_tree() and cam.global_position.distance_to(c.head_position()) < NEAR:
+			print("CRITIC %5.2f NEAR the head of %s: %.2f m" % [film.clock - _started, c.window_id, cam.global_position.distance_to(c.head_position())])
+	if _wait > 0.0:
 		return
 	_wait = EVERY
 	if _started == 0.0:
